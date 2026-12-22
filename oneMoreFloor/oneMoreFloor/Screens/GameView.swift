@@ -303,8 +303,15 @@ struct GameView: View {
                 // paused during transitions, the rest decision, and whenever a
                 // menu/sheet is open so the player has time to manage. In manual
                 // mode the tick only handles regen/spawn; taps drive the fight.
+                //
+                // Also paused while a floor event card waits for an answer and
+                // while an ad is playing. Before 2026-12-18 neither was checked:
+                // on AUTO the hero kept fighting behind event cards (one test run
+                // went from floor 1 to 11 with a Sealed Chest still on screen)
+                // and behind ad videos, where they could die mid-ad.
                 let menuOpen = selectedTab != .battle || showStore || showSettings
-                if !isFading && !game.pendingRestSite && !game.isRaidScreenUp && !menuOpen {
+                let waitingOnPlayer = game.pendingFloorEvent != nil || adManager.isShowingAd
+                if !isFading && !game.pendingRestSite && !game.isRaidScreenUp && !menuOpen && !waitingOnPlayer {
                     game.tick()
                 }
             }

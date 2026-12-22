@@ -969,6 +969,7 @@ struct EffectDetailView: View {
 struct FloorEventCardView: View {
     let game: DungeonGame
     let event: FloorEvent
+    private let adManager = AdManager.shared
 
     var body: some View {
         let t = event.template
@@ -1013,18 +1014,22 @@ struct FloorEventCardView: View {
 
             // The choice. Primary takes the event's color; the way out is stone.
             HStack(spacing: 10) {
-                Button {
-                    Haptics.impact(.medium)
-                    game.resolveFloorEvent(primary: true)
-                } label: {
-                    choiceLabel(title: t.primaryLabel,
-                                subtitle: canAfford ? t.primaryEffectSummary : "Need \(t.primaryGoldCost) gold",
-                                active: canAfford)
+                if t.opensWithAd && !StoreManager.shared.hasPurchasedRemoveAds {
+                    adPrimaryButton(t, accent: accent)
+                } else {
+                    Button {
+                        Haptics.impact(.medium)
+                        game.resolveFloorEvent(primary: true)
+                    } label: {
+                        choiceLabel(title: t.primaryLabel,
+                                    subtitle: canAfford ? t.primaryEffectSummary : "Need \(t.primaryGoldCost) gold",
+                                    active: canAfford)
+                    }
+                    .buttonStyle(ChunkyButtonStyle(face: canAfford ? accent.mix(with: .black, by: 0.3) : Theme.Palette.stoneHi,
+                                                   lip: canAfford ? accent.mix(with: .black, by: 0.7) : .black,
+                                                   cornerRadius: 14, depth: 5))
+                    .disabled(!canAfford)
                 }
-                .buttonStyle(ChunkyButtonStyle(face: canAfford ? accent.mix(with: .black, by: 0.3) : Theme.Palette.stoneHi,
-                                               lip: canAfford ? accent.mix(with: .black, by: 0.7) : .black,
-                                               cornerRadius: 14, depth: 5))
-                .disabled(!canAfford)
 
                 Button {
                     Haptics.impact(.light)
@@ -1041,6 +1046,30 @@ struct FloorEventCardView: View {
         .overlayCardWidth()
         .padding(.horizontal, 16)
         .padding(.top, 8)
+    }
+
+    /// The primary choice for an event that opens with a rewarded ad (the
+    /// Sealed Chest). The event only resolves once AdMob says the reward was
+    /// earned; closing the ad early leaves the chest there to try again or
+    /// leave. While the ad loads, the button waits and LEAVE IT still works.
+    private func adPrimaryButton(_ t: FloorEventTemplate, accent: Color) -> some View {
+        let ready = adManager.isChestAdReady
+        return Button {
+            Haptics.impact(.medium)
+            adManager.showChestAd {
+                game.resolveFloorEvent(primary: true)
+            }
+        } label: {
+            choiceLabel(title: ready ? t.primaryLabel : "LOADING AD…",
+                        subtitle: ready ? "Watch an ad · \(t.primaryEffectSummary)" : "Hang on a moment",
+                        active: ready)
+        }
+        .buttonStyle(ChunkyButtonStyle(face: ready ? accent.mix(with: .black, by: 0.3) : Theme.Palette.stoneHi,
+                                       lip: ready ? accent.mix(with: .black, by: 0.7) : .black,
+                                       cornerRadius: 14, depth: 5))
+        .disabled(!ready)
+        // Counted once per showing, ready or not (see AdManager.logOffer).
+        .onAppear { adManager.logOffer(.chest) }
     }
 
     private func choiceLabel(title: String, subtitle: String, active: Bool) -> some View {
@@ -1070,6 +1099,7 @@ struct FloorEventCardView: View {
         case .shrine:   return "SHRINE"
         case .curse:    return "GAMBLE"
         case .mystery:  return "MYSTERY"
+        case .treasure: return "TREASURE"
         }
     }
 
@@ -1079,6 +1109,7 @@ struct FloorEventCardView: View {
         case .shrine:   return Theme.Palette.gold
         case .curse:    return Theme.Palette.blood
         case .mystery:  return Color(red: 0.65, green: 0.35, blue: 0.95)
+        case .treasure: return Theme.Palette.gold
         }
     }
 }

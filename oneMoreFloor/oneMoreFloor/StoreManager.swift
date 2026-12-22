@@ -111,7 +111,7 @@ struct StoreSheetView: View {
 
                 storeCard(
                     title: "Remove Ads",
-                    detail: "Free revive after death. Offline gold doubled automatically. No more ad videos.",
+                    detail: "Free revive after death. Offline gold and the daily supply crate doubled automatically. No more ad videos.",
                     icon: "xmark.circle.fill",
                     accent: Theme.Palette.flame,
                     product: store.removeAdsProduct,

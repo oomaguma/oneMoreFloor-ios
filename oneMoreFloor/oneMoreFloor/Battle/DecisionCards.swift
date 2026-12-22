@@ -129,6 +129,8 @@ struct RestSiteCardView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!adManager.isBonusAdReady)
+                    // Counted once per showing, ready or not (see AdManager.logOffer).
+                    .onAppear { adManager.logOffer(.bonus) }
                 }
             }
 

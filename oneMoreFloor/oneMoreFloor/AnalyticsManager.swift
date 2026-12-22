@@ -110,6 +110,48 @@ enum Analytics {
         capture("offline_gold_doubled", properties: ["gold_earned": goldEarned])
     }
 
+    // MARK: - Ads
+    //
+    // One funnel per placement ("offline", "revive", "bonus"; see AdPlacement):
+    //   ad_offered → ad_started → ad_rewarded
+    // plus ad_failed for what went wrong and ad_revenue for what each view
+    // earned. Break any of them down by `placement` in PostHog. Only game
+    // facts go out: no ad IDs, no device IDs, nothing about the player.
+
+    /// An ad button came on screen. `ready` is false when it showed
+    /// "LOADING AD…" instead: that share is views lost to slow or failed loads.
+    static func adOffered(placement: String, ready: Bool) {
+        capture("ad_offered", properties: ["placement": placement, "ready": ready])
+    }
+
+    /// The player tapped the button and the ad began to show.
+    static func adStarted(placement: String) {
+        capture("ad_started", properties: ["placement": placement])
+    }
+
+    /// The player watched long enough to earn the reward.
+    static func adRewarded(placement: String) {
+        capture("ad_rewarded", properties: ["placement": placement])
+    }
+
+    /// An ad failed to load (`stage` "load", first failure of a run only)
+    /// or failed to show after a tap ("show"). `error_code` is AdMob's code;
+    /// 1 (no fill) and 2 (network) are the usual ones.
+    static func adFailed(placement: String, stage: String, errorCode: Int) {
+        capture("ad_failed", properties: ["placement": placement, "stage": stage, "error_code": errorCode])
+    }
+
+    /// AdMob's estimate of what one view earned, in `currency` (not micros).
+    /// Only arrives if impression-level ad revenue is switched on in AdMob.
+    static func adRevenue(placement: String, value: Double, currency: String, precision: String) {
+        capture("ad_revenue", properties: [
+            "placement": placement,
+            "value": value,
+            "currency": currency,
+            "precision": precision
+        ])
+    }
+
     // MARK: - Onboarding
 
     static func characterSelected(characterID: String) {

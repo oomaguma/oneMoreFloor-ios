@@ -249,6 +249,48 @@ Measured on a Release build in the simulator with macOS `sample` and `footprint`
   - The ad web view's display link running while hidden (ads SDK).
   - The offline catch-up simulation (up to 50k ticks on the main thread when the app reopens), which hasn't been timed yet.
   - Running the unit tests on a simulator wipes that simulator's game save (`clearSave()` in the save tests). The tests should get their own UserDefaults suite.
+  - Same root cause, and it shows up as a flaky test: `SaveStateTests` is `.serialized`, but `CodexTests` and `HallOfTheFallenTests` also call `save()` / `clearSave()` on the same key, in parallel. `SaveStateTests/restSiteChoiceSurvivesARelaunch` fails about one full run in two and passes alone (seen 2026-12-11). Giving `DungeonGame` an injectable UserDefaults suite fixes both.
+
+**3g. Retention pass: first session → day 1 (2026-12-11, branch `feature/retention-ftue`)**
+
+Why: App Store Connect cohorts for the 12 months to Nov 2026 showed 265 downloads, ~4.5% D1 and ~4.9% D7. Nearly all of those players had the pre-2.0 game, so treat those numbers as a baseline, not a verdict on 3d. The audit of the v2 first session found five gaps: the tutorial taught banking but never *spending*; the floor-10 boss was a near-certain first-run death; heavy attacks (from floor 1) turned off tap-anywhere with no explanation; nothing gave a reason to come back tomorrow; and a Game Center sign-in sheet could open at launch.
+
+Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first run, mirroring live turn-based combat and including the Entrance boss's Enrage. Chance a brand-new player beats the first boss:
+- Before: **~14%**.
+- Rare weapon: ~38%.
+- + spends banked gold: ~61%.
+- + low-HP REST hint: ~67%.
+- + first-boss grace: **~90%**.
+
+- [x] **Straight into play.** On a true first launch (no save, tutorial never started) the title shows one big **PLAY** (starts as the Soldier) plus a quiet "or choose your hero" link, instead of NEW HERO → an 8-card picker (`TitleScreenView.isFirstLaunch`, `ContentView`). Seen on a clean install: in the fight about 2s after PLAY.
+- [x] **A tutorial drop you feel.** The floor-3 drop is always a **Rare weapon** (`EquipmentDrop.tutorialWeapon`): about +6 to +10 ATK on a 9-ATK Soldier. It used to be a random Uncommon+ piece, which two times in three was a ring or armor you'd barely notice.
+- [x] **No heavies during the tutorial** (`DungeonGame.heaviesAllowed(tutorialStep:)`).
+- [x] **First-boss grace.** The first floor-10 boss a player ever meets has **×0.85 HP and no Enrage** (`firstBossHpScale`, `appliesFirstBossGrace`). This applies until it's beaten once (`deepestFloorEver` reaches 11), and only in live combat. The offline sim and death estimate stay full strength, which errs safe.
+- [x] **One-time hints after the tutorial** (`Onboarding/Hints.swift`). `GameHint` covers dodge, lowHealth, spendGold, ability and autoBattle. Each shows the first time its moment comes, one at a time, most urgent first (`GameHint.current`, a pure function), and never during the tutorial or on AUTO. A hint finishes when the player does the thing (dodges, rests, buys, uses the ability, turns on AUTO) or taps GOT IT. It's stored per install under `com.oneMoreFloor.hint.*`.
+  - **HEAVY ATTACK!** shows on the first heavy and explains DODGE vs STRIKE-through.
+  - **LOW HEALTH** shows at ≤35% HP and points at REST.
+  - **SPEND YOUR GOLD** shows when banked gold covers an upgrade and none has been bought. It has an OPEN HERO button, and the HERO tab glows and bounces (`CustomGameTabBar.highlightHero`).
+  - **<ABILITY> READY** shows the first time the class ability is up after the tutorial.
+  - **LET IT FIGHT** shows after the first death (AUTO, plus offline progress) and offers NOTIFY ME while iOS has never asked.
+- [x] **GET STRONGER on the game-over card.** When banked gold can buy an upgrade, the card restarts the run and opens HERO → UPGRADES (`GameOverOverlay.onUpgrade`).
+- [x] **Daily supply crate** (Quests tab, `DungeonGame.claimSupplyCrate`).
+  - One free crate of `25 + 5 × deepestFloorEver` gold per calendar day, so a new player's first one is about 30–60g.
+  - No streak, nothing lost for missing a day. The claimed day has its own key, so New Hero can't re-claim it.
+  - It lights the Quests badge only after the tutorial. The offline summary mentions an unclaimed crate.
+- [x] **"New quests in 5h 12m"** replaces the static "Resets at midnight", and a claimed crate shows "Next crate in …" (`QuestsTabView.timeUntilMidnight`).
+- [x] **Camp-report notification.** On backgrounding, schedule *one* local notification: the existing "hero fell" one if a death is predicted, otherwise a positive "camp report is ready" when the offline window runs out (4h, or 24h with Night Watch). It only goes out if notifications are allowed and on in Settings. The offline window now lives in one place (`DungeonGame.offlineCapSeconds`).
+- [x] **Game Center sign-in moved off launch.** It now starts after the consent/tracking chain (`GameViewController.startAdsThenGameCenter`), which waits for the tutorial. On sign-in, `DungeonGame.syncGameCenter()` re-reports everything the save already qualifies for, so nothing earned before sign-in is lost (e.g. the tutorial's first equip).
+- [x] **Analytics.**
+  - `first_upgrade_bought`.
+  - `hint_finished` (`hint`, `by_action`, `was_shown`).
+  - `supply_crate_claimed`.
+  - `session_ended` (floor, deepest, tutorial step).
+  - `hero_died.is_first_death`.
+  - `notification_ask_shown.source` (`offline_death` / `auto_hint`).
+- [x] Tests: `oneMoreFloorTests/RetentionTests.swift` covers hint picking and priority, the grace rule, the tutorial weapon, the crate's once-a-day rule and size, the midnight countdown, and the offline window.
+- Verified in the simulator on a clean install: PLAY → tutorial → Rare axe on floor 3 → first camp → tracking prompt after REST → SPEND YOUR GOLD + glowing HERO → upgrade bought → ability hint → crate (+60, "Next crate in 6h 20m") → first heavy shows the DODGE hint → the first boss (99 HP, graced) beaten in the first session.
+- Not seen on screen yet: LOW HEALTH, LET IT FIGHT / NOTIFY ME, GET STRONGER, the camp-report notification, and Game Center sign-in with a real account.
+- [ ] **Measure:** compare the next cohort's D1/D7 and the PostHog funnel. Use `hero_died` with `is_first_death` and `first_upgrade_bought`; if the first death still clusters on floor 10, revisit the grace.
 
 **3f. ASO**
 - [ ] New screenshots that show the greed tension (the new battle screen is the hero shot), keyword/title pass. (Partly outside the code.)
@@ -258,11 +300,33 @@ Mostly waits until retention is proven. **Principle: rewarded / opt-in only — 
 
 Started early (2026-06-22, by request — both rewarded, both reinforce the loop):
 - [x] **Second Wind** — the game-over screen now surfaces the at-risk pot + greed, and the revive ad is reframed as "keep your gold." Reuses the existing `reviveAd` unit, so no AdMob setup needed.
-- [x] **Double pot** — a rewarded "double your at-risk pot" button on the rest-site card (`bonusAd` in `AdManager`). Hidden for Remove Ads buyers. Release ad-unit ID is a `TODO(Josh)` to create in AdMob; debug uses Google's test ID so it works immediately.
+- [x] **Double pot** — a rewarded "double your at-risk pot" button on the rest-site card (`bonusAd` in `AdManager`). Hidden for Remove Ads buyers. Has its own release ad unit; debug builds use Google's test ID.
+- [x] **Ad loading fixes (2026-12-18).** Three leaks were costing views without changing anything players see. They're fixed in `AdManager.swift`, where each placement is now a `RewardedSlot`:
+  - A failed load used to leave its button on "LOADING AD…" for the whole session. It now retries on a backoff: 10s, 20s, 40s… then every 5 min (`AdManager.retryDelay`).
+  - Ads used to be requested at launch, before consent and tracking were asked. Since 3g, those wait for the tutorial, so a new player's first ads went out without either. Loading now starts at the end of that chain (`GameViewController.startAdsThenGameCenter` → `AdManager.startLoading`).
+  - An expired ad (rewarded ads last about an hour) or a failed show used to leave the slot empty. Unshown ads are now swapped for fresh ones after 55 min, and a failed or finished show loads the next ad. Ads also present from the top-most view controller, so an open sheet can't block them.
+  - Checked in the simulator: the offline 2× test ad loaded, played, and paid the reward. Tests: `oneMoreFloorTests/AdManagerTests.swift`.
+- [x] **Ad analytics (2026-12-18).** Each placement (`AdPlacement`: `offline`, `revive`, `bonus`) reports to PostHog:
+  - the funnel `ad_offered` (with `ready`: false means the button showed LOADING AD…) → `ad_started` → `ad_rewarded`
+  - `ad_failed` (`stage` load / show, AdMob `error_code`; load failures only at the start of a run)
+  - `ad_revenue` (`value`, `currency`, `precision`) from AdMob's paid-event callback
+  - Only game facts are sent: no ad or device IDs.
+  - `ad_revenue` arrives only after **impression-level ad revenue** is turned on in AdMob (Settings → Account). `TODO(Josh)`.
+  - Checked in the simulator: the offline 2× test ad played, granted the reward and closed cleanly with the new hooks in place.
+- [x] **Double today's supply crate (2026-12-18).** After opening the daily crate (3g), a dashed WATCH AD · +N MORE button under it pays the crate's gold again, once per day.
+  - `DungeonGame.canDoubleSupplyCrate` / `doubleSupplyCrate`. It uses its own UserDefaults keys for the crate's amount and the day it was doubled, so the double matches what was opened and New Hero can't reset it.
+  - Analytics placement `crate`, with its own AdMob unit.
+  - Remove Ads buyers get the double automatically when they open the crate (the OPEN button shows the doubled amount, and the Store card says so), the same as their offline gold. Double-the-pot is still simply hidden for them.
+  - Checked in the simulator: a 35g crate, then the ad, made 70g. The ad played over the Quests sheet, and the button was gone afterwards.
+- [x] **Sealed Chest floor event (2026-12-18).** A rare floor event (about 1 in 10 events, ~1.7% of floors): OPEN IT plays a rewarded ad for a guaranteed Rare-or-better item; LEAVE IT costs nothing. It replaces the planned rest-site descent-boost ad, which would have split views with double-the-pot. This is the game's first mid-run ad moment, so the views are new rather than moved.
+  - `FloorEventTemplate.sealedChest` (category `treasure`, `opensWithAd`), loot from `EquipmentDrop.sealedChest` (boss rarity table, lifted to Rare at minimum, greed counts as luck).
+  - Analytics placement `chest`, with its own AdMob unit.
+  - Remove Ads buyers open it free (a plain OPEN IT button).
+  - Fixes found while testing it: the game loop now pauses while a floor event card is up and while any ad plays (on AUTO the hero used to keep fighting behind both, floor 1 → 11 in one test), and `-debugEvent` / other debug arguments now apply once per launch (closing a full-screen ad re-runs GameView's onAppear).
+  - Checked in the simulator: the card, the test ad, and a Rare Enchanted Staff equipped on a fresh floor-1 hero afterwards. Not checked in the simulator: the free Remove Ads path.
 
 Still to do:
-- Boss-victory double-gold (rework the overlay's 4s auto-dismiss / tap-to-dismiss first).
-- A descent-boost ad at the rest site (watch → next stretch starts with +greed or a guaranteed rare).
+- ~~Boss-victory double-gold~~ dropped (2026-12-18): boss gold joins the at-risk pot, and the rest card's double-the-pot ad comes up a second later and already doubles it. A second ad there would mostly move views from double-the-pot and stack two ad prompts every 10 floors.
 - Re-tune "Remove Ads" and "Night Watch" around the banking loop.
 
 ---

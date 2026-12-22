@@ -65,8 +65,14 @@ class GameViewController: UIViewController {
     /// Achievements and scores reported before sign-in are dropped
     /// (GameCenterManager guards on isAuthenticated); floor records are
     /// re-submitted the next time a personal best is beaten.
+    ///
+    /// This is also the first moment ads are requested at all: by now the
+    /// player has answered consent and tracking, so every request carries
+    /// those answers. (AdManager used to start loading at launch, before
+    /// either was asked.)
     private func startAdsThenGameCenter() {
         MobileAds.shared.start()
+        AdManager.shared.startLoading()
         GameCenterManager.shared.authenticate()
     }
 

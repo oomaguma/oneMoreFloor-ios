@@ -42,7 +42,16 @@ extension DungeonGame {
                               deepestFloor: 9, duration: 1800, stoppedByDeath: true)
     }
 
+    /// Set once the shortcuts have run, so they apply once per launch.
+    private static var debugArgumentsApplied = false
+
     func applyDebugLaunchArguments() {
+        // GameView calls this from onAppear, and onAppear fires again every
+        // time a full-screen ad closes. Without this guard, -debugEvent
+        // re-summoned its card after each ad, making a granted Sealed Chest
+        // look as if it never opened.
+        guard !Self.debugArgumentsApplied else { return }
+        Self.debugArgumentsApplied = true
         let args = UserDefaults.standard
 
         // -debugEvent <template>: summon a floor event card, e.g. lifeVessel,

@@ -130,6 +130,8 @@ struct OfflineSummaryView: View {
                                                        cornerRadius: 12, depth: 4))
                         .frame(height: 52)
                         .disabled(!adManager.isOfflineAdReady)
+                        // Counted once per showing, ready or not (see AdManager.logOffer).
+                        .onAppear { adManager.logOffer(.offline) }
                     }
                 }
 
@@ -275,6 +277,8 @@ struct GameOverOverlay: View {
                                                        lip: adManager.isReviveAdReady ? Theme.Palette.goldDeep : .black))
                         .frame(height: 60)
                         .disabled(!adManager.isReviveAdReady)
+                        // Counted once per showing, ready or not (see AdManager.logOffer).
+                        .onAppear { adManager.logOffer(.revive) }
                         if adManager.isReviveAdReady {
                             Text("Watch an ad to revive")
                                 .font(Theme.Fonts.label(11))

@@ -150,6 +150,18 @@ struct RetentionTests {
         #expect(DungeonGame.supplyCrateGold(deepestFloorEver: 50) > fresh)
     }
 
+    @Test func theCrateCanBeDoubledOnceAfterOpeningIt() {
+        let today = "2026-12-18"
+        // Not before it's opened today (yesterday's claim doesn't count).
+        #expect(!DungeonGame.canDoubleSupplyCrate(claimedDay: nil, doubledDay: nil, today: today))
+        #expect(!DungeonGame.canDoubleSupplyCrate(claimedDay: "2026-12-17", doubledDay: nil, today: today))
+        // Opened today, not doubled yet: offer the ad.
+        #expect(DungeonGame.canDoubleSupplyCrate(claimedDay: today, doubledDay: nil, today: today))
+        #expect(DungeonGame.canDoubleSupplyCrate(claimedDay: today, doubledDay: "2026-12-17", today: today))
+        // Already doubled today: once is the limit.
+        #expect(!DungeonGame.canDoubleSupplyCrate(claimedDay: today, doubledDay: today, today: today))
+    }
+
     // MARK: - Quest reset countdown
 
     @Test func countdownToMidnight() {

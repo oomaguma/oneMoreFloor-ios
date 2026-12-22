@@ -124,10 +124,14 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
     case cursedSigil, witherTouch, voidFog
     // Mystery (random outcome)
     case strangeAltar
+    // Treasure (opt-in rewarded ad): a Sealed Chest that opens for an ad.
+    // It's the game's one mid-run ad moment, so it's kept rare and always
+    // skippable; leaving it closed costs nothing. Remove Ads buyers open it free.
+    case sealedChest
 
     // MARK: Category
 
-    enum Category { case blessing, shrine, curse, mystery }
+    enum Category { case blessing, shrine, curse, mystery, treasure }
 
     var category: Category {
         switch self {
@@ -140,6 +144,8 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
             return .curse
         case .strangeAltar:
             return .mystery
+        case .sealedChest:
+            return .treasure
         }
     }
 
@@ -163,6 +169,7 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
         case .witherTouch:    return "👻"
         case .voidFog:        return "🌫️"
         case .strangeAltar:   return "❓"
+        case .sealedChest:    return "🗝️"
         }
     }
 
@@ -184,6 +191,7 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
         case .witherTouch:    return "Wither Touch"
         case .voidFog:        return "Void Fog"
         case .strangeAltar:   return "Strange Altar"
+        case .sealedChest:    return "Sealed Chest"
         }
     }
 
@@ -205,6 +213,7 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
         case .witherTouch:    return "The spectral hand offers strength or sorrow. The choice is the gamble."
         case .voidFog:        return "The mist churns unpredictably — boon or bane, you won't know until it's done."
         case .strangeAltar:   return "An unmarked altar hums with unknown energy. Risky — but tempting."
+        case .sealedChest:    return "An iron-bound chest, its lock still whole. Something heavy shifts inside."
         }
     }
 
@@ -221,6 +230,7 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
         case .cursedSigil, .witherTouch, .voidFog:
             return "GAMBLE"
         case .strangeAltar:               return "RISK IT  30g"
+        case .sealedChest:                return "OPEN IT"
         }
     }
 
@@ -235,6 +245,7 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
         case .cursedSigil, .witherTouch, .voidFog:
             return 0
         case .strangeAltar:               return 30
+        case .sealedChest:                return 0
         }
     }
 
@@ -256,6 +267,7 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
         case .witherTouch:    return "50% +15 Max HP / 50% −15 Max HP"
         case .voidFog:        return "50% heal 25% HP / 50% lose 25% HP"
         case .strangeAltar:   return "60% blessing / 40% curse"
+        case .sealedChest:    return "Guaranteed Rare or better"
         }
     }
 
@@ -270,6 +282,8 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
             return "PASS"
         case .cursedSigil, .witherTouch, .voidFog:
             return "FLEE"
+        case .sealedChest:
+            return "LEAVE IT"
         }
     }
 
@@ -282,8 +296,15 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
             return "Nothing happens"
         case .cursedSigil, .witherTouch, .voidFog:
             return "Nothing happens"
+        case .sealedChest:
+            return "Nothing happens"
         }
     }
+
+    /// True for events whose primary choice is unlocked by watching a
+    /// rewarded ad (free for Remove Ads buyers). FloorEventCardView swaps in
+    /// the ad button for these.
+    var opensWithAd: Bool { self == .sealedChest }
 
     // MARK: Pool
 
@@ -296,7 +317,8 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
             .bloodPactAltar, .ironForge, .lifeVessel,
             .cursedSigil, .witherTouch, .voidFog,
             .warSurge,                                  // triggered shrine
-            .strangeAltar, .reviveBlessing              // revive and mystery are rare
+            .strangeAltar, .reviveBlessing,             // revive and mystery are rare
+            .sealedChest, .sealedChest                  // ~1 in 10 events, ~1.7% of floors
         ]
         return pool.randomElement()!
     }

@@ -35,7 +35,7 @@
 
 ## Key Patterns to Know
 
-- The game loop runs in a `.task` on `GameView`, calling `game.tick()` every `game.tickInterval` seconds. The `isFading` flag pauses ticks during floor transition animations.
+- The game loop runs in a `.task` on `GameView`, calling `game.tick()` every `game.tickInterval` seconds. The `isFading` flag pauses ticks during floor transition animations. Ticks also pause for the rest site, an open floor event card, menus/sheets, and while any ad plays (`AdManager.isShowingAd`).
 - `CombatScene` (SpriteKit) is driven entirely by callbacks (`onHeroAttack`, `onMonsterSpawn`, etc.) set up in `GameView.onAppear`. The scene has no direct reference to game state.
 - `isGameOver` must be reset to `false` on any path that restarts the run (prestige, revive, restart).
 - Prestige resets the current run but preserves `soulShards`, `prestigeUpgrades`, `equippedItems`, and `deepestFloorEver`.

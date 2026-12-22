@@ -10,6 +10,7 @@ import SwiftUI
 
 struct QuestsTabView: View {
     let game: DungeonGame
+    private let adManager = AdManager.shared
 
     /// Ready-to-claim first, then in-progress (closest to done first), claimed last —
     /// so the thing you can act on is always at the top.
@@ -53,14 +54,33 @@ struct QuestsTabView: View {
                 .padding(.bottom, 2)
 
                 // The free daily crate leads: a guaranteed win for showing up.
+                // Once opened, it can be doubled once a day with an opt-in ad.
+                // Remove Ads buyers skip the ad and get the double on opening,
+                // the same deal as their offline gold.
+                let removedAds = StoreManager.shared.hasPurchasedRemoveAds
                 SupplyCrateView(
                     available: game.canClaimSupplyCrate,
                     gold: DungeonGame.supplyCrateGold(deepestFloorEver: game.deepestFloorEver),
+                    autoDoubled: removedAds,
+                    doubleOffer: (game.canDoubleSupplyCrate && !removedAds)
+                        ? .init(bonusGold: game.supplyCrateBonusGold, adReady: adManager.isCrateAdReady)
+                        : nil,
                     onClaim: {
                         Haptics.notify(.success)
                         SoundManager.shared.play("coin_collect")
                         game.claimSupplyCrate()
-                    }
+                        if removedAds {
+                            game.doubleSupplyCrate()
+                        }
+                    },
+                    onDouble: {
+                        adManager.showCrateAd {
+                            Haptics.notify(.success)
+                            SoundManager.shared.play("coin_collect")
+                            game.doubleSupplyCrate()
+                        }
+                    },
+                    onDoubleOffered: { adManager.logOffer(.crate) }
                 )
 
                 // The daily bonus sits up top as the goal everything feeds into.
@@ -115,16 +135,63 @@ struct QuestsTabView: View {
 
 /// The free daily crate (DungeonGame.claimSupplyCrate). No streak, no
 /// pressure: when it's claimed it just says when the next one arrives.
+/// After opening, an optional "watch an ad for the same again" button
+/// appears under it until it's used (or midnight).
 struct SupplyCrateView: View {
+
+    /// What the double-it ad would pay, and whether the ad has loaded.
+    struct DoubleOffer {
+        let bonusGold: Int
+        let adReady: Bool
+    }
+
     let available: Bool
     let gold: Int
+    /// Remove Ads buyers: opening pays double, so show the doubled amount.
+    let autoDoubled: Bool
+    /// nil hides the ad button (not opened yet, already doubled, or Remove Ads).
+    let doubleOffer: DoubleOffer?
     let onClaim: () -> Void
+    let onDouble: () -> Void
+    /// Runs when the ad button appears, for the ad_offered analytics event.
+    let onDoubleOffered: () -> Void
 
     var body: some View {
-        crateRow
-            .padding(12)
-            .gamePanel(tint: Theme.Palette.gold.opacity(available ? 0.85 : 0.35), cornerRadius: 14)
-            .shadow(color: available ? Theme.Palette.gold.opacity(0.25) : .clear, radius: 10)
+        VStack(spacing: 10) {
+            crateRow
+            if let doubleOffer {
+                doubleButton(doubleOffer)
+            }
+        }
+        .padding(12)
+        .gamePanel(tint: Theme.Palette.gold.opacity(available ? 0.85 : 0.35), cornerRadius: 14)
+        .shadow(color: available ? Theme.Palette.gold.opacity(0.25) : .clear, radius: 10)
+    }
+
+    // MARK: Ad button
+
+    /// Same dashed-gold look as the rest site's WATCH AD · DOUBLE THE POT,
+    /// so ad offers read the same everywhere: optional, never the main action.
+    private func doubleButton(_ offer: DoubleOffer) -> some View {
+        Button(action: onDouble) {
+            HStack(spacing: 6) {
+                Image(systemName: offer.adReady ? "play.circle.fill" : "hourglass")
+                Text(offer.adReady ? "WATCH AD · +\(offer.bonusGold) MORE" : "LOADING AD…")
+            }
+            .font(Theme.Fonts.label(13))
+            .foregroundStyle(offer.adReady ? Theme.Palette.gold : Theme.Palette.ash)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Theme.Palette.gold.opacity(offer.adReady ? 0.6 : 0.15),
+                                  style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!offer.adReady)
+        // Counted once per showing, ready or not (see AdManager.logOffer).
+        .onAppear(perform: onDoubleOffered)
     }
 
     // MARK: Crate row
@@ -147,7 +214,11 @@ struct SupplyCrateView: View {
                 Text("Supply Crate")
                     .font(Theme.Fonts.label(16))
                     .foregroundStyle(Theme.Palette.parchment)
-                if available {
+                if available && autoDoubled {
+                    Text("Doubled for Remove Ads, every day")
+                        .font(Theme.Fonts.body(13))
+                        .foregroundStyle(Theme.Palette.dust)
+                } else if available {
                     Text("A free crate of gold, every day")
                         .font(Theme.Fonts.body(13))
                         .foregroundStyle(Theme.Palette.dust)
@@ -165,7 +236,7 @@ struct SupplyCrateView: View {
                 Button(action: onClaim) {
                     VStack(spacing: 0) {
                         Text("OPEN").font(Theme.Fonts.label(10))
-                        Text("+\(gold)").font(Theme.Fonts.number(16))
+                        Text("+\(autoDoubled ? gold * 2 : gold)").font(Theme.Fonts.number(16))
                     }
                     .foregroundStyle(Color.black.opacity(0.8))
                 }
@@ -180,6 +251,7 @@ struct SupplyCrateView: View {
                     .foregroundStyle(Theme.Palette.life)
             }
         }
+        // Dim the opened crate, but not the ad button under it.
         .opacity(available ? 1 : 0.7)
     }
 }

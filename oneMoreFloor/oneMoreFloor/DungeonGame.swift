@@ -1579,6 +1579,12 @@ class DungeonGame {
             log("💥 War Surge: each strike splashes 40% damage to a nearby enemy!")
         case .strangeAltar:
             applyMysteryOutcome()
+        case .sealedChest:
+            // Reached only after the rewarded ad paid out (or free for Remove
+            // Ads); FloorEventCardView makes sure of that. Greed counts as
+            // luck here too, like every other drop.
+            log("🗝️ The lock gives way...")
+            receiveDrop(EquipmentDrop.sealedChest(floor: currentFloor, luck: greedMultiplier))
         }
     }
 
@@ -1593,6 +1599,8 @@ class DungeonGame {
             log("You leave the strange altar behind.")
         case .cursedSigil, .witherTouch, .voidFog:
             log("You flee. Nothing happens.")
+        case .sealedChest:
+            log("You leave the chest sealed.")
         }
     }
 
@@ -1899,8 +1907,16 @@ class DungeonGame {
     //
     // The claimed day lives under its own UserDefaults key (like the codex),
     // so starting a New Hero can't hand out a second crate on the same day.
+    //
+    // Once opened, the crate can be doubled once that day by watching an
+    // opt-in rewarded ad (Quests tab). Skipping it loses nothing.
 
     static let supplyCrateDayKey = "com.oneMoreFloor.supplyCrateDay"
+    /// The gold today's crate held, so the ad doubles exactly what was opened
+    /// even if the deepest floor (and so the crate's size) grows later that day.
+    static let supplyCrateGoldKey = "com.oneMoreFloor.supplyCrateGold"
+    /// The day the crate was last doubled with an ad: once per day.
+    static let supplyCrateDoubledDayKey = "com.oneMoreFloor.supplyCrateDoubledDay"
     static let firstUpgradeLoggedKey = "com.oneMoreFloor.firstUpgradeLogged"
 
     /// Gold in today's crate. Grows with the deepest floor ever reached, so it
@@ -1934,11 +1950,49 @@ class DungeonGame {
         guard canClaimSupplyCrate else { return nil }
         let amount = DungeonGame.supplyCrateGold(deepestFloorEver: deepestFloorEver)
         UserDefaults.standard.set(DungeonGame.todayDateKey(), forKey: DungeonGame.supplyCrateDayKey)
+        UserDefaults.standard.set(amount, forKey: DungeonGame.supplyCrateGoldKey)
         supplyCrateRevision += 1
         gold += amount
         Analytics.supplyCrateClaimed(gold: amount, deepestEver: deepestFloorEver)
         log("📦 Supply crate opened: +\(amount)g")
         return amount
+    }
+
+    // MARK: Doubling the crate (rewarded ad)
+
+    /// True when today's crate is open and hasn't been doubled yet today.
+    /// Pure (days passed in) so the once-a-day rule can be unit tested.
+    static func canDoubleSupplyCrate(claimedDay: String?, doubledDay: String?, today: String) -> Bool {
+        claimedDay == today && doubledDay != today
+    }
+
+    var canDoubleSupplyCrate: Bool {
+        _ = supplyCrateRevision   // re-check right after a claim or a double
+        let defaults = UserDefaults.standard
+        return DungeonGame.canDoubleSupplyCrate(
+            claimedDay: defaults.string(forKey: DungeonGame.supplyCrateDayKey),
+            doubledDay: defaults.string(forKey: DungeonGame.supplyCrateDoubledDayKey),
+            today: DungeonGame.todayDateKey())
+    }
+
+    /// What doubling would add: the gold today's crate held. A crate opened
+    /// before this key existed has none stored (0), so fall back to today's size.
+    var supplyCrateBonusGold: Int {
+        let stored = UserDefaults.standard.integer(forKey: DungeonGame.supplyCrateGoldKey)
+        return stored > 0 ? stored : DungeonGame.supplyCrateGold(deepestFloorEver: deepestFloorEver)
+    }
+
+    /// The player watched the ad: add today's crate gold again, once.
+    /// Returns the extra gold, or nil if it isn't allowed right now.
+    @discardableResult
+    func doubleSupplyCrate() -> Int? {
+        guard canDoubleSupplyCrate else { return nil }
+        let bonus = supplyCrateBonusGold
+        UserDefaults.standard.set(DungeonGame.todayDateKey(), forKey: DungeonGame.supplyCrateDoubledDayKey)
+        supplyCrateRevision += 1
+        gold += bonus
+        log("📦 Supply crate doubled: +\(bonus)g")
+        return bonus
     }
 
     // MARK: - Persistence
