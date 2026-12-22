@@ -21,6 +21,12 @@ struct GameView: View {
     // true only after didEnterBackground fires; prevents spurious summaries from
     // temporary interruptions (phone calls, notification banners, control center)
     @State private var didEnterBackground = false
+    // True once the launch-only setup in onAppear has run. onAppear fires
+    // again every time a full-screen ad closes, and that setup must not:
+    // handleForeground() reloads the last save, so a second run rolled the
+    // game back to it (undoing a Second Wind revive, a doubled pot or a
+    // Sealed Chest item) and then ran offline catch-up for the ad's length.
+    @State private var didRunLaunchSetup = false
     @State private var showStore    = false
     @State private var showSettings = false
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
@@ -117,21 +123,33 @@ struct GameView: View {
         .preferredColorScheme(.dark)
         .background(retentionObservers)
         .onAppear {
-            game.autoBattle = autoBattle
-            // Anyone who saw the old intro skips the new tutorial.
-            if seenIntro && tutorialStepRaw == TutorialStep.strike.rawValue {
-                tutorialStepRaw = TutorialStep.done.rawValue
+            // MARK: Launch-only setup (once per GameView)
+            // Loading the save and the offline catch-up happen here exactly
+            // once. Later returns from the background go through the
+            // didBecomeActive handler below instead.
+            if !didRunLaunchSetup {
+                didRunLaunchSetup = true
+                game.autoBattle = autoBattle
+                // Anyone who saw the old intro skips the new tutorial.
+                if seenIntro && tutorialStepRaw == TutorialStep.strike.rawValue {
+                    tutorialStepRaw = TutorialStep.done.rawValue
+                }
+                if let summary = game.handleForeground() {
+                    offlineSummary = summary
+                }
+                #if DEBUG
+                // QA shortcuts (-debugRaid / -debugBlessings) — see Debug/DebugLaunch.swift.
+                // Applied after the offline sim so it can't immediately undo them.
+                game.applyDebugLaunchArguments()
+                if UserDefaults.standard.integer(forKey: "debugRaid") > 0 { offlineSummary = nil }
+                if let fake = DungeonGame.debugOfflineDeathSummary { offlineSummary = fake }
+                #endif
+                game.log("You descend into the dungeon...")
+                game.log("Combat begins shortly.")
             }
-            if let summary = game.handleForeground() {
-                offlineSummary = summary
-            }
-            #if DEBUG
-            // QA shortcuts (-debugRaid / -debugBlessings) — see Debug/DebugLaunch.swift.
-            // Applied after the offline sim so it can't immediately undo them.
-            game.applyDebugLaunchArguments()
-            if UserDefaults.standard.integer(forKey: "debugRaid") > 0 { offlineSummary = nil }
-            if let fake = DungeonGame.debugOfflineDeathSummary { offlineSummary = fake }
-            #endif
+
+            // MARK: Every appearance
+            // Safe to repeat: refresh the scene and re-attach its callbacks.
             // Put an enemy in front of the player right away. A fresh run used to
             // open on ~4s of "…" before the first fight — dead air in exactly the
             // minute that decides whether a new player sticks around. (No-op if a
@@ -194,9 +212,6 @@ struct GameView: View {
             game.onHeroDamageTaken    = { dmg  in combatScene.showHeroDamage(dmg) }
             game.onMonsterDamageTaken = { dmg  in combatScene.showMonsterDamage(dmg) }
             game.onGoldEarned         = { gold in combatScene.showGoldReward(gold) }
-
-            game.log("You descend into the dungeon...")
-            game.log("Combat begins shortly.")
         }
         .onChange(of: game.pendingBossVictory != nil) { _, hasVictory in
             if hasVictory {
