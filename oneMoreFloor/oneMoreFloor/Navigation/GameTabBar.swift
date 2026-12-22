@@ -12,6 +12,8 @@ enum GameTab { case hero, battle, prestige, quests }
 struct CustomGameTabBar: View {
     @Binding var selectedTab: GameTab
     let hasClaimableQuest: Bool
+    /// Pulse the HERO tab: the SPEND YOUR GOLD hint is pointing at it.
+    var highlightHero = false
 
     private struct TabDef {
         let tab: GameTab
@@ -56,6 +58,7 @@ struct CustomGameTabBar: View {
         let isSelected = selectedTab == def.tab
         let isBattle   = def.tab == .battle
         let showBadge  = def.tab == .quests && hasClaimableQuest
+        let isHinted   = def.tab == .hero && highlightHero && !isSelected
 
         return Button {
             Haptics.impact(.light)
@@ -66,11 +69,14 @@ struct CustomGameTabBar: View {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: def.icon)
                         .font(.system(size: isBattle ? 22 : 18, weight: isSelected ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? selectedColor : unselectedColor)
+                        .foregroundStyle(isSelected || isHinted ? selectedColor : unselectedColor)
                         .frame(width: 28, height: 24)
                         // Selected icon glows like a lit torch.
                         .shadow(color: isSelected ? selectedColor.opacity(0.7) : .clear, radius: 6)
                         .gameShadow(isSelected ? 2 : 0)
+                        // The hinted tab glows gold and bounces until opened.
+                        .shadow(color: isHinted ? selectedColor.opacity(0.9) : .clear, radius: 8)
+                        .symbolEffect(.bounce, options: .repeat(.periodic(delay: 1.0)), isActive: isHinted)
 
                     if showBadge {
                         Circle()

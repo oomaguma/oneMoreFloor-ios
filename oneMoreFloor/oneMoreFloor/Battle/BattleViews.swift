@@ -39,6 +39,17 @@ struct BattleTabView: View {
     let hurtTrigger: Int
     /// First-session tutorial progress (persisted by GameView).
     @Binding var tutorialStepRaw: Int
+    /// The one-time hint to show right now, if any (GameView decides; see
+    /// Onboarding/Hints.swift). Only ever one, and never during the tutorial.
+    var hint: GameHint? = nil
+    /// Offer NOTIFY ME on the AUTO hint (iOS hasn't asked yet).
+    var canOfferNotifications = false
+    /// GOT IT on a hint.
+    var onHintGotIt: (GameHint) -> Void = { _ in }
+    /// A hint's extra button: OPEN HERO (spendGold) or NOTIFY ME (autoBattle).
+    var onHintAction: (GameHint) -> Void = { _ in }
+    /// REST in the greed gauge (GameView also uses it to finish the low-HP hint).
+    var onRest: (() -> Void)? = nil
 
     private var tutorialStep: TutorialStep { TutorialStep(rawValue: tutorialStepRaw) ?? .done }
 
@@ -68,7 +79,9 @@ struct BattleTabView: View {
                 VStack(spacing: 10) {
                     BattleHeaderView(game: game, autoBattle: $autoBattle,
                                      onSettings: onSettings, onStore: onStore)
-                    GreedGaugeView(game: game, onRest: { game.rest() })
+                    GreedGaugeView(game: game, onRest: {
+                        if let onRest { onRest() } else { game.rest() }
+                    })
                     // Tutorial: explain greed and the at-risk pot right under
                     // the gauge, the moment each one starts to matter.
                     if tutorialStep == .greed {
@@ -81,6 +94,11 @@ struct BattleTabView: View {
                                     message: "It's only yours once you bank it at a camp. Fall, and it's gone.",
                                     tint: Theme.Palette.gold, pointsUp: true,
                                     onGotIt: { tutorialStepRaw = TutorialStep.campAhead.rawValue })
+                    }
+                    // Post-tutorial hints about things at the top of the
+                    // screen (REST, AUTO) sit up here, pointing at them.
+                    if let hint, hint == .lowHealth || hint == .autoBattle {
+                        hintBubble(hint)
                     }
                     VersusBarsView(game: game)
                         .allowsHitTesting(false)   // taps fall through to the strike catcher
@@ -97,10 +115,17 @@ struct BattleTabView: View {
                                     tint: Theme.Palette.blood)
                             .padding(.bottom, 6)
                     }
+                    // Post-tutorial hints about the thumb zone (DODGE, the
+                    // ability button) or the HERO tab sit down here.
+                    if let hint, hint == .dodge || hint == .spendGold || hint == .ability {
+                        hintBubble(hint)
+                            .padding(.bottom, 6)
+                    }
                 }
                 .padding(.horizontal, 12)
                 .animation(.spring(response: 0.3), value: game.incomingHeavy)
                 .animation(.spring(response: 0.35), value: tutorialStepRaw)
+                .animation(.spring(response: 0.35), value: hint)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -109,12 +134,56 @@ struct BattleTabView: View {
             ConsumablesBarView(game: game)
 
             // The thumb zone: ability + strike, side by side.
-            ActionRowView(game: game, combatScene: combatScene, autoBattle: autoBattle)
+            ActionRowView(game: game, combatScene: combatScene, autoBattle: $autoBattle)
                 .padding(.horizontal, 14)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
         }
         .background(Theme.Palette.abyss)
+    }
+
+    // MARK: - Hint bubbles
+
+    /// The coach bubble for each one-time hint. Copy is short on purpose: one
+    /// line of "what", one of "why", read in a second mid-fight.
+    @ViewBuilder
+    private func hintBubble(_ hint: GameHint) -> some View {
+        switch hint {
+        case .dodge:
+            // No GOT IT: it finishes when the player answers the heavy, and
+            // a bubble without buttons lets taps fall through to DODGE/STRIKE.
+            CoachBubble(icon: "figure.run", title: "HEAVY ATTACK!",
+                        message: "DODGE to take no damage, or STRIKE through and take a double hit.",
+                        tint: Theme.Palette.frost)
+        case .lowHealth:
+            CoachBubble(icon: "heart.fill", title: "LOW HEALTH",
+                        message: "REST up top heals you to full and banks your gold. Greed resets.",
+                        tint: Theme.Palette.blood, pointsUp: true,
+                        onGotIt: { onHintGotIt(.lowHealth) })
+        case .spendGold:
+            CoachBubble(icon: "arrow.up.circle.fill", title: "SPEND YOUR GOLD",
+                        message: "Banked gold buys upgrades that make your hero stronger for good.",
+                        tint: Theme.Palette.gold,
+                        onGotIt: { onHintGotIt(.spendGold) },
+                        actionTitle: "OPEN HERO",
+                        onAction: { onHintAction(.spendGold) })
+        case .ability:
+            let ability = game.ability
+            CoachBubble(icon: ability.icon, title: "\(ability.name.uppercased()) READY",
+                        message: "\(ability.blurb). Tap the glowing button beside STRIKE.",
+                        tint: Theme.Palette.flame,
+                        onGotIt: { onHintGotIt(.ability) })
+        case .autoBattle:
+            let hours = Int(DungeonGame.offlineCapSeconds / 3600)
+            CoachBubble(icon: "play.fill", title: "LET IT FIGHT",
+                        message: canOfferNotifications
+                            ? "Flip AUTO up top to battle hands-free. Your hero also climbs for \(hours)h while you're away. Want a ping when the camp report's ready?"
+                            : "Flip AUTO up top to battle hands-free. Your hero also climbs for \(hours)h while you're away.",
+                        tint: Theme.Palette.life, pointsUp: true,
+                        onGotIt: { onHintGotIt(.autoBattle) },
+                        actionTitle: canOfferNotifications ? "NOTIFY ME" : nil,
+                        onAction: canOfferNotifications ? { onHintAction(.autoBattle) } : nil)
+        }
     }
 }
 
@@ -542,11 +611,12 @@ struct HeavyWarningView: View {
 
 /// The two things your thumb should ever press in a fight: your class ability
 /// and STRIKE. During a heavy telegraph, STRIKE splits into the Dodge /
-/// Strike-through choice; in auto-battle it becomes a status readout.
+/// Strike-through choice; in auto-battle it shows AUTO and tapping it
+/// switches back to manual.
 struct ActionRowView: View {
     let game: DungeonGame
     let combatScene: CombatScene
-    let autoBattle: Bool
+    @Binding var autoBattle: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -554,11 +624,15 @@ struct ActionRowView: View {
                 .frame(width: 84)
 
             if autoBattle {
-                Button { } label: {
-                    actionLabel(icon: "play.fill", title: "AUTO", subtitle: "battling on its own")
+                // Tapping the big AUTO readout hands control back to the player
+                // (same as the AUTO toggle in the header).
+                Button {
+                    autoBattle = false
+                    Haptics.impact(.light)
+                } label: {
+                    actionLabel(icon: "play.fill", title: "AUTO", subtitle: "tap to fight manually")
                 }
                 .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.lifeDeep, lip: .black.opacity(0.8)))
-                .disabled(true)
             } else if game.incomingHeavy {
                 Button {
                     game.playerDodge()

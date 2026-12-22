@@ -1,5 +1,8 @@
 // QuestsTab.swift
-// The Quests tab: daily quests and the all-complete bonus.
+// The Quests tab: the daily supply crate, daily quests, and the all-complete
+// bonus. Everything here refreshes at local midnight, which makes this tab
+// the game's "come back tomorrow" reason. When everything is claimed it says
+// exactly when the next batch arrives, instead of going quiet.
 
 import SwiftUI
 
@@ -36,13 +39,29 @@ struct QuestsTabView: View {
                             .font(Theme.Fonts.label(13))
                             .foregroundStyle(Theme.Palette.gold)
                     } else {
-                        Label("Resets at midnight", systemImage: "clock")
-                            .font(Theme.Fonts.label(12))
-                            .foregroundStyle(Theme.Palette.dust)
+                        // A live "new quests in 5h 12m" beats a static
+                        // "resets at midnight": it's a concrete reason to return.
+                        TimelineView(.everyMinute) { context in
+                            Label("New quests in \(QuestsTabView.timeUntilMidnight(from: context.date))",
+                                  systemImage: "clock")
+                                .font(Theme.Fonts.label(12))
+                                .foregroundStyle(Theme.Palette.dust)
+                        }
                     }
                 }
                 .padding(.horizontal, 4)
                 .padding(.bottom, 2)
+
+                // The free daily crate leads: a guaranteed win for showing up.
+                SupplyCrateView(
+                    available: game.canClaimSupplyCrate,
+                    gold: DungeonGame.supplyCrateGold(deepestFloorEver: game.deepestFloorEver),
+                    onClaim: {
+                        Haptics.notify(.success)
+                        SoundManager.shared.play("coin_collect")
+                        game.claimSupplyCrate()
+                    }
+                )
 
                 // The daily bonus sits up top as the goal everything feeds into.
                 if !game.dailyQuests.isEmpty {
@@ -79,6 +98,89 @@ struct QuestsTabView: View {
             .animation(.spring(response: 0.4), value: game.dailyQuests.map(\.claimed))
         }
         .background(Theme.Palette.abyss)
+    }
+
+    /// "5h 12m" (or "12m") until the next local midnight, when quests and the
+    /// crate refresh. Static and date-driven so it's unit-testable.
+    static func timeUntilMidnight(from now: Date, calendar: Calendar = .current) -> String {
+        let midnight = calendar.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0),
+                                         matchingPolicy: .nextTime) ?? now
+        let minutes = max(1, Int(ceil(midnight.timeIntervalSince(now) / 60)))
+        let h = minutes / 60, m = minutes % 60
+        return h > 0 ? "\(h)h \(m)m" : "\(m)m"
+    }
+}
+
+// MARK: - Supply Crate
+
+/// The free daily crate (DungeonGame.claimSupplyCrate). No streak, no
+/// pressure: when it's claimed it just says when the next one arrives.
+struct SupplyCrateView: View {
+    let available: Bool
+    let gold: Int
+    let onClaim: () -> Void
+
+    var body: some View {
+        crateRow
+            .padding(12)
+            .gamePanel(tint: Theme.Palette.gold.opacity(available ? 0.85 : 0.35), cornerRadius: 14)
+            .shadow(color: available ? Theme.Palette.gold.opacity(0.25) : .clear, radius: 10)
+    }
+
+    // MARK: Crate row
+
+    private var crateRow: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10).fill(Theme.Palette.gold.opacity(available ? 0.22 : 0.08))
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(Theme.Palette.gold.opacity(available ? 0.7 : 0.25), lineWidth: 1.5)
+                Image(systemName: available ? "shippingbox.fill" : "checkmark")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(available ? Theme.Palette.gold : Theme.Palette.life)
+                    .symbolEffect(.bounce, options: .repeat(.periodic(delay: 1.6)), isActive: available)
+                    .gameShadow(1)
+            }
+            .frame(width: 44, height: 44)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Supply Crate")
+                    .font(Theme.Fonts.label(16))
+                    .foregroundStyle(Theme.Palette.parchment)
+                if available {
+                    Text("A free crate of gold, every day")
+                        .font(Theme.Fonts.body(13))
+                        .foregroundStyle(Theme.Palette.dust)
+                } else {
+                    TimelineView(.everyMinute) { context in
+                        Text("Next crate in \(QuestsTabView.timeUntilMidnight(from: context.date))")
+                            .font(Theme.Fonts.body(13))
+                            .foregroundStyle(Theme.Palette.dust)
+                    }
+                }
+            }
+            Spacer(minLength: 6)
+
+            if available {
+                Button(action: onClaim) {
+                    VStack(spacing: 0) {
+                        Text("OPEN").font(Theme.Fonts.label(10))
+                        Text("+\(gold)").font(Theme.Fonts.number(16))
+                    }
+                    .foregroundStyle(Color.black.opacity(0.8))
+                }
+                .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.gold, lip: Theme.Palette.goldDeep,
+                                               cornerRadius: 12, depth: 4))
+                .frame(width: 84, height: 52)
+                .phaseAnimator([1.0, 1.05]) { content, s in content.scaleEffect(s) }
+                    animation: { _ in .easeInOut(duration: 0.7) }
+            } else {
+                Text("OPENED")
+                    .font(Theme.Fonts.number(13))
+                    .foregroundStyle(Theme.Palette.life)
+            }
+        }
+        .opacity(available ? 1 : 0.7)
     }
 }
 

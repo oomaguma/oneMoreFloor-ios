@@ -47,16 +47,27 @@ class GameViewController: UIViewController {
         ConsentInformation.shared.requestConsentInfoUpdate(with: nil) { [weak self] error in
             guard let self, error == nil else {
                 // UMP failed — still need to handle ATT before starting ads.
-                self?.requestATTIfNeeded { MobileAds.shared.start() }
+                self?.requestATTIfNeeded { self?.startAdsThenGameCenter() }
                 return
             }
             // UMP 3.x requests ATT automatically for non-EEA users when
             // NSUserTrackingUsageDescription is present, but we add an explicit
             // fallback so ads always start even if UMP skips the ATT prompt.
             ConsentForm.loadAndPresentIfRequired(from: self) { [weak self] _ in
-                self?.requestATTIfNeeded { MobileAds.shared.start() }
+                self?.requestATTIfNeeded { self?.startAdsThenGameCenter() }
             }
         }
+    }
+
+    /// Last step of the prompt chain. Game Center goes after the consent and
+    /// tracking dialogs, never alongside them: its sign-in sheet (signed-out
+    /// players) or welcome banner would otherwise stack on top of them.
+    /// Achievements and scores reported before sign-in are dropped
+    /// (GameCenterManager guards on isAuthenticated); floor records are
+    /// re-submitted the next time a personal best is beaten.
+    private func startAdsThenGameCenter() {
+        MobileAds.shared.start()
+        GameCenterManager.shared.authenticate()
     }
 
     private func requestATTIfNeeded(then completion: @escaping () -> Void) {

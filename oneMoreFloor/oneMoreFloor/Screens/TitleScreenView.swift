@@ -8,6 +8,12 @@ import SwiftUI
 
 struct TitleScreenView: View {
     let hasSave: Bool
+    /// A brand-new player: no save, never started the tutorial. They get one
+    /// big PLAY button (straight into a fight as the Soldier) instead of a
+    /// trip through an 8-hero picker before they've struck a single enemy.
+    /// Choosing a hero is still one tap away, just not in the way.
+    var isFirstLaunch = false
+    var onPlay: () -> Void = {}
     let onContinue: () -> Void
     let onNewHero: () -> Void
 
@@ -57,11 +63,28 @@ struct TitleScreenView: View {
                     Spacer()
 
                     VStack(spacing: 14) {
-                        if hasSave {
-                            titleButton("CONTINUE", primary: true, action: onContinue)
+                        if isFirstLaunch {
+                            titleButton("PLAY", primary: true, action: onPlay)
+                            // Quiet text link, not a second big button: the
+                            // choice exists without competing with PLAY.
+                            Button {
+                                Haptics.impact(.light)
+                                onNewHero()
+                            } label: {
+                                Text("or choose your hero")
+                                    .font(Theme.Fonts.label(15))
+                                    .foregroundStyle(Theme.Palette.parchment.opacity(0.8))
+                                    .underline()
+                                    .gameShadow()
+                                    .frame(height: 36)
+                            }
+                        } else {
+                            if hasSave {
+                                titleButton("CONTINUE", primary: true, action: onContinue)
+                            }
+                            // With no save, New Hero is the only path in, so it gets the gold treatment.
+                            titleButton("NEW HERO", primary: !hasSave, action: onNewHero)
                         }
-                        // With no save, New Hero is the only path in, so it gets the gold treatment.
-                        titleButton("NEW HERO", primary: !hasSave, action: onNewHero)
                     }
                     // Phone-width buttons even in the wider iPad column, so
                     // the 22pt label doesn't look lost in a long gold bar.

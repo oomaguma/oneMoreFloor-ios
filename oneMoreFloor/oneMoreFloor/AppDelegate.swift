@@ -17,7 +17,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         Analytics.appLaunched()
         // Notification permission is no longer asked at launch — GameView offers
         // it the first time the hero dies while the player is away.
-        GameCenterManager.shared.authenticate()
+        // Game Center sign-in isn't started here either: for a signed-out
+        // player it's a full-screen sheet before they've tapped anything.
+        // GameViewController starts it after the ad-consent / tracking prompts,
+        // which wait for the end of the first-session tutorial.
         // Start loading the sound players now (on their own queue), so they're
         // ready long before the first sword swing instead of hitching it.
         _ = SoundManager.shared

@@ -201,6 +201,15 @@ enum EquipmentDrop {
     #endif
 
     // Boss fights always drop an item, minimum Uncommon rarity
+    /// The first-run tutorial's guaranteed drop: always a Rare weapon. A weapon
+    /// because ATK is the stat a new player feels at once (enemies die in
+    /// fewer taps); Rare because its 3.2× stat multiplier roughly doubles a
+    /// starting hero's damage. See DungeonGame.grantTutorialDrop.
+    static func tutorialWeapon(floor: Int) -> Equipment {
+        let template = EquipmentTemplate.pool(for: .weapon).randomElement()!
+        return template.generate(rarity: .rare, floor: floor)
+    }
+
     static func rollBoss(floor: Int, luck: Double = 1.0) -> Equipment? {
         let rarity   = rollBossRarity(floor: floor, luck: luck)
         let slot     = EquipmentSlot.allCases.randomElement()!

@@ -12,6 +12,8 @@ struct OfflineSummaryView: View {
     /// Offer the notification soft ask (hero died while away, and iOS hasn't asked yet).
     var offerNotifications = false
     var onEnableNotifications: () -> Void = {}
+    /// Today's supply crate is unclaimed: mention it, so coming back pays twice.
+    var crateWaiting = false
     let onDoubleGold: () -> Void
     let onDismiss: () -> Void
 
@@ -131,6 +133,12 @@ struct OfflineSummaryView: View {
                     }
                 }
 
+                if crateWaiting {
+                    Label("Today's supply crate is waiting in QUESTS", systemImage: "shippingbox.fill")
+                        .font(Theme.Fonts.label(13))
+                        .foregroundStyle(Theme.Palette.gold)
+                }
+
                 Button(action: onDismiss) {
                     Text("CONTINUE")
                         .font(Theme.Fonts.display(18))
@@ -182,6 +190,10 @@ struct GameOverOverlay: View {
     let adManager: AdManager
     let onRevive: () -> Void
     let onRestart: () -> Void
+    /// Restart, then open the Hero tab's upgrades. Offered when banked gold
+    /// can buy something: a fall is the moment "get stronger" makes sense,
+    /// and before this the card never mentioned upgrades at all.
+    var onUpgrade: (() -> Void)? = nil
 
     var body: some View {
         ZStack {
@@ -279,6 +291,22 @@ struct GameOverOverlay: View {
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 40)
                         }
+                    }
+
+                    if let onUpgrade, game.canAffordAnyUpgrade {
+                        Button(action: onUpgrade) {
+                            VStack(spacing: 2) {
+                                Label("GET STRONGER", systemImage: "arrow.up.circle.fill")
+                                    .font(Theme.Fonts.display(18))
+                                    .foregroundStyle(.white)
+                                    .gameShadow()
+                                Text("Spend \(game.gold) banked gold, then go again")
+                                    .font(Theme.Fonts.label(11))
+                                    .foregroundStyle(.white.opacity(0.75))
+                            }
+                        }
+                        .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.lifeDeep, lip: .black.opacity(0.8)))
+                        .frame(height: 60)
                     }
 
                     Button(action: onRestart) {

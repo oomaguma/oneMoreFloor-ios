@@ -30,6 +30,13 @@ enum GCAchievement {
     static let firstZone = "com.oneMoreFloor.achievement.firstZone"
 }
 
+extension Notification.Name {
+    /// Posted when the local player finishes signing in to Game Center, so
+    /// the game can re-report anything earned before sign-in (GameView →
+    /// DungeonGame.syncGameCenter).
+    static let gameCenterAuthenticated = Notification.Name("com.oneMoreFloor.gameCenterAuthenticated")
+}
+
 // MARK: - Manager
 
 @Observable
@@ -52,7 +59,11 @@ final class GameCenterManager: NSObject {
                         .first?.windows.first?.rootViewController?
                         .present(vc, animated: true)
                 }
+                let wasAuthenticated = self?.isAuthenticated ?? false
                 self?.isAuthenticated = GKLocalPlayer.local.isAuthenticated
+                if !wasAuthenticated && GKLocalPlayer.local.isAuthenticated {
+                    NotificationCenter.default.post(name: .gameCenterAuthenticated, object: nil)
+                }
             }
         }
     }

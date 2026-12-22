@@ -247,6 +247,31 @@ class DungeonGame {
     static let heavyChanceBoss       = 0.35   // bosses telegraph more often
     static let heavyAttackMultiplier = 2.0    // heavy damage vs a normal hit
 
+    /// No heavies until the first-session tutorial is done. A heavy splits
+    /// STRIKE into DODGE / STRIKE and switches off tap-anywhere, which in
+    /// minute one reads as "the game froze." Once the tutorial is over, the
+    /// first heavy gets its own coach bubble (GameHint.dodge) instead.
+    static func heaviesAllowed(tutorialStep: TutorialStep) -> Bool {
+        tutorialStep == .done
+    }
+
+    // MARK: - First-boss grace
+    //
+    // The floor-10 boss is the first real wall, and in Tools/first_run_sim.py
+    // a brand-new Soldier only beat it about 14% of the time. Losing your first
+    // boss fight before you understand upgrades is a classic "uninstall"
+    // moment. So the first boss a player ever meets is a little softer:
+    // 15% less HP and no Enrage gimmick. Once it has been beaten
+    // (deepestFloorEver reaches 11) every boss is full strength, forever.
+    // With the rest of the retention pass this takes a fresh Soldier's
+    // first-boss win rate to roughly 90% in the sim.
+    static let firstBossHpScale = 0.85
+
+    /// True only for the floor-10 boss while it has never been beaten.
+    static func appliesFirstBossGrace(floor: Int, deepestFloorEver: Int) -> Bool {
+        floor == 10 && deepestFloorEver <= 10
+    }
+
     private(set) var characterID: String
     var character: CharacterClass {
         CharacterClass.all.first { $0.id == characterID } ?? .soldier
@@ -523,7 +548,10 @@ class DungeonGame {
 
     var hasClaimableQuest: Bool {
         dailyQuests.contains { $0.isComplete && !$0.claimed } ||
-        (!dailyCompletionBonusClaimed && dailyQuests.allSatisfy { $0.claimed })
+        (!dailyCompletionBonusClaimed && dailyQuests.allSatisfy { $0.claimed }) ||
+        // The daily supply crate lights the badge too, but only once the
+        // tutorial is over: in minute one a red dot is a distraction.
+        (canClaimSupplyCrate && TutorialStep.current == .done)
     }
 
     var allQuestsClaimed: Bool {
@@ -572,7 +600,10 @@ class DungeonGame {
             isGameOver = true
             inCombat   = false
             lastSlayer = monsterName.isEmpty ? nil : monsterName
-            Analytics.heroDied(floor: currentFloor, deepestEver: deepestFloorEver)
+            // fallenHeroes only grows on RESTART, so "empty" means this is the
+            // first death this player has ever had (the FTUE's big moment).
+            Analytics.heroDied(floor: currentFloor, deepestEver: deepestFloorEver,
+                               isFirstDeath: fallenHeroes.isEmpty)
             log("Hero has fallen. Tap Restart to try again.")
             onHeroDeath?()
             return
@@ -821,10 +852,17 @@ class DungeonGame {
         currentEnemyType = enemy
         monsterName      = enemy.name
         monsterMaxHp     = enemy.scaledHp(floor: f, isBoss: isBoss)
-        monsterHp        = monsterMaxHp
         monsterAtk       = enemy.scaledAtk(floor: f, isBoss: isBoss)
         // Phase 2c: a boss gets its zone's signature gimmick; normal enemies none.
         bossGimmick         = isBoss ? DungeonGame.bossGimmick(forZone: currentZone.id) : .none
+        // The very first boss a player meets is softened (see firstBossHpScale).
+        // Live combat only: the offline sim and death estimate stay full
+        // strength, so they err on the side of caution.
+        if isBoss && DungeonGame.appliesFirstBossGrace(floor: f, deepestFloorEver: deepestFloorEver) {
+            monsterMaxHp = max(1, Int(Double(monsterMaxHp) * DungeonGame.firstBossHpScale))
+            bossGimmick  = .none
+        }
+        monsterHp        = monsterMaxHp
         bossShieldHits      = 0
         bossTurnCount       = 0
         bossEnrageAnnounced = false
@@ -1025,7 +1063,8 @@ class DungeonGame {
 
         let heavyChance = DungeonGame.isBoss(floor: currentFightFloor)
             ? DungeonGame.heavyChanceBoss : DungeonGame.heavyChanceNormal
-        if Double.random(in: 0...1) < heavyChance {
+        if DungeonGame.heaviesAllowed(tutorialStep: TutorialStep.current),
+           Double.random(in: 0...1) < heavyChance {
             incomingHeavy = true
             onEnemyWindup?()
             log("⚠️ \(monsterName) winds up a heavy attack — dodge or strike through!")
@@ -1119,6 +1158,12 @@ class DungeonGame {
         upgrades[i].level += 1
         let lvl = upgrades[i].level
         Analytics.upgradePurchased(id: id, name: upgrades[i].name, newLevel: lvl)
+        // FTUE funnel: the first upgrade this install ever buys. Did the
+        // "spend your gold" hint land, and how deep were they when it did?
+        if !UserDefaults.standard.bool(forKey: DungeonGame.firstUpgradeLoggedKey) {
+            UserDefaults.standard.set(true, forKey: DungeonGame.firstUpgradeLoggedKey)
+            Analytics.firstUpgradeBought(id: id, deepestEver: deepestFloorEver)
+        }
 
         switch id {
         case "atk":
@@ -1346,6 +1391,37 @@ class DungeonGame {
     }
 
     // MARK: - Game Center
+
+    /// Re-report every achievement and score the save already qualifies for.
+    /// Game Center sign-in now waits until after the first-session tutorial,
+    /// so anything earned before it (the tutorial's first equip, an early
+    /// floor 10) was reported while signed out and dropped. Called once
+    /// sign-in succeeds. Duplicate reports are ignored by Game Center, so this
+    /// is safe to run on every sign-in.
+    func syncGameCenter() {
+        let gc = GameCenterManager.shared
+        gc.submitScore(deepestFloorEver, to: GCLeaderboard.deepestFloor)
+        if totalPrestiges > 0 {
+            gc.submitScore(totalPrestiges, to: GCLeaderboard.prestigeCount)
+            gc.submitScore(soulShards, to: GCLeaderboard.soulShards)
+        }
+        let floorMilestones: [(Int, String)] = [
+            (10, GCAchievement.floor10), (25, GCAchievement.floor25),
+            (50, GCAchievement.floor50), (100, GCAchievement.floor100)
+        ]
+        for (threshold, id) in floorMilestones where deepestFloorEver >= threshold {
+            gc.reportAchievement(id)
+        }
+        let prestigeMilestones: [(Int, String)] = [
+            (1, GCAchievement.firstPrestige), (5, GCAchievement.prestige5), (10, GCAchievement.prestige10)
+        ]
+        for (threshold, id) in prestigeMilestones where totalPrestiges >= threshold {
+            gc.reportAchievement(id)
+        }
+        if deepestFloorEver >= DungeonGame.zones[1].minFloor { gc.reportAchievement(GCAchievement.firstZone) }
+        if !equippedItems.isEmpty { gc.reportAchievement(GCAchievement.firstEquip) }
+        if equippedItems.count == EquipmentSlot.allCases.count { gc.reportAchievement(GCAchievement.allSlots) }
+    }
 
     private func checkGameCenterFloorMilestones(prevDeepest: Int) {
         let gc = GameCenterManager.shared
@@ -1593,13 +1669,14 @@ class DungeonGame {
         log("⛩️ You drink the Holy Vial. HP fully restored (+\(healed)).")
     }
 
-    /// First-run tutorial: hand out one guaranteed boss-tier (Uncommon+) item
-    /// early, so a new player sees loot — and the gear system — in minute one.
+    /// First-run tutorial: hand out one guaranteed Rare weapon early, so a new
+    /// player sees loot (and the gear system) in minute one, and *feels* it.
+    /// It used to be a random boss-tier piece, so two times in three it was
+    /// an Uncommon ring or armor you'd barely notice. A Rare weapon roughly
+    /// doubles the starting ATK: every enemy after it visibly melts faster.
     func grantTutorialDrop() {
-        if let drop = EquipmentDrop.rollBoss(floor: currentFloor) {
-            receiveDrop(drop)
-            log("🎁 Something glints in the rubble...")
-        }
+        receiveDrop(EquipmentDrop.tutorialWeapon(floor: currentFloor))
+        log("🎁 Something glints in the rubble...")
     }
 
     /// Not private only so DEBUG launch shortcuts can hand out drops.
@@ -1813,6 +1890,57 @@ class DungeonGame {
         log("Daily complete! +\(Self.dailyCompletionBonusShards) ◈")
     }
 
+    // MARK: - Daily Supply Crate
+    //
+    // One free crate of gold per calendar day, claimed on the Quests tab. It's
+    // the "come back tomorrow" hook, built to stay on the healthy side of the
+    // engagement chart: there's no streak to lose, no countdown pressure, and
+    // missing a day costs nothing. Tomorrow's crate is simply there tomorrow.
+    //
+    // The claimed day lives under its own UserDefaults key (like the codex),
+    // so starting a New Hero can't hand out a second crate on the same day.
+
+    static let supplyCrateDayKey = "com.oneMoreFloor.supplyCrateDay"
+    static let firstUpgradeLoggedKey = "com.oneMoreFloor.firstUpgradeLogged"
+
+    /// Gold in today's crate. Grows with the deepest floor ever reached, so it
+    /// stays worth opening as upgrade prices climb. A brand-new player's first
+    /// crate (30g) buys their first few upgrades outright.
+    static func supplyCrateGold(deepestFloorEver: Int) -> Int {
+        25 + 5 * max(1, deepestFloorEver)
+    }
+
+    /// True when the crate hasn't been claimed on `today` (a yyyy-MM-dd key).
+    static func canClaimSupplyCrate(lastClaimedDay: String?, today: String) -> Bool {
+        lastClaimedDay != today
+    }
+
+    var canClaimSupplyCrate: Bool {
+        // Read live (not cached) so midnight rolls over without a relaunch.
+        // supplyCrateRevision makes SwiftUI re-check right after a claim.
+        _ = supplyCrateRevision
+        return DungeonGame.canClaimSupplyCrate(
+            lastClaimedDay: UserDefaults.standard.string(forKey: DungeonGame.supplyCrateDayKey),
+            today: DungeonGame.todayDateKey())
+    }
+
+    /// Bumped on claim so observing views refresh (UserDefaults isn't observed).
+    private var supplyCrateRevision = 0
+
+    /// Open today's crate: its gold goes straight to banked (spendable) gold.
+    /// Returns the amount, or nil if it was already claimed today.
+    @discardableResult
+    func claimSupplyCrate() -> Int? {
+        guard canClaimSupplyCrate else { return nil }
+        let amount = DungeonGame.supplyCrateGold(deepestFloorEver: deepestFloorEver)
+        UserDefaults.standard.set(DungeonGame.todayDateKey(), forKey: DungeonGame.supplyCrateDayKey)
+        supplyCrateRevision += 1
+        gold += amount
+        Analytics.supplyCrateClaimed(gold: amount, deepestEver: deepestFloorEver)
+        log("📦 Supply crate opened: +\(amount)g")
+        return amount
+    }
+
     // MARK: - Persistence
 
     private struct SaveData: Codable {
@@ -1988,6 +2116,18 @@ class DungeonGame {
         return data.savedAt
     }
 
+    /// How long the hero keeps climbing while the app is closed: 4 hours, or 24
+    /// with the Night Watch purchase. Used by the offline sim, the death
+    /// estimate, and the "camp report" notification (which fires when this
+    /// runs out). It used to be written out twice; one place now.
+    static var offlineCapSeconds: TimeInterval {
+        offlineCapSeconds(nightWatch: UserDefaults.standard.bool(forKey: "com.oneMoreFloor.nightWatch"))
+    }
+
+    static func offlineCapSeconds(nightWatch: Bool) -> TimeInterval {
+        (nightWatch ? 24.0 : 4.0) * 3600
+    }
+
     private func simulateOffline(seconds: TimeInterval) -> OfflineSummary {
         // While away, the hero makes camp: bank at-risk gold and let greed settle
         // back to 1.0. Offline never gambles, so it can't lose your gold to a
@@ -1997,8 +2137,7 @@ class DungeonGame {
         greedMultiplier = 1.0
         pendingRestSite = false
 
-        let offlineCap = UserDefaults.standard.bool(forKey: "com.oneMoreFloor.nightWatch") ? 24.0 * 3600 : 4.0 * 3600
-        let elapsed    = min(seconds, offlineCap)
+        let elapsed    = min(seconds, DungeonGame.offlineCapSeconds)
         let tickCount = min(Int(elapsed / tickInterval), 50_000)
         var goldEarned = 0; var deaths = 0; var floorsCleared = 0
         let startDeepest = deepestFloor
@@ -2118,8 +2257,7 @@ class DungeonGame {
         var fighting = inCombat
         var ticks   = ticksUntilFight
         var floor   = currentFloor
-        let capHours = UserDefaults.standard.bool(forKey: "com.oneMoreFloor.nightWatch") ? 24.0 : 4.0
-        let maxTicks = Int(capHours * 3600 / tickInterval)
+        let maxTicks = Int(DungeonGame.offlineCapSeconds / tickInterval)
 
         for i in 0..<maxTicks {
             if hp <= 0 { return Double(i) * tickInterval }

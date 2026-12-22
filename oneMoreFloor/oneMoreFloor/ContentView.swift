@@ -41,6 +41,14 @@ struct ContentView: View {
         if showTitle {
             TitleScreenView(
                 hasSave: selectedCharacter != nil,
+                isFirstLaunch: isFirstLaunch,
+                onPlay: {
+                    // First launch: skip the picker and start as the Soldier,
+                    // the balanced, easy-to-read class. Nothing to clear.
+                    selectedCharacter = .soldier
+                    Analytics.characterSelected(characterID: CharacterClass.soldier.id)
+                    withAnimation(.easeInOut(duration: 0.35)) { showTitle = false }
+                },
                 onContinue: {
                     withAnimation(.easeInOut(duration: 0.35)) { showTitle = false }
                 },
