@@ -12,6 +12,8 @@ struct OfflineSummaryView: View {
     /// Offer the notification soft ask (hero died while away, and iOS hasn't asked yet).
     var offerNotifications = false
     var onEnableNotifications: () -> Void = {}
+    /// Today's supply crate is unclaimed: mention it, so coming back pays twice.
+    var crateWaiting = false
     let onDoubleGold: () -> Void
     let onDismiss: () -> Void
 
@@ -103,14 +105,14 @@ struct OfflineSummaryView: View {
                             .foregroundStyle(Theme.Palette.gold)
                     } else {
                         Button {
-                            adManager.showOfflineAd {
+                            adManager.show(.offline) {
                                 onDoubleGold()
                                 didDoubleGold = true
                                 Analytics.offlineGoldDoubled(goldEarned: summary.goldEarned)
                             }
                         } label: {
                             HStack(spacing: 8) {
-                                if adManager.isOfflineAdReady {
+                                if adManager.isReady(.offline) {
                                     Image(systemName: "play.circle.fill")
                                 } else {
                                     ProgressView()
@@ -118,17 +120,25 @@ struct OfflineSummaryView: View {
                                         .tint(Color.white.opacity(0.50))
                                         .scaleEffect(0.8)
                                 }
-                                Text(adManager.isOfflineAdReady ? "WATCH AD — 2× GOLD" : "LOADING AD...")
+                                Text(adManager.isReady(.offline) ? "WATCH AD — 2× GOLD" : "LOADING AD...")
                             }
                             .font(Theme.Fonts.label(15))
-                            .foregroundStyle(adManager.isOfflineAdReady ? Color.black.opacity(0.8) : Theme.Palette.ash)
+                            .foregroundStyle(adManager.isReady(.offline) ? Color.black.opacity(0.8) : Theme.Palette.ash)
                         }
-                        .buttonStyle(ChunkyButtonStyle(face: adManager.isOfflineAdReady ? Theme.Palette.gold : Theme.Palette.stoneHi,
-                                                       lip: adManager.isOfflineAdReady ? Theme.Palette.goldDeep : .black,
+                        .buttonStyle(ChunkyButtonStyle(face: adManager.isReady(.offline) ? Theme.Palette.gold : Theme.Palette.stoneHi,
+                                                       lip: adManager.isReady(.offline) ? Theme.Palette.goldDeep : .black,
                                                        cornerRadius: 12, depth: 4))
                         .frame(height: 52)
-                        .disabled(!adManager.isOfflineAdReady)
+                        .disabled(!adManager.isReady(.offline))
+                        // Counted once per showing, ready or not (see AdManager.logOffer).
+                        .onAppear { adManager.logOffer(.offline) }
                     }
+                }
+
+                if crateWaiting {
+                    Label("Today's supply crate is waiting in QUESTS", systemImage: "shippingbox.fill")
+                        .font(Theme.Fonts.label(13))
+                        .foregroundStyle(Theme.Palette.gold)
                 }
 
                 Button(action: onDismiss) {
@@ -143,6 +153,7 @@ struct OfflineSummaryView: View {
             }
             .padding(28)
             .gamePanel(tint: Theme.Palette.stoneEdge.opacity(0.75), cornerRadius: 16)
+            .overlayCardWidth()
             .padding(.horizontal, 32)
             .onAppear {
                 let autoDoubled = StoreManager.shared.hasPurchasedRemoveAds && summary.goldEarned > 0 && !didDoubleGold
@@ -181,6 +192,10 @@ struct GameOverOverlay: View {
     let adManager: AdManager
     let onRevive: () -> Void
     let onRestart: () -> Void
+    /// Restart, then open the Hero tab's upgrades. Offered when banked gold
+    /// can buy something: a fall is the moment "get stronger" makes sense,
+    /// and before this the card never mentioned upgrades at all.
+    var onUpgrade: (() -> Void)? = nil
 
     var body: some View {
         ZStack {
@@ -245,24 +260,26 @@ struct GameOverOverlay: View {
                         .frame(height: 60)
                     } else {
                         Button {
-                            adManager.showReviveAd(onReward: onRevive)
+                            adManager.show(.revive, onReward: onRevive)
                         } label: {
                             HStack(spacing: 8) {
-                                if adManager.isReviveAdReady {
+                                if adManager.isReady(.revive) {
                                     Image(systemName: "play.circle.fill")
                                 } else {
                                     ProgressView().tint(Theme.Palette.ash)
                                 }
-                                Text(adManager.isReviveAdReady ? "SECOND WIND" : "LOADING AD…")
+                                Text(adManager.isReady(.revive) ? "SECOND WIND" : "LOADING AD…")
                             }
                             .font(Theme.Fonts.display(18))
-                            .foregroundStyle(adManager.isReviveAdReady ? Color.black.opacity(0.8) : Theme.Palette.ash)
+                            .foregroundStyle(adManager.isReady(.revive) ? Color.black.opacity(0.8) : Theme.Palette.ash)
                         }
-                        .buttonStyle(ChunkyButtonStyle(face: adManager.isReviveAdReady ? Theme.Palette.gold : Theme.Palette.stoneHi,
-                                                       lip: adManager.isReviveAdReady ? Theme.Palette.goldDeep : .black))
+                        .buttonStyle(ChunkyButtonStyle(face: adManager.isReady(.revive) ? Theme.Palette.gold : Theme.Palette.stoneHi,
+                                                       lip: adManager.isReady(.revive) ? Theme.Palette.goldDeep : .black))
                         .frame(height: 60)
-                        .disabled(!adManager.isReviveAdReady)
-                        if adManager.isReviveAdReady {
+                        .disabled(!adManager.isReady(.revive))
+                        // Counted once per showing, ready or not (see AdManager.logOffer).
+                        .onAppear { adManager.logOffer(.revive) }
+                        if adManager.isReady(.revive) {
                             Text("Watch an ad to revive")
                                 .font(Theme.Fonts.label(11))
                                 .foregroundStyle(Theme.Palette.dust)
@@ -280,6 +297,22 @@ struct GameOverOverlay: View {
                         }
                     }
 
+                    if let onUpgrade, game.canAffordAnyUpgrade {
+                        Button(action: onUpgrade) {
+                            VStack(spacing: 2) {
+                                Label("GET STRONGER", systemImage: "arrow.up.circle.fill")
+                                    .font(Theme.Fonts.display(18))
+                                    .foregroundStyle(.white)
+                                    .gameShadow()
+                                Text("Spend \(game.gold) banked gold, then go again")
+                                    .font(Theme.Fonts.label(11))
+                                    .foregroundStyle(.white.opacity(0.75))
+                            }
+                        }
+                        .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.lifeDeep, lip: .black.opacity(0.8)))
+                        .frame(height: 60)
+                    }
+
                     Button(action: onRestart) {
                         Label("RESTART", systemImage: "arrow.counterclockwise")
                             .font(Theme.Fonts.display(18))
@@ -292,6 +325,7 @@ struct GameOverOverlay: View {
             }
             .padding(24)
             .gamePanel(tint: Theme.Palette.blood.opacity(0.7), cornerRadius: 22)
+            .overlayCardWidth()
             .padding(.horizontal, 28)
         }
     }
@@ -373,6 +407,7 @@ struct BossVictoryOverlay: View {
             .padding(28)
             .gamePanel(tint: Theme.Palette.gold.opacity(0.75), cornerRadius: 18)
             .shadow(color: Theme.Palette.flame.opacity(0.15), radius: 24)
+            .overlayCardWidth()
             .padding(.horizontal, 28)
         }
         .onTapGesture { onDismiss() }
@@ -414,6 +449,7 @@ struct BlessingBanner: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .gamePanel(tint: Theme.Palette.life.opacity(0.75), cornerRadius: 14)
+        .overlayCardWidth()
         .padding(.horizontal, 16)
         .task {
             try? await Task.sleep(for: .seconds(3))
@@ -434,6 +470,9 @@ struct ItemDropBanner: View {
     /// True when the drop went straight onto the hero (an empty slot, or an
     /// auto-equip upgrade). False means it went to the bag.
     let wasEquipped: Bool
+    /// A Sealed Chest item: says so in the headline and stays up until
+    /// tapped, since the player watched an ad to see it.
+    var fromChest: Bool = false
     let onDismiss: () -> Void
 
     /// Drives the reveal: false = the first frame (icon tiny, no shine),
@@ -453,6 +492,7 @@ struct ItemDropBanner: View {
 
     /// The headline over the item name. Common gear doesn't need shouting.
     private var headline: String {
+        if fromChest { return "FROM THE SEALED CHEST" }
         switch item.rarity {
         case .common:    return "ITEM FOUND"
         case .uncommon:  return "UNCOMMON DROP"
@@ -495,6 +535,7 @@ struct ItemDropBanner: View {
             .gamePanel(tint: color.opacity(0.75), cornerRadius: 14)
             .overlay(shine)
             .shadow(color: color.opacity(isBigMoment ? 0.45 : 0.20), radius: isBigMoment ? 18 : 12)
+            .overlayCardWidth()
             .padding(.horizontal, 16)
         }
         .buttonStyle(.plain)
@@ -507,6 +548,8 @@ struct ItemDropBanner: View {
             if isBigMoment {
                 withAnimation(.linear(duration: 6).repeatForever(autoreverses: false)) { raysSpin = true }
             }
+            // Chest items wait for a tap; everything else leaves on its own.
+            guard !fromChest else { return }
             try? await Task.sleep(for: .seconds(secondsOnScreen))
             onDismiss()
         }
@@ -605,6 +648,7 @@ struct ZoneUnlockOverlay: View {
             .padding(36)
             .gamePanel(tint: Theme.Palette.life.opacity(0.75), cornerRadius: 18)
             .shadow(color: Theme.Palette.life.opacity(0.18), radius: 24)
+            .overlayCardWidth()
             .padding(.horizontal, 36)
         }
         .onTapGesture { onDismiss() }

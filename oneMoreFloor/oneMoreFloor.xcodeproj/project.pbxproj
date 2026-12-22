@@ -9,7 +9,6 @@
 /* Begin PBXBuildFile section */
 		4224B5122FC7692700DCD2EF /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4224B5112FC7692700DCD2EF /* StoreKit.framework */; };
 		42D121572FBF633C00A022F9 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 42D121562FBF633C00A022F9 /* GoogleMobileAds */; };
-		42D1215B2FBF670A00A022F9 /* AdManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42D1215A2FBF670A00A022F9 /* AdManager.swift */; };
 		42D9C41F2FCF361E00DB3CBD /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 42D9C41E2FCF361E00DB3CBD /* PostHog */; };
 /* End PBXBuildFile section */
 
@@ -35,7 +34,6 @@
 		42D11E9D2FBE13D900A022F9 /* oneMoreFloor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = oneMoreFloor.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		42D11EB62FBE13DB00A022F9 /* oneMoreFloorTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = oneMoreFloorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		42D11EC02FBE13DB00A022F9 /* oneMoreFloorUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = oneMoreFloorUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		42D1215A2FBF670A00A022F9 /* AdManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdManager.swift; sourceTree = "<group>"; };
 		42D9C4272FD0686500DB3CBD /* oneMoreFloor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = oneMoreFloor.entitlements; path = oneMoreFloor/oneMoreFloor.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -117,7 +115,6 @@
 				42D11EB92FBE13DB00A022F9 /* letsMakeAGameTests */,
 				42D11EC32FBE13DB00A022F9 /* letsMakeAGameUITests */,
 				42D11E9E2FBE13D900A022F9 /* Products */,
-				42D1215A2FBF670A00A022F9 /* AdManager.swift */,
 				4224B5102FC7692700DCD2EF /* Frameworks */,
 			);
 			sourceTree = "<group>";
@@ -282,7 +279,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				42D1215B2FBF670A00A022F9 /* AdManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -341,7 +337,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.0;
+				MARKETING_VERSION = 2.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = jmyers.oneMoreFloor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -383,7 +379,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0.0;
+				MARKETING_VERSION = 2.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = jmyers.oneMoreFloor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

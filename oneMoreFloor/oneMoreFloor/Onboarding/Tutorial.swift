@@ -68,6 +68,11 @@ struct CoachBubble: View {
     /// Arrow direction: points at what the bubble is talking about.
     var pointsUp = false
     var onGotIt: (() -> Void)? = nil
+    /// Optional second button, shown under the message (e.g. NOTIFY ME on the
+    /// AUTO hint). Kept separate from GOT IT so the bubble's main layout
+    /// doesn't change for the hints that don't use it.
+    var actionTitle: String? = nil
+    var onAction: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,6 +92,15 @@ struct CoachBubble: View {
                         .font(Theme.Fonts.body(13))
                         .foregroundStyle(Theme.Palette.parchment)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let actionTitle, let onAction {
+                        Button(actionTitle, action: onAction)
+                            .font(Theme.Fonts.label(12))
+                            .foregroundStyle(tint)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(Capsule().strokeBorder(tint, lineWidth: 1.5))
+                            .padding(.top, 4)
+                    }
                 }
                 Spacer(minLength: 0)
                 if let onGotIt {
@@ -101,7 +115,7 @@ struct CoachBubble: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .gamePanel(tint: tint.opacity(0.85), cornerRadius: 14, translucent: true)
-            .allowsHitTesting(onGotIt != nil)
+            .allowsHitTesting(onGotIt != nil || onAction != nil)
             if !pointsUp { arrow }
         }
         .shadow(color: tint.opacity(0.35), radius: 12)

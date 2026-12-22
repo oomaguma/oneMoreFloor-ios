@@ -5,6 +5,12 @@ import Foundation
 enum ItemRarity: String, Codable, CaseIterable {
     case common, uncommon, rare, epic, legendary
 
+    /// Compare rarities by their order in the list above (common lowest).
+    func isAtLeast(_ other: ItemRarity) -> Bool {
+        let all = ItemRarity.allCases
+        return all.firstIndex(of: self)! >= all.firstIndex(of: other)!
+    }
+
     var label: String {
         switch self {
         case .common:    return "Common"
@@ -191,14 +197,37 @@ enum EquipmentDrop {
     }
 
     #if DEBUG
-    /// QA only (-debugDrop): a random item of an exact rarity.
-    static func debugItem(rarity: ItemRarity, floor: Int) -> Equipment {
-        let slot = EquipmentSlot.allCases.randomElement()!
+    /// QA only (-debugDrop, -debugShowcase): a random item of an exact rarity.
+    /// Pass a slot to pick which kind of gear it is (the showcase fills every
+    /// slot); leave it out for a random one.
+    static func debugItem(rarity: ItemRarity, floor: Int, slot: EquipmentSlot? = nil) -> Equipment {
+        let slot = slot ?? EquipmentSlot.allCases.randomElement()!
         return EquipmentTemplate.pool(for: slot).randomElement()!.generate(rarity: rarity, floor: floor)
     }
     #endif
 
     // Boss fights always drop an item, minimum Uncommon rarity
+    /// The first-run tutorial's guaranteed drop: always a Rare weapon. A weapon
+    /// because ATK is the stat a new player feels at once (enemies die in
+    /// fewer taps); Rare because its 3.2× stat multiplier roughly doubles a
+    /// starting hero's damage. See DungeonGame.grantTutorialDrop.
+    static func tutorialWeapon(floor: Int) -> Equipment {
+        let template = EquipmentTemplate.pool(for: .weapon).randomElement()!
+        return template.generate(rarity: .rare, floor: floor)
+    }
+
+    /// The Sealed Chest floor event's loot: always Rare or better. It rolls
+    /// on the boss table (which skips Common), then lifts anything below Rare
+    /// up to Rare, so deeper and greedier runs still have a shot at Epic and
+    /// Legendary, while the floor is the "guaranteed Rare" on the button.
+    static func sealedChest(floor: Int, luck: Double = 1.0) -> Equipment {
+        let rolled = rollBossRarity(floor: floor, luck: luck)
+        let rarity = rolled.isAtLeast(.rare) ? rolled : .rare
+        let slot     = EquipmentSlot.allCases.randomElement()!
+        let template = EquipmentTemplate.pool(for: slot).randomElement()!
+        return template.generate(rarity: rarity, floor: floor)
+    }
+
     static func rollBoss(floor: Int, luck: Double = 1.0) -> Equipment? {
         let rarity   = rollBossRarity(floor: floor, luck: luck)
         let slot     = EquipmentSlot.allCases.randomElement()!

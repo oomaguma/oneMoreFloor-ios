@@ -395,6 +395,7 @@ struct RaidView: View {
             }
             .padding(20)
             .gamePanel(tint: Theme.Palette.life.opacity(0.7), cornerRadius: 20)
+            .overlayCardWidth()
             .padding(.horizontal, 18)
         }
     }
@@ -454,6 +455,7 @@ struct RaidView: View {
             }
             .padding(24)
             .gamePanel(tint: resultTint(outcome.kind).opacity(0.75), cornerRadius: 22)
+            .overlayCardWidth()
             .padding(.horizontal, 28)
         }
     }

@@ -21,6 +21,12 @@ struct GameView: View {
     // true only after didEnterBackground fires; prevents spurious summaries from
     // temporary interruptions (phone calls, notification banners, control center)
     @State private var didEnterBackground = false
+    // True once the launch-only setup in onAppear has run. onAppear fires
+    // again every time a full-screen ad closes, and that setup must not:
+    // handleForeground() reloads the last save, so a second run rolled the
+    // game back to it (undoing a Second Wind revive, a doubled pot or a
+    // Sealed Chest item) and then ran offline catch-up for the ad's length.
+    @State private var didRunLaunchSetup = false
     @State private var showStore    = false
     @State private var showSettings = false
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
@@ -30,6 +36,19 @@ struct GameView: View {
     // First-session tutorial progress (see Onboarding/Tutorial.swift).
     @AppStorage(TutorialStep.storageKey)                 private var tutorialStepRaw      = 0
     @AppStorage(TutorialStep.dropGivenKey)               private var tutorialDropGiven    = false
+    // One-time post-tutorial hints (see Onboarding/Hints.swift). Held as
+    // @AppStorage so finishing one redraws the screen straight away.
+    @AppStorage(GameHint.dodge.storageKey)      private var hintDodgeSeen      = false
+    @AppStorage(GameHint.lowHealth.storageKey)  private var hintLowHealthSeen  = false
+    @AppStorage(GameHint.spendGold.storageKey)  private var hintSpendGoldSeen  = false
+    @AppStorage(GameHint.ability.storageKey)    private var hintAbilitySeen    = false
+    @AppStorage(GameHint.autoBattle.storageKey) private var hintAutoSeen       = false
+    /// The AUTO hint can offer NOTIFY ME while iOS has never asked.
+    @State private var canOfferHintNotifications = false
+    /// Hints that have been on screen this launch (for honest analytics).
+    @State private var shownHints: Set<GameHint> = []
+    /// Which page the Hero tab opens on; OPEN HERO forces UPGRADES.
+    @AppStorage("com.oneMoreFloor.heroTabPage") private var heroTabPage: HeroTabView.Page = .upgrades
     /// Set when a returning player's hero died while away and iOS has never
     /// asked about notifications — the offline summary then offers a soft ask.
     @State private var offerNotificationAsk = false
@@ -51,41 +70,14 @@ struct GameView: View {
             Theme.Palette.abyss
                 .ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                // The battle screen now owns its own floating header (floor,
-                // currencies, controls) so the dungeon art can run full-bleed
-                // underneath it. GameView just hands it the controls it needs.
-                BattleTabView(game: game,
-                              combatScene: combatScene,
-                              spriteOpacity: spriteOpacity,
-                              autoBattle: $autoBattle,
-                              onSettings: { showSettings = true },
-                              onStore: { showStore = true },
-                              shakeTrigger: shakeTrigger,
-                              hurtTrigger: hurtTrigger,
-                              tutorialStepRaw: $tutorialStepRaw)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                CustomGameTabBar(selectedTab: $selectedTab, hasClaimableQuest: game.hasClaimableQuest)
-            }
-            .sheet(isPresented: $showStore) {
-                StoreSheetView()
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-                    .presentationSizing(.page)
-            }
-            .sheet(isPresented: $showSettings) {
-                SettingsView()
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-                    .presentationSizing(.page)
-            }
+            battleColumn
 
             // Item drop banner — non-blocking top banner; hidden when a full-screen overlay is up
             if let drop = game.pendingDrop, !isAnyFullScreenOverlayActive {
                 VStack {
                     ItemDropBanner(item: drop,
                                    wasEquipped: game.equippedItems[drop.slot.rawValue]?.id == drop.id,
+                                   fromChest: game.pendingDropIsFromChest,
                                    onDismiss: { game.dismissDrop() })
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .padding(.horizontal, 16)
@@ -107,72 +99,18 @@ struct GameView: View {
                 .animation(.spring(response: 0.4), value: game.pendingBlessing)
             }
 
-            // Full-screen overlays in strict priority order — only one is ever shown at a time
-            if let victory = game.pendingBossVictory {
-                BossVictoryOverlay(victory: victory) { game.dismissBossVictory() }
-            } else if let zone = game.pendingZoneUnlock {
-                ZoneUnlockOverlay(zone: zone) { game.dismissZoneUnlock() }
-            } else if game.isGameOver {
-                GameOverOverlay(
-                    game: game,
-                    adManager: adManager,
-                    onRevive: {
-                        game.revive()
-                        game.save()
-                        combatScene.playHeroIdle()
-                        combatScene.playEnemyIdle()
-                    },
-                    onRestart: {
-                        game.restart()
-                        combatScene.playHeroIdle()
-                        combatScene.playEnemyIdle()
-                    }
-                )
-            } else if let summary = offlineSummary {
-                OfflineSummaryView(
-                    summary: summary,
-                    adManager: adManager,
-                    offerNotifications: offerNotificationAsk,
-                    onEnableNotifications: { NotificationManager.shared.requestPermission() },
-                    onDoubleGold: { game.gold += summary.goldEarned },
-                    onDismiss: { offlineSummary = nil }
-                )
-            } else if game.pendingRestSite {
-                ZStack {
-                    Color.black.opacity(0.55)
-                        .ignoresSafeArea()
-                    VStack {
-                        Spacer()
-                        RestSiteCardView(game: game, adManager: adManager)
-                        Spacer()
-                    }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                .animation(.spring(response: 0.5, dampingFraction: 0.8), value: game.pendingRestSite)
-            } else if let event = game.pendingFloorEvent {
-                ZStack {
-                    Color.black.opacity(0.55)
-                        .ignoresSafeArea()
-                    VStack {
-                        Spacer()
-                        FloorEventCardView(game: game, event: event)
-                        Spacer()
-                    }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                .animation(.spring(response: 0.5, dampingFraction: 0.8), value: event.id)
-            } else if game.isRaidScreenUp {
-                // Full-screen raid takeover — shown above everything else while the
-                // side-scrolling arena combat plays out. Returns to dungeon when done.
-                RaidView(game: game)
-                    .transition(.opacity)
-            }
+            fullScreenOverlays
         }
         .sheet(isPresented: showSheet) {
             sheetContent
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-                .presentationSizing(.page)
+                // .form: on iPad, a centered card about the size of a phone
+                // screen, which is what these screens are designed for
+                // (.page spread them across the whole iPad). Sheets are
+                // presented outside ContentView's PhoneColumn, so they need
+                // this on their own. No effect on iPhone.
+                .presentationSizing(.form)
         }
         // One-time explanation when a raid was lost by closing the app mid-raid
         // (see DungeonGame.handleForeground). Dismissing clears the notice.
@@ -184,22 +122,35 @@ struct GameView: View {
             Text(abandonedRaidMessage)
         }
         .preferredColorScheme(.dark)
+        .background(retentionObservers)
         .onAppear {
-            game.autoBattle = autoBattle
-            // Anyone who saw the old intro skips the new tutorial.
-            if seenIntro && tutorialStepRaw == TutorialStep.strike.rawValue {
-                tutorialStepRaw = TutorialStep.done.rawValue
+            // MARK: Launch-only setup (once per GameView)
+            // Loading the save and the offline catch-up happen here exactly
+            // once. Later returns from the background go through the
+            // didBecomeActive handler below instead.
+            if !didRunLaunchSetup {
+                didRunLaunchSetup = true
+                game.autoBattle = autoBattle
+                // Anyone who saw the old intro skips the new tutorial.
+                if seenIntro && tutorialStepRaw == TutorialStep.strike.rawValue {
+                    tutorialStepRaw = TutorialStep.done.rawValue
+                }
+                if let summary = game.handleForeground() {
+                    offlineSummary = summary
+                }
+                #if DEBUG
+                // QA shortcuts (-debugRaid / -debugBlessings) — see Debug/DebugLaunch.swift.
+                // Applied after the offline sim so it can't immediately undo them.
+                game.applyDebugLaunchArguments()
+                if UserDefaults.standard.integer(forKey: "debugRaid") > 0 { offlineSummary = nil }
+                if let fake = DungeonGame.debugOfflineDeathSummary { offlineSummary = fake }
+                #endif
+                game.log("You descend into the dungeon...")
+                game.log("Combat begins shortly.")
             }
-            if let summary = game.handleForeground() {
-                offlineSummary = summary
-            }
-            #if DEBUG
-            // QA shortcuts (-debugRaid / -debugBlessings) — see Debug/DebugLaunch.swift.
-            // Applied after the offline sim so it can't immediately undo them.
-            game.applyDebugLaunchArguments()
-            if UserDefaults.standard.integer(forKey: "debugRaid") > 0 { offlineSummary = nil }
-            if let fake = DungeonGame.debugOfflineDeathSummary { offlineSummary = fake }
-            #endif
+
+            // MARK: Every appearance
+            // Safe to repeat: refresh the scene and re-attach its callbacks.
             // Put an enemy in front of the player right away. A fresh run used to
             // open on ~4s of "…" before the first fight — dead air in exactly the
             // minute that decides whether a new player sticks around. (No-op if a
@@ -262,9 +213,6 @@ struct GameView: View {
             game.onHeroDamageTaken    = { dmg  in combatScene.showHeroDamage(dmg) }
             game.onMonsterDamageTaken = { dmg  in combatScene.showMonsterDamage(dmg) }
             game.onGoldEarned         = { gold in combatScene.showGoldReward(gold) }
-
-            game.log("You descend into the dungeon...")
-            game.log("Combat begins shortly.")
         }
         .onChange(of: game.pendingBossVictory != nil) { _, hasVictory in
             if hasVictory {
@@ -296,16 +244,13 @@ struct GameView: View {
             // Record that we truly entered background so the foreground handler can
             // distinguish a real background session from a brief interruption.
             didEnterBackground = true
-            // Skip the "hero has fallen" notification when the player opted out, or for
-            // Remove Ads buyers since they get a free revive and the character carries on.
-            if notificationsEnabled,
-               !StoreManager.shared.hasPurchasedRemoveAds,
-               let seconds = game.estimatedSecondsUntilFirstDeath() {
-                NotificationManager.shared.scheduleDeathNotification(in: seconds, characterName: game.character.name)
-            }
+            // Where did this session end? (FTUE: how far does a first session get?)
+            Analytics.sessionEnded(floor: game.currentFloor, deepestEver: game.deepestFloorEver,
+                                   tutorialStep: String(describing: TutorialStep(rawValue: tutorialStepRaw) ?? .done))
+            scheduleAwayNotification()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            NotificationManager.shared.cancelDeathNotification()
+            NotificationManager.shared.cancelPendingNotifications()
             // Only run offline simulation when returning from a true background session.
             if didEnterBackground {
                 didEnterBackground = false
@@ -325,7 +270,7 @@ struct GameView: View {
             guard deaths > 0 else { offerNotificationAsk = false; return }
             Task {
                 offerNotificationAsk = await NotificationManager.shared.canAskForPermission()
-                if offerNotificationAsk { Analytics.notificationAskShown() }
+                if offerNotificationAsk { Analytics.notificationAskShown(source: "offline_death") }
             }
         }
         .onChange(of: tutorialStepRaw) { _, raw in
@@ -348,6 +293,7 @@ struct GameView: View {
         }
         .onChange(of: autoBattle) { _, newValue in
             game.autoBattle = newValue   // keep the model's live flag in sync with the toggle
+            if newValue { finishHint(.autoBattle, byAction: true) }
         }
         .onChange(of: game.currentFloor) { _, floor in
             advanceTutorial(forFloor: floor)
@@ -373,11 +319,140 @@ struct GameView: View {
                 // paused during transitions, the rest decision, and whenever a
                 // menu/sheet is open so the player has time to manage. In manual
                 // mode the tick only handles regen/spawn; taps drive the fight.
+                //
+                // Also paused while a floor event card waits for an answer and
+                // while an ad is playing. Before 2026-12-18 neither was checked:
+                // on AUTO the hero kept fighting behind event cards (one test run
+                // went from floor 1 to 11 with a Sealed Chest still on screen)
+                // and behind ad videos, where they could die mid-ad.
                 let menuOpen = selectedTab != .battle || showStore || showSettings
-                if !isFading && !game.pendingRestSite && !game.isRaidScreenUp && !menuOpen {
+                let waitingOnPlayer = game.pendingFloorEvent != nil || adManager.isShowingAd
+                if !isFading && !game.pendingRestSite && !game.isRaidScreenUp && !menuOpen && !waitingOnPlayer {
                     game.tick()
                 }
             }
+        }
+    }
+
+    // MARK: - Body pieces
+    //
+    // Split out of `body` so the Swift type checker can cope: one giant
+    // ZStack with every overlay inline got too big to type-check in time.
+
+    /// The battle screen plus the tab bar under it (and the Store / Settings sheets).
+    private var battleColumn: some View {
+        VStack(spacing: 0) {
+            // The battle screen now owns its own floating header (floor,
+            // currencies, controls) so the dungeon art can run full-bleed
+            // underneath it. GameView just hands it the controls it needs.
+            BattleTabView(game: game,
+                          combatScene: combatScene,
+                          spriteOpacity: spriteOpacity,
+                          autoBattle: $autoBattle,
+                          onSettings: { showSettings = true },
+                          onStore: { showStore = true },
+                          shakeTrigger: shakeTrigger,
+                          hurtTrigger: hurtTrigger,
+                          tutorialStepRaw: $tutorialStepRaw,
+                          hint: currentHint,
+                          canOfferNotifications: canOfferHintNotifications,
+                          onHintGotIt: { finishHint($0, byAction: false) },
+                          onHintAction: handleHintAction,
+                          onRest: {
+                              game.rest()
+                              finishHint(.lowHealth, byAction: true)
+                          })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            CustomGameTabBar(selectedTab: $selectedTab,
+                             hasClaimableQuest: game.hasClaimableQuest,
+                             highlightHero: currentHint == .spendGold)
+        }
+        .sheet(isPresented: $showStore) {
+            StoreSheetView()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationSizing(.form)
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationSizing(.form)
+        }
+    }
+
+    /// Full-screen overlays in strict priority order — only one is ever shown at a time.
+    @ViewBuilder
+    private var fullScreenOverlays: some View {
+        // Full-screen overlays in strict priority order — only one is ever shown at a time
+        if let victory = game.pendingBossVictory {
+            BossVictoryOverlay(victory: victory) { game.dismissBossVictory() }
+        } else if let zone = game.pendingZoneUnlock {
+            ZoneUnlockOverlay(zone: zone) { game.dismissZoneUnlock() }
+        } else if game.isGameOver {
+            GameOverOverlay(
+                game: game,
+                adManager: adManager,
+                onRevive: {
+                    game.revive()
+                    game.save()
+                    combatScene.playHeroIdle()
+                    combatScene.playEnemyIdle()
+                },
+                onRestart: {
+                    game.restart()
+                    combatScene.playHeroIdle()
+                    combatScene.playEnemyIdle()
+                },
+                onUpgrade: {
+                    // "Get stronger" from the game-over card: restart the
+                    // run, then land straight on the upgrades they can buy.
+                    game.restart()
+                    combatScene.playHeroIdle()
+                    combatScene.playEnemyIdle()
+                    openHeroUpgrades()
+                }
+            )
+        } else if let summary = offlineSummary {
+            OfflineSummaryView(
+                summary: summary,
+                adManager: adManager,
+                offerNotifications: offerNotificationAsk,
+                onEnableNotifications: { NotificationManager.shared.requestPermission() },
+                crateWaiting: game.canClaimSupplyCrate && tutorialStepRaw == TutorialStep.done.rawValue,
+                onDoubleGold: { game.gold += summary.goldEarned },
+                onDismiss: { offlineSummary = nil }
+            )
+        } else if game.pendingRestSite {
+            ZStack {
+                Color.black.opacity(0.55)
+                    .ignoresSafeArea()
+                VStack {
+                    Spacer()
+                    RestSiteCardView(game: game, adManager: adManager)
+                    Spacer()
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            .animation(.spring(response: 0.5, dampingFraction: 0.8), value: game.pendingRestSite)
+        } else if let event = game.pendingFloorEvent {
+            ZStack {
+                Color.black.opacity(0.55)
+                    .ignoresSafeArea()
+                VStack {
+                    Spacer()
+                    FloorEventCardView(game: game, event: event)
+                    Spacer()
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            .animation(.spring(response: 0.5, dampingFraction: 0.8), value: event.id)
+        } else if game.isRaidScreenUp {
+            // Full-screen raid takeover — shown above everything else while the
+            // side-scrolling arena combat plays out. Returns to dungeon when done.
+            RaidView(game: game)
+                .transition(.opacity)
         }
     }
 
@@ -423,6 +498,125 @@ struct GameView: View {
         // time the player comes back to a hero who died while they were away.
         NotificationCenter.default.post(name: .tutorialFinished, object: nil)
         Analytics.tutorialCompleted()
+    }
+
+    // MARK: - Hints
+
+    /// Invisible view that carries the hint + Game Center observers. They live
+    /// here (attached as a background) rather than on `body`'s modifier chain,
+    /// which had grown too long for the Swift type checker.
+    private var retentionObservers: some View {
+        Color.clear
+            .onChange(of: game.abilityCooldownRemaining > 0) { _, cooling in
+                // The ability was just used: the ABILITY hint has done its job.
+                if cooling { finishHint(.ability, byAction: true) }
+            }
+            .onChange(of: game.incomingHeavy) { wasHeavy, isHeavy in
+                // The first heavy after the tutorial was just answered (dodged or
+                // struck through), so the DODGE hint is learned.
+                if wasHeavy && !isHeavy && tutorialStepRaw == TutorialStep.done.rawValue {
+                    finishHint(.dodge, byAction: true)
+                }
+            }
+            .onChange(of: game.hasBoughtAnyUpgrade) { _, bought in
+                if bought { finishHint(.spendGold, byAction: true) }
+            }
+            .onChange(of: currentHint) { _, hint in
+                if let hint { shownHints.insert(hint) }
+                // The AUTO hint may offer NOTIFY ME, but only while iOS's one-time
+                // dialog is still available (same rule as the offline-summary ask).
+                guard hint == .autoBattle else { return }
+                Task {
+                    canOfferHintNotifications = await NotificationManager.shared.canAskForPermission()
+                    if canOfferHintNotifications { Analytics.notificationAskShown(source: "auto_hint") }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .gameCenterAuthenticated)) { _ in
+                // Catch up on achievements earned before sign-in (see syncGameCenter).
+                game.syncGameCenter()
+            }
+    }
+
+    /// The one-time hint to show right now (Onboarding/Hints.swift decides).
+    private var currentHint: GameHint? {
+        GameHint.current(
+            tutorialDone: tutorialStepRaw == TutorialStep.done.rawValue,
+            seen: hintSeen,
+            incomingHeavy: game.incomingHeavy,
+            // Calm, visible battle screen only: no overlay, sheet, or fade.
+            canTap: game.canTap && !isFading && selectedTab == .battle
+                && !isAnyFullScreenOverlayActive && game.pendingDrop == nil,
+            autoBattle: autoBattle,
+            heroHpFraction: Double(game.heroHp) / Double(max(1, game.heroMaxHp)),
+            canAffordUpgrade: game.canAffordAnyUpgrade,
+            hasBoughtUpgrade: game.hasBoughtAnyUpgrade,
+            abilityReady: game.canUseAbility,
+            hasFallenBefore: !game.fallenHeroes.isEmpty)
+    }
+
+    private func hintSeen(_ hint: GameHint) -> Bool {
+        switch hint {
+        case .dodge:      return hintDodgeSeen
+        case .lowHealth:  return hintLowHealthSeen
+        case .spendGold:  return hintSpendGoldSeen
+        case .ability:    return hintAbilitySeen
+        case .autoBattle: return hintAutoSeen
+        }
+    }
+
+    /// Finish a hint for good. Safe to call for one already finished.
+    private func finishHint(_ hint: GameHint, byAction: Bool) {
+        // Logs once and writes UserDefaults. A hint can be "learned" before it
+        // was ever shown (e.g. the ability used during the tutorial).
+        hint.finish(byAction: byAction, wasShown: shownHints.contains(hint))
+        switch hint {
+        case .dodge:      hintDodgeSeen     = true
+        case .lowHealth:  hintLowHealthSeen = true
+        case .spendGold:  hintSpendGoldSeen = true
+        case .ability:    hintAbilitySeen   = true
+        case .autoBattle: hintAutoSeen      = true
+        }
+    }
+
+    /// A hint's extra button.
+    private func handleHintAction(_ hint: GameHint) {
+        switch hint {
+        case .spendGold:
+            // Doesn't finish the hint: buying the upgrade does. If they back
+            // out without buying, the bubble and HERO glow are still there.
+            openHeroUpgrades()
+        case .autoBattle:
+            canOfferHintNotifications = false
+            NotificationManager.shared.requestPermission()
+        default:
+            break
+        }
+    }
+
+    /// Open the Hero tab on its UPGRADES page.
+    private func openHeroUpgrades() {
+        heroTabPage = .upgrades
+        selectedTab = .hero
+    }
+
+    // MARK: - Away notifications
+
+    /// Schedule at most one local notification for this trip to the background:
+    ///   • the hero is predicted to die while away → "fell in the dungeon"
+    ///     (skipped for Remove Ads buyers: they get a free revive offline)
+    ///   • otherwise → the "camp report" when the offline window runs out.
+    /// Never scheduled on the game-over screen (nothing is happening offline)
+    /// or when notifications are switched off in Settings.
+    private func scheduleAwayNotification() {
+        guard notificationsEnabled, !game.isGameOver else { return }
+        let name = game.character.name
+        if let seconds = game.estimatedSecondsUntilFirstDeath() {
+            if !StoreManager.shared.hasPurchasedRemoveAds {
+                NotificationManager.shared.scheduleDeathNotification(in: seconds, characterName: name)
+            }
+        } else {
+            NotificationManager.shared.scheduleCampReport(in: DungeonGame.offlineCapSeconds, characterName: name)
+        }
     }
 
     // True whenever any full-screen overlay is displayed, so the item drop banner stays hidden

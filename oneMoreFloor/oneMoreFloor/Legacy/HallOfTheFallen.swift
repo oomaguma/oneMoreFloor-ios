@@ -41,9 +41,12 @@ enum HallOfTheFallen {
     /// Keep the most recent runs; older ones fall off the end.
     static let capacity = 50
 
+    // `defaults` is where it's stored: the app's own (.standard) in play,
+    // a throwaway suite in tests so they never touch the real memorial.
+
     /// All recorded falls, newest first.
-    static func load() -> [FallenHero] {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
+    static func load(from defaults: UserDefaults = .standard) -> [FallenHero] {
+        guard let data = defaults.data(forKey: storageKey),
               let list = try? JSONDecoder().decode([FallenHero].self, from: data)
         else { return [] }
         return list
@@ -51,16 +54,16 @@ enum HallOfTheFallen {
 
     /// Adds a fall to the front of the list (trimming to `capacity`) and saves.
     @discardableResult
-    static func record(_ fall: FallenHero) -> [FallenHero] {
-        let list = Array(([fall] + load()).prefix(capacity))
+    static func record(_ fall: FallenHero, in defaults: UserDefaults = .standard) -> [FallenHero] {
+        let list = Array(([fall] + load(from: defaults)).prefix(capacity))
         if let data = try? JSONEncoder().encode(list) {
-            UserDefaults.standard.set(data, forKey: storageKey)
+            defaults.set(data, forKey: storageKey)
         }
         return list
     }
 
     /// Wipes the memorial (tests only).
-    static func clear() {
-        UserDefaults.standard.removeObject(forKey: storageKey)
+    static func clear(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: storageKey)
     }
 }

@@ -101,6 +101,23 @@ enum Theme {
     }
 }
 
+// MARK: - Overlay card width
+//
+// Pop-up cards (rest site, floor events, game over, raid results…) span the
+// screen minus a little padding. On a phone that's about 400pt, a nice card.
+// On an iPad it's over 1000pt: one long slab with buttons a foot wide.
+//
+// overlayCardWidth() caps a card at a phone-like width, so on iPad it stays
+// a card centered over the full-screen game. Phones are narrower than the
+// cap, so nothing changes there. Put it after .gamePanel(...) and before the
+// card's outer .padding(.horizontal, …).
+
+extension View {
+    func overlayCardWidth() -> some View {
+        frame(maxWidth: 560)
+    }
+}
+
 // MARK: - Hard "pixel" shadow
 //
 // A crisp, zero-blur drop shadow straight down — the same trick the title logo

@@ -67,21 +67,24 @@ struct Codex: Codable, Equatable {
 extension Codex {
     static let storageKey = "com.oneMoreFloor.codex"
 
-    static func load() -> Codex {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
+    // `defaults` is where it's stored: the app's own (.standard) in play,
+    // a throwaway suite in tests so they never touch the real collection.
+
+    static func load(from defaults: UserDefaults = .standard) -> Codex {
+        guard let data = defaults.data(forKey: storageKey),
               let codex = try? JSONDecoder().decode(Codex.self, from: data)
         else { return Codex() }
         return codex
     }
 
-    func save() {
+    func save(to defaults: UserDefaults = .standard) {
         if let data = try? JSONEncoder().encode(self) {
-            UserDefaults.standard.set(data, forKey: Codex.storageKey)
+            defaults.set(data, forKey: Codex.storageKey)
         }
     }
 
     /// Wipes the collection (tests only).
-    static func clear() {
-        UserDefaults.standard.removeObject(forKey: storageKey)
+    static func clear(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: storageKey)
     }
 }

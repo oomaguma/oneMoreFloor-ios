@@ -37,11 +37,14 @@ enum Analytics {
         ])
     }
 
-    static func heroDied(floor: Int, deepestEver: Int) {
+    /// `isFirstDeath`: the first death this player has ever had. Filter on it
+    /// to see where new players' first runs end (the first-boss wall).
+    static func heroDied(floor: Int, deepestEver: Int, isFirstDeath: Bool) {
         capture("hero_died", properties: [
             "floor": floor,
             "stage": DungeonGame.stageLabel(floor: floor),
-            "deepest_floor_ever": deepestEver
+            "deepest_floor_ever": deepestEver,
+            "is_first_death": isFirstDeath
         ])
     }
 
@@ -105,6 +108,48 @@ enum Analytics {
 
     static func offlineGoldDoubled(goldEarned: Int) {
         capture("offline_gold_doubled", properties: ["gold_earned": goldEarned])
+    }
+
+    // MARK: - Ads
+    //
+    // One funnel per placement ("offline", "revive", "bonus"; see AdPlacement):
+    //   ad_offered → ad_started → ad_rewarded
+    // plus ad_failed for what went wrong and ad_revenue for what each view
+    // earned. Break any of them down by `placement` in PostHog. Only game
+    // facts go out: no ad IDs, no device IDs, nothing about the player.
+
+    /// An ad button came on screen. `ready` is false when it showed
+    /// "LOADING AD…" instead: that share is views lost to slow or failed loads.
+    static func adOffered(placement: String, ready: Bool) {
+        capture("ad_offered", properties: ["placement": placement, "ready": ready])
+    }
+
+    /// The player tapped the button and the ad began to show.
+    static func adStarted(placement: String) {
+        capture("ad_started", properties: ["placement": placement])
+    }
+
+    /// The player watched long enough to earn the reward.
+    static func adRewarded(placement: String) {
+        capture("ad_rewarded", properties: ["placement": placement])
+    }
+
+    /// An ad failed to load (`stage` "load", first failure of a run only)
+    /// or failed to show after a tap ("show"). `error_code` is AdMob's code;
+    /// 1 (no fill) and 2 (network) are the usual ones.
+    static func adFailed(placement: String, stage: String, errorCode: Int) {
+        capture("ad_failed", properties: ["placement": placement, "stage": stage, "error_code": errorCode])
+    }
+
+    /// AdMob's estimate of what one view earned, in `currency` (not micros).
+    /// Only arrives if impression-level ad revenue is switched on in AdMob.
+    static func adRevenue(placement: String, value: Double, currency: String, precision: String) {
+        capture("ad_revenue", properties: [
+            "placement": placement,
+            "value": value,
+            "currency": currency,
+            "precision": precision
+        ])
     }
 
     // MARK: - Onboarding
@@ -173,14 +218,46 @@ enum Analytics {
 
     // MARK: - Notifications
 
-    /// The "Want a heads-up next time?" panel appeared on the offline summary.
-    static func notificationAskShown() {
-        capture("notification_ask_shown")
+    /// One of our notification soft asks appeared. `source` says which:
+    /// "offline_death" (the offline summary after a hero died while away) or
+    /// "auto_hint" (the AUTO coach bubble offering a camp-report ping).
+    static func notificationAskShown(source: String) {
+        capture("notification_ask_shown", properties: ["source": source])
     }
 
     /// The player tapped NOTIFY ME, and what they then said to iOS's dialog.
     static func notificationAskAnswered(granted: Bool) {
         capture("notification_ask_answered", properties: ["granted": granted])
+    }
+
+    // MARK: - Retention pass (first session → day 1)
+
+    /// The first upgrade this install ever bought. Answers "did the SPEND YOUR
+    /// GOLD hint work?" and "how deep were they when they got it?"
+    static func firstUpgradeBought(id: String, deepestEver: Int) {
+        capture("first_upgrade_bought", properties: ["upgrade_id": id, "deepest_floor_ever": deepestEver])
+    }
+
+    /// A one-time coach hint (Onboarding/Hints.swift) finished. `byAction`
+    /// is true when the player did the thing it taught, false for GOT IT;
+    /// `wasShown` is false when they figured it out before it ever appeared.
+    static func hintFinished(_ hint: String, byAction: Bool, wasShown: Bool) {
+        capture("hint_finished", properties: ["hint": hint, "by_action": byAction, "was_shown": wasShown])
+    }
+
+    /// The daily supply crate was opened.
+    static func supplyCrateClaimed(gold: Int, deepestEver: Int) {
+        capture("supply_crate_claimed", properties: ["gold": gold, "deepest_floor_ever": deepestEver])
+    }
+
+    /// The app went to the background: where the session ended. Pair with
+    /// app_launched to see how far a first session gets before the player leaves.
+    static func sessionEnded(floor: Int, deepestEver: Int, tutorialStep: String) {
+        capture("session_ended", properties: [
+            "floor": floor,
+            "deepest_floor_ever": deepestEver,
+            "tutorial_step": tutorialStep
+        ])
     }
 
     // MARK: - Hall of the Fallen
