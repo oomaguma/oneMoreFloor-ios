@@ -3,15 +3,14 @@
 //  oneMoreFloorTests
 //
 //  The codex remembers every monster slain and every gear rarity found, and
-//  it outlives the run. Serialized because it lives in one shared
-//  UserDefaults key.
+//  it outlives the run. The in-game tests store it in their own
+//  scratchDefaults(), so they can run in parallel.
 //
 
 import Testing
 import Foundation
 @testable import oneMoreFloor
 
-@Suite(.serialized)
 struct CodexTests {
 
     // MARK: - Recording
@@ -47,22 +46,19 @@ struct CodexTests {
     // MARK: - In the game
 
     @Test func aDropIsRecordedInTheCodex() {
-        Codex.clear()
-        defer { Codex.clear() }
-        let game = DungeonGame(character: CharacterClass.all[0])
+        let game = DungeonGame(character: CharacterClass.all[0], defaults: scratchDefaults())
         let item = EquipmentDrop.debugItem(rarity: .rare, floor: 5)
         game.receiveDrop(item)
         #expect(game.codex.hasFound(item.baseName, rarity: .rare))
     }
 
     @Test func theCodexSurvivesStartingANewHero() {
-        Codex.clear()
-        defer { Codex.clear() }
-        let game = DungeonGame(character: CharacterClass.all[0])
+        let defaults = scratchDefaults()
+        let game = DungeonGame(character: CharacterClass.all[0], defaults: defaults)
         game.receiveDrop(EquipmentDrop.debugItem(rarity: .uncommon, floor: 3))
         game.save()
-        DungeonGame.clearSave()                       // what "New Hero" does
-        let fresh = DungeonGame(character: CharacterClass.all[1])
+        DungeonGame.clearSave(in: defaults)           // what "New Hero" does
+        let fresh = DungeonGame(character: CharacterClass.all[1], defaults: defaults)
         #expect(fresh.codex.gearProgress.found == 1)
     }
 }

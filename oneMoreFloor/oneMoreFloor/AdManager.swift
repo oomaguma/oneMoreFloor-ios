@@ -3,7 +3,7 @@ import UIKit
 
 // MARK: - Ad Manager
 //
-// Every ad in the game is an opt-in rewarded video. There are three spots,
+// Every ad in the game is an opt-in rewarded video. There are five spots,
 // each with its own AdMob ad unit so their earnings can be compared:
 //   • offline — "WATCH AD — 2× GOLD" on the while-you-were-away summary
 //   • revive  — SECOND WIND on the game-over card
@@ -11,9 +11,10 @@ import UIKit
 //   • crate   — "WATCH AD · +N MORE" under today's opened supply crate
 //   • chest   — OPEN IT on the Sealed Chest floor event
 //
-// The views only ever ask two things: "is this ad ready?" and "show it".
+// The views only ever ask two things, naming the spot each time:
+// `isReady(.crate)` ("WATCH AD" or "LOADING AD…"?) and `show(.crate) { … }`.
 // The hard parts (loading, retrying, refreshing stale ads, reloading after
-// a show) live in `RewardedSlot` below, written once and used three times.
+// a show) live in `RewardedSlot` below, written once and used for every spot.
 //
 // Nothing loads until `startLoading()` is called. GameViewController calls
 // it at the very end of the consent → tracking (ATT) chain, so every ad
@@ -70,13 +71,24 @@ final class AdManager {
     private let crate   = RewardedSlot(.crate,   adUnitID: AdManager.crateAdUnitID)
     private let chest   = RewardedSlot(.chest,   adUnitID: AdManager.chestAdUnitID)
 
-    // The views read these to decide between "WATCH AD" and "LOADING AD…".
-    // Each slot is @Observable itself, so SwiftUI redraws when one flips.
-    var isOfflineAdReady: Bool { offline.isReady }
-    var isReviveAdReady:  Bool { revive.isReady }
-    var isBonusAdReady:   Bool { bonus.isReady }
-    var isCrateAdReady:   Bool { crate.isReady }
-    var isChestAdReady:   Bool { chest.isReady }
+    /// The slot behind each spot. The switch has no `default`, so adding a
+    /// new AdPlacement case won't compile until it's given a slot here.
+    private func slot(for placement: AdPlacement) -> RewardedSlot {
+        switch placement {
+        case .offline: return offline
+        case .revive:  return revive
+        case .bonus:   return bonus
+        case .crate:   return crate
+        case .chest:   return chest
+        }
+    }
+
+    /// Whether this spot's ad is loaded, so a view can choose between
+    /// "WATCH AD" and "LOADING AD…". Each slot is @Observable itself, so
+    /// SwiftUI redraws the button when it flips.
+    func isReady(_ placement: AdPlacement) -> Bool {
+        slot(for: placement).isReady
+    }
 
     /// True while any ad is on screen. GameView pauses the game loop on it,
     /// so the hero never keeps fighting (or dies) behind a video on AUTO.
@@ -86,7 +98,7 @@ final class AdManager {
 
     // MARK: Starting up
 
-    /// Begin loading all three ads. Called once consent and tracking are
+    /// Begin loading every spot's ad. Called once consent and tracking are
     /// settled (see the header). Remove Ads buyers never load anything:
     /// they get every reward for free and never see an ad button.
     func startLoading() {
@@ -105,24 +117,16 @@ final class AdManager {
     /// still "LOADING AD…" is a view we probably lost, and this is the only
     /// place that loss shows up.
     func logOffer(_ placement: AdPlacement) {
-        let slot: RewardedSlot
-        switch placement {
-        case .offline: slot = offline
-        case .revive:  slot = revive
-        case .bonus:   slot = bonus
-        case .crate:   slot = crate
-        case .chest:   slot = chest
-        }
-        Analytics.adOffered(placement: placement.rawValue, ready: slot.isReady)
+        Analytics.adOffered(placement: placement.rawValue, ready: isReady(placement))
     }
 
     // MARK: Showing
 
-    func showOfflineAd(onReward: @escaping () -> Void) { offline.show(onReward: onReward) }
-    func showReviveAd(onReward: @escaping () -> Void)  { revive.show(onReward: onReward) }
-    func showBonusAd(onReward: @escaping () -> Void)   { bonus.show(onReward: onReward) }
-    func showCrateAd(onReward: @escaping () -> Void)   { crate.show(onReward: onReward) }
-    func showChestAd(onReward: @escaping () -> Void)   { chest.show(onReward: onReward) }
+    /// Play this spot's ad. `onReward` runs only if AdMob says the player
+    /// earned the reward; closing the ad early skips it.
+    func show(_ placement: AdPlacement, onReward: @escaping () -> Void) {
+        slot(for: placement).show(onReward: onReward)
+    }
 
     // MARK: Retry timing
 

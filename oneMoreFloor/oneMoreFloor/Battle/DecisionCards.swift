@@ -98,37 +98,56 @@ struct RestSiteCardView: View {
             .padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.3)))
 
-            // Optional rewarded bonus: double the at-risk pot before deciding.
-            // Opt-in only; Remove Ads buyers simply don't see this ad button.
-            if game.atRiskGold > 0 && !StoreManager.shared.hasPurchasedRemoveAds && !isFirstCamp {
+            // Optional bonus: double the at-risk pot before deciding. Everyone
+            // else watches an opt-in ad for it; Remove Ads buyers get a plain
+            // button instead, the same deal as their crate and Sealed Chest.
+            if game.atRiskGold > 0 && !isFirstCamp {
                 if didDouble {
                     Label("2× POT APPLIED", systemImage: "checkmark.seal.fill")
                         .font(Theme.Fonts.label(13))
                         .foregroundStyle(Theme.Palette.gold)
                         .frame(maxWidth: .infinity)
+                } else if StoreManager.shared.hasPurchasedRemoveAds {
+                    Button {
+                        Haptics.notify(.success)
+                        game.atRiskGold *= 2
+                        didDouble = true
+                    } label: {
+                        Label("DOUBLE THE POT", systemImage: "sparkles")
+                            .font(Theme.Fonts.label(13))
+                            .foregroundStyle(Theme.Palette.gold)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(Theme.Palette.gold.opacity(0.6),
+                                                  style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                            )
+                    }
+                    .buttonStyle(.plain)
                 } else {
                     Button {
-                        adManager.showBonusAd {
+                        adManager.show(.bonus) {
                             game.atRiskGold *= 2
                             didDouble = true
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: adManager.isBonusAdReady ? "play.circle.fill" : "hourglass")
-                            Text(adManager.isBonusAdReady ? "WATCH AD · DOUBLE THE POT" : "LOADING AD…")
+                            Image(systemName: adManager.isReady(.bonus) ? "play.circle.fill" : "hourglass")
+                            Text(adManager.isReady(.bonus) ? "WATCH AD · DOUBLE THE POT" : "LOADING AD…")
                         }
                         .font(Theme.Fonts.label(13))
-                        .foregroundStyle(adManager.isBonusAdReady ? Theme.Palette.gold : Theme.Palette.ash)
+                        .foregroundStyle(adManager.isReady(.bonus) ? Theme.Palette.gold : Theme.Palette.ash)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
                         .background(
                             RoundedRectangle(cornerRadius: 10)
-                                .strokeBorder(Theme.Palette.gold.opacity(adManager.isBonusAdReady ? 0.6 : 0.15),
+                                .strokeBorder(Theme.Palette.gold.opacity(adManager.isReady(.bonus) ? 0.6 : 0.15),
                                               style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                         )
                     }
                     .buttonStyle(.plain)
-                    .disabled(!adManager.isBonusAdReady)
+                    .disabled(!adManager.isReady(.bonus))
                     // Counted once per showing, ready or not (see AdManager.logOffer).
                     .onAppear { adManager.logOffer(.bonus) }
                 }

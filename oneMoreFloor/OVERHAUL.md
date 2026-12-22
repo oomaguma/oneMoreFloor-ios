@@ -323,7 +323,13 @@ Started early (2026-06-22, by request — both rewarded, both reinforce the loop
   - Analytics placement `chest`, with its own AdMob unit.
   - Remove Ads buyers open it free (a plain OPEN IT button).
   - Fixes found while testing it: the game loop now pauses while a floor event card is up and while any ad plays (on AUTO the hero used to keep fighting behind both, floor 1 → 11 in one test), and `-debugEvent` / other debug arguments now apply once per launch (closing a full-screen ad re-runs GameView's onAppear).
-  - Checked in the simulator: the card, the test ad, and a Rare Enchanted Staff equipped on a fresh floor-1 hero afterwards. Not checked in the simulator: the free Remove Ads path.
+  - Checked in the simulator: the card, the test ad, and a Rare Enchanted Staff equipped on a fresh floor-1 hero afterwards.
+- [x] **Follow-ups (2026-12-22).**
+  - **Ads rolled the game back (bug, in 2.0).** Closing any full-screen ad re-runs `GameView.onAppear`, which called `handleForeground()`: that reloaded the last save and ran offline catch-up for the ad's length. Seen in the simulator: a Second Wind revive was undone and the hero died again a floor later. A doubled pot or a chest item could be lost the same way. The launch-only part of `onAppear` now runs once per GameView (`didRunLaunchSetup`); real returns from the background still go through `didBecomeActive`.
+  - The Sealed Chest's loot banner says FROM THE SEALED CHEST and stays until tapped; ordinary drops no longer replace it (`pendingDropIsFromChest`).
+  - Remove Ads buyers get a free DOUBLE THE POT button at camp, matching their crate and chest. The Store card lists every free reward.
+  - `AdManager` moved into the source folder; the per-spot `isXAdReady` / `showXAd` pairs became `isReady(_:)` and `show(_:onReward:)`.
+  - Tests use `scratchDefaults()`: `DungeonGame(character:defaults:)`, `Codex` and `HallOfTheFallen` take the UserDefaults to use. This fixed the flaky `SaveStateTests` (parallel suites shared one save) and stops test runs from wiping the simulator's real save. The `.serialized` suites aren't needed anymore.
 
 Still to do:
 - ~~Boss-victory double-gold~~ dropped (2026-12-18): boss gold joins the at-risk pot, and the rest card's double-the-pot ad comes up a second later and already doubles it. A second ad there would mostly move views from double-the-pot and stack two ad prompts every 10 floors.

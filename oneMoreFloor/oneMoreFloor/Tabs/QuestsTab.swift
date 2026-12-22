@@ -63,7 +63,7 @@ struct QuestsTabView: View {
                     gold: DungeonGame.supplyCrateGold(deepestFloorEver: game.deepestFloorEver),
                     autoDoubled: removedAds,
                     doubleOffer: (game.canDoubleSupplyCrate && !removedAds)
-                        ? .init(bonusGold: game.supplyCrateBonusGold, adReady: adManager.isCrateAdReady)
+                        ? .init(bonusGold: game.supplyCrateBonusGold, adReady: adManager.isReady(.crate))
                         : nil,
                     onClaim: {
                         Haptics.notify(.success)
@@ -74,7 +74,7 @@ struct QuestsTabView: View {
                         }
                     },
                     onDouble: {
-                        adManager.showCrateAd {
+                        adManager.show(.crate) {
                             Haptics.notify(.success)
                             SoundManager.shared.play("coin_collect")
                             game.doubleSupplyCrate()

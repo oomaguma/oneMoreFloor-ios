@@ -2,23 +2,21 @@
 //  HallOfTheFallenTests.swift
 //  oneMoreFloorTests
 //
-//  Every run that ends in death is remembered — and only those. Serialized
-//  because the Hall lives in one shared UserDefaults key.
+//  Every run that ends in death is remembered — and only those. Each test
+//  keeps its Hall in its own scratchDefaults(), so they can run in parallel.
 //
 
 import Testing
 import Foundation
 @testable import oneMoreFloor
 
-@Suite(.serialized)
 struct HallOfTheFallenTests {
 
     // MARK: - Helpers
 
-    /// A Soldier who just died on `floor` carrying `pot` gold.
-    private func deadHero(floor: Int, pot: Int) -> DungeonGame {
-        HallOfTheFallen.clear()
-        let game = DungeonGame(character: CharacterClass.all[0])
+    /// A Soldier who just died on `floor` carrying `pot` gold, stored in `defaults`.
+    private func deadHero(floor: Int, pot: Int, in defaults: UserDefaults) -> DungeonGame {
+        let game = DungeonGame(character: CharacterClass.all[0], defaults: defaults)
         game.currentFloor = floor
         game.atRiskGold = pot
         game.isGameOver = true
@@ -28,8 +26,8 @@ struct HallOfTheFallenTests {
     // MARK: - Recording
 
     @Test func restartingAfterDeathRecordsTheFall() {
-        defer { HallOfTheFallen.clear() }
-        let game = deadHero(floor: 23, pot: 120)
+        let defaults = scratchDefaults()
+        let game = deadHero(floor: 23, pot: 120, in: defaults)
         game.restart()
 
         let fall = try? #require(game.fallenHeroes.first)
@@ -38,28 +36,26 @@ struct HallOfTheFallenTests {
         #expect(fall?.goldLost == 120)
         #expect(fall?.heroName == CharacterClass.all[0].name)
         // Persisted, not just in memory.
-        #expect(HallOfTheFallen.load().count == 1)
+        #expect(HallOfTheFallen.load(from: defaults).count == 1)
     }
 
     @Test func aReviveIsNotAFall() {
-        defer { HallOfTheFallen.clear() }
-        let game = deadHero(floor: 12, pot: 50)
+        let defaults = scratchDefaults()
+        let game = deadHero(floor: 12, pot: 50, in: defaults)
         game.revive()
         #expect(game.fallenHeroes.isEmpty)
-        #expect(HallOfTheFallen.load().isEmpty)
+        #expect(HallOfTheFallen.load(from: defaults).isEmpty)
     }
 
     @Test func restartingWithoutDyingRecordsNothing() {
-        defer { HallOfTheFallen.clear() }
-        let game = deadHero(floor: 8, pot: 0)
+        let game = deadHero(floor: 8, pot: 0, in: scratchDefaults())
         game.isGameOver = false
         game.restart()
         #expect(game.fallenHeroes.isEmpty)
     }
 
     @Test func theCurrentFallShowsWhatWillBeRecorded() {
-        defer { HallOfTheFallen.clear() }
-        let game = deadHero(floor: 17, pot: 90)
+        let game = deadHero(floor: 17, pot: 90, in: scratchDefaults())
         #expect(game.currentFall?.floor == 17)
         game.isGameOver = false
         #expect(game.currentFall == nil)
@@ -68,22 +64,22 @@ struct HallOfTheFallenTests {
     // MARK: - Persistence
 
     @Test func theHallSurvivesStartingANewHero() {
-        defer { HallOfTheFallen.clear() }
-        deadHero(floor: 30, pot: 10).restart()
-        DungeonGame.clearSave()                       // what "New Hero" does
-        let fresh = DungeonGame(character: CharacterClass.all[1])
+        let defaults = scratchDefaults()
+        deadHero(floor: 30, pot: 10, in: defaults).restart()
+        DungeonGame.clearSave(in: defaults)           // what "New Hero" does
+        let fresh = DungeonGame(character: CharacterClass.all[1], defaults: defaults)
         #expect(fresh.fallenHeroes.count == 1)
         #expect(fresh.fallenHeroes.first?.floor == 30)
     }
 
     @Test func theHallKeepsTheMostRecentFifty() {
-        defer { HallOfTheFallen.clear() }
-        HallOfTheFallen.clear()
+        let defaults = scratchDefaults()
         for floor in 1...60 {
             HallOfTheFallen.record(FallenHero(heroName: "Test", characterID: "soldier", floor: floor,
-                                              goldLost: 0, greed: 1, slainBy: nil, date: .now))
+                                              goldLost: 0, greed: 1, slainBy: nil, date: .now),
+                                   in: defaults)
         }
-        let hall = HallOfTheFallen.load()
+        let hall = HallOfTheFallen.load(from: defaults)
         #expect(hall.count == HallOfTheFallen.capacity)
         #expect(hall.first?.floor == 60)   // newest first
     }

@@ -282,10 +282,10 @@ class DungeonGame {
 
     // MARK: - Hall of the Fallen
     /// Every run that ended in death, newest first (see Legacy/HallOfTheFallen.swift).
-    private(set) var fallenHeroes: [FallenHero] = HallOfTheFallen.load()
+    private(set) var fallenHeroes: [FallenHero]
     /// The bestiary + gear codex. Survives New Hero; saved alongside the run
     /// in `save()` (not on every kill — the offline sim can rack up hundreds).
-    private(set) var codex: Codex = Codex.load()
+    private(set) var codex: Codex
 
     #if DEBUG
     /// QA only (-debugShowcase): swap in a pre-filled codex. `codex` stays
@@ -364,6 +364,10 @@ class DungeonGame {
     var equippedItems: [String: Equipment] = [:]
     var inventory: [Equipment] = []
     var pendingDrop: Equipment? = nil
+    /// True while the banner shows a Sealed Chest item. The player watched an
+    /// ad for it, so its banner stays until tapped and ordinary drops don't
+    /// replace it (they still land in the bag, just without a banner).
+    var pendingDropIsFromChest = false
     var pendingBossVictory: BossVictory? = nil
     var pendingFloorEvent: FloorEvent? = nil
     // A free blessing that auto-applied — shown as a brief, non-blocking banner
@@ -560,7 +564,17 @@ class DungeonGame {
 
     // MARK: - Init
 
-    init(character: CharacterClass) {
+    /// Where everything this game persists is stored: the run save, the
+    /// codex, the Hall of the Fallen, the supply crate's day and a few flags.
+    /// The app always uses `.standard`. Tests pass a throwaway suite so they
+    /// can run in parallel without sharing one save, and never wipe the
+    /// real save on the simulator they run on.
+    @ObservationIgnored let defaults: UserDefaults
+
+    init(character: CharacterClass, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        fallenHeroes = HallOfTheFallen.load(from: defaults)
+        codex        = Codex.load(from: defaults)
         characterID = character.id
         heroMaxHp   = character.baseHP
         heroHp      = character.baseHP
@@ -626,7 +640,7 @@ class DungeonGame {
         // The player accepted the death: carve it into the Hall of the Fallen
         // (a Second Wind revive never reaches here, so it doesn't count).
         if let fall = currentFall {
-            fallenHeroes = HallOfTheFallen.record(fall)
+            fallenHeroes = HallOfTheFallen.record(fall, in: defaults)
         }
         lastSlayer = nil
         stripActiveEffects()
@@ -1160,8 +1174,8 @@ class DungeonGame {
         Analytics.upgradePurchased(id: id, name: upgrades[i].name, newLevel: lvl)
         // FTUE funnel: the first upgrade this install ever buys. Did the
         // "spend your gold" hint land, and how deep were they when it did?
-        if !UserDefaults.standard.bool(forKey: DungeonGame.firstUpgradeLoggedKey) {
-            UserDefaults.standard.set(true, forKey: DungeonGame.firstUpgradeLoggedKey)
+        if !defaults.bool(forKey: DungeonGame.firstUpgradeLoggedKey) {
+            defaults.set(true, forKey: DungeonGame.firstUpgradeLoggedKey)
             Analytics.firstUpgradeBought(id: id, deepestEver: deepestFloorEver)
         }
 
@@ -1584,7 +1598,7 @@ class DungeonGame {
             // Ads); FloorEventCardView makes sure of that. Greed counts as
             // luck here too, like every other drop.
             log("🗝️ The lock gives way...")
-            receiveDrop(EquipmentDrop.sealedChest(floor: currentFloor, luck: greedMultiplier))
+            receiveDrop(EquipmentDrop.sealedChest(floor: currentFloor, luck: greedMultiplier), fromChest: true)
         }
     }
 
@@ -1656,7 +1670,10 @@ class DungeonGame {
         activeEffects = []
     }
 
-    func dismissDrop() { pendingDrop = nil }
+    func dismissDrop() {
+        pendingDrop = nil
+        pendingDropIsFromChest = false
+    }
 
     /// Logs the monster on screen in the bestiary. Bosses also count toward
     /// their zone's boss entry.
@@ -1688,7 +1705,7 @@ class DungeonGame {
     }
 
     /// Not private only so DEBUG launch shortcuts can hand out drops.
-    func receiveDrop(_ item: Equipment) {
+    func receiveDrop(_ item: Equipment, fromChest: Bool = false) {
         codex.recordGear(item)   // found counts, even if it's auto-sold below
         let autoSellLevel = prestigeUpgrades.first(where: { $0.id == "autosell" })?.level ?? 0
         if autoSellLevel > 0,
@@ -1699,7 +1716,7 @@ class DungeonGame {
             return
         }
 
-        let autoEquip = UserDefaults.standard.object(forKey: "com.oneMoreFloor.autoEquipEnabled") as? Bool ?? true
+        let autoEquip = defaults.object(forKey: "com.oneMoreFloor.autoEquipEnabled") as? Bool ?? true
         let equipped  = equippedItems[item.slot.rawValue]
         // Always fill an empty slot; with auto-equip on, also swap in a drop that
         // scores higher than what's worn. equip() moves the old piece to the
@@ -1711,7 +1728,10 @@ class DungeonGame {
             log("⚔ Found \(item.rarity.label) \(item.name)! [\(item.statSummary)] — Check ITEMS tab.")
         }
         Analytics.itemDropped(rarity: item.rarity.rawValue, slot: item.slot.rawValue)
+        // Don't cover the chest's banner with an ordinary drop.
+        guard fromChest || !pendingDropIsFromChest else { return }
         pendingDrop = item
+        pendingDropIsFromChest = fromChest
     }
 
     private func addToInventory(_ item: Equipment) {
@@ -1936,7 +1956,7 @@ class DungeonGame {
         // supplyCrateRevision makes SwiftUI re-check right after a claim.
         _ = supplyCrateRevision
         return DungeonGame.canClaimSupplyCrate(
-            lastClaimedDay: UserDefaults.standard.string(forKey: DungeonGame.supplyCrateDayKey),
+            lastClaimedDay: defaults.string(forKey: DungeonGame.supplyCrateDayKey),
             today: DungeonGame.todayDateKey())
     }
 
@@ -1949,8 +1969,8 @@ class DungeonGame {
     func claimSupplyCrate() -> Int? {
         guard canClaimSupplyCrate else { return nil }
         let amount = DungeonGame.supplyCrateGold(deepestFloorEver: deepestFloorEver)
-        UserDefaults.standard.set(DungeonGame.todayDateKey(), forKey: DungeonGame.supplyCrateDayKey)
-        UserDefaults.standard.set(amount, forKey: DungeonGame.supplyCrateGoldKey)
+        defaults.set(DungeonGame.todayDateKey(), forKey: DungeonGame.supplyCrateDayKey)
+        defaults.set(amount, forKey: DungeonGame.supplyCrateGoldKey)
         supplyCrateRevision += 1
         gold += amount
         Analytics.supplyCrateClaimed(gold: amount, deepestEver: deepestFloorEver)
@@ -1968,7 +1988,6 @@ class DungeonGame {
 
     var canDoubleSupplyCrate: Bool {
         _ = supplyCrateRevision   // re-check right after a claim or a double
-        let defaults = UserDefaults.standard
         return DungeonGame.canDoubleSupplyCrate(
             claimedDay: defaults.string(forKey: DungeonGame.supplyCrateDayKey),
             doubledDay: defaults.string(forKey: DungeonGame.supplyCrateDoubledDayKey),
@@ -1978,7 +1997,7 @@ class DungeonGame {
     /// What doubling would add: the gold today's crate held. A crate opened
     /// before this key existed has none stored (0), so fall back to today's size.
     var supplyCrateBonusGold: Int {
-        let stored = UserDefaults.standard.integer(forKey: DungeonGame.supplyCrateGoldKey)
+        let stored = defaults.integer(forKey: DungeonGame.supplyCrateGoldKey)
         return stored > 0 ? stored : DungeonGame.supplyCrateGold(deepestFloorEver: deepestFloorEver)
     }
 
@@ -1988,7 +2007,7 @@ class DungeonGame {
     func doubleSupplyCrate() -> Int? {
         guard canDoubleSupplyCrate else { return nil }
         let bonus = supplyCrateBonusGold
-        UserDefaults.standard.set(DungeonGame.todayDateKey(), forKey: DungeonGame.supplyCrateDoubledDayKey)
+        defaults.set(DungeonGame.todayDateKey(), forKey: DungeonGame.supplyCrateDoubledDayKey)
         supplyCrateRevision += 1
         gold += bonus
         log("📦 Supply crate doubled: +\(bonus)g")
@@ -2042,20 +2061,20 @@ class DungeonGame {
 
     private static let saveKey = "dungeonSave_v2"
 
-    static func savedCharacterID() -> String? {
+    static func savedCharacterID(in defaults: UserDefaults = .standard) -> String? {
         struct Mini: Codable { var characterID: String }
-        guard let data = UserDefaults.standard.data(forKey: saveKey),
+        guard let data = defaults.data(forKey: saveKey),
               let mini = try? JSONDecoder().decode(Mini.self, from: data)
         else { return nil }
         return mini.characterID
     }
 
-    static func clearSave() {
-        UserDefaults.standard.removeObject(forKey: saveKey)
+    static func clearSave(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: saveKey)
     }
 
     func save() {
-        codex.save()
+        codex.save(to: defaults)
         let data = SaveData(
             characterID: characterID,
             heroHp: heroHp, heroMaxHp: heroMaxHp, heroAtk: heroAtk,
@@ -2089,13 +2108,13 @@ class DungeonGame {
             lastSlayer: lastSlayer
         )
         if let encoded = try? JSONEncoder().encode(data) {
-            UserDefaults.standard.set(encoded, forKey: Self.saveKey)
+            defaults.set(encoded, forKey: Self.saveKey)
         }
     }
 
     @discardableResult
     private func load() -> Date? {
-        guard let encoded = UserDefaults.standard.data(forKey: Self.saveKey),
+        guard let encoded = defaults.data(forKey: Self.saveKey),
               let data    = try? JSONDecoder().decode(SaveData.self, from: encoded)
         else { return nil }
 

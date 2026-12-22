@@ -77,6 +77,7 @@ struct GameView: View {
                 VStack {
                     ItemDropBanner(item: drop,
                                    wasEquipped: game.equippedItems[drop.slot.rawValue]?.id == drop.id,
+                                   fromChest: game.pendingDropIsFromChest,
                                    onDismiss: { game.dismissDrop() })
                         .transition(.move(edge: .top).combined(with: .opacity))
                         .padding(.horizontal, 16)

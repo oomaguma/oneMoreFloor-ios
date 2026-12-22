@@ -8,6 +8,7 @@
 //
 
 import Testing
+import Foundation
 @testable import oneMoreFloor
 
 struct RaidTests {
@@ -15,8 +16,10 @@ struct RaidTests {
     // MARK: - Helpers
 
     /// A fresh Soldier run sitting at the given floor, mid-raid.
-    private func gameInRaid(floor: Int) -> DungeonGame {
-        let game = DungeonGame(character: CharacterClass.all[0])
+    /// Stored in the calling test's own scratchDefaults(): a `#function`
+    /// default argument takes the caller's name, not this helper's.
+    private func gameInRaid(floor: Int, test: String = #function) -> DungeonGame {
+        let game = DungeonGame(character: CharacterClass.all[0], defaults: scratchDefaults(test: test))
         game.currentFloor = floor
         game.launchRaid()
         return game

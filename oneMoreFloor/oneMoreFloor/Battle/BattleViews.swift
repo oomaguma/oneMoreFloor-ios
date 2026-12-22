@@ -1053,10 +1053,10 @@ struct FloorEventCardView: View {
     /// earned; closing the ad early leaves the chest there to try again or
     /// leave. While the ad loads, the button waits and LEAVE IT still works.
     private func adPrimaryButton(_ t: FloorEventTemplate, accent: Color) -> some View {
-        let ready = adManager.isChestAdReady
+        let ready = adManager.isReady(.chest)
         return Button {
             Haptics.impact(.medium)
-            adManager.showChestAd {
+            adManager.show(.chest) {
                 game.resolveFloorEvent(primary: true)
             }
         } label: {

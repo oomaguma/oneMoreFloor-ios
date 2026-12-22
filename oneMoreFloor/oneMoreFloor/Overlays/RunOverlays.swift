@@ -105,14 +105,14 @@ struct OfflineSummaryView: View {
                             .foregroundStyle(Theme.Palette.gold)
                     } else {
                         Button {
-                            adManager.showOfflineAd {
+                            adManager.show(.offline) {
                                 onDoubleGold()
                                 didDoubleGold = true
                                 Analytics.offlineGoldDoubled(goldEarned: summary.goldEarned)
                             }
                         } label: {
                             HStack(spacing: 8) {
-                                if adManager.isOfflineAdReady {
+                                if adManager.isReady(.offline) {
                                     Image(systemName: "play.circle.fill")
                                 } else {
                                     ProgressView()
@@ -120,16 +120,16 @@ struct OfflineSummaryView: View {
                                         .tint(Color.white.opacity(0.50))
                                         .scaleEffect(0.8)
                                 }
-                                Text(adManager.isOfflineAdReady ? "WATCH AD — 2× GOLD" : "LOADING AD...")
+                                Text(adManager.isReady(.offline) ? "WATCH AD — 2× GOLD" : "LOADING AD...")
                             }
                             .font(Theme.Fonts.label(15))
-                            .foregroundStyle(adManager.isOfflineAdReady ? Color.black.opacity(0.8) : Theme.Palette.ash)
+                            .foregroundStyle(adManager.isReady(.offline) ? Color.black.opacity(0.8) : Theme.Palette.ash)
                         }
-                        .buttonStyle(ChunkyButtonStyle(face: adManager.isOfflineAdReady ? Theme.Palette.gold : Theme.Palette.stoneHi,
-                                                       lip: adManager.isOfflineAdReady ? Theme.Palette.goldDeep : .black,
+                        .buttonStyle(ChunkyButtonStyle(face: adManager.isReady(.offline) ? Theme.Palette.gold : Theme.Palette.stoneHi,
+                                                       lip: adManager.isReady(.offline) ? Theme.Palette.goldDeep : .black,
                                                        cornerRadius: 12, depth: 4))
                         .frame(height: 52)
-                        .disabled(!adManager.isOfflineAdReady)
+                        .disabled(!adManager.isReady(.offline))
                         // Counted once per showing, ready or not (see AdManager.logOffer).
                         .onAppear { adManager.logOffer(.offline) }
                     }
@@ -260,26 +260,26 @@ struct GameOverOverlay: View {
                         .frame(height: 60)
                     } else {
                         Button {
-                            adManager.showReviveAd(onReward: onRevive)
+                            adManager.show(.revive, onReward: onRevive)
                         } label: {
                             HStack(spacing: 8) {
-                                if adManager.isReviveAdReady {
+                                if adManager.isReady(.revive) {
                                     Image(systemName: "play.circle.fill")
                                 } else {
                                     ProgressView().tint(Theme.Palette.ash)
                                 }
-                                Text(adManager.isReviveAdReady ? "SECOND WIND" : "LOADING AD…")
+                                Text(adManager.isReady(.revive) ? "SECOND WIND" : "LOADING AD…")
                             }
                             .font(Theme.Fonts.display(18))
-                            .foregroundStyle(adManager.isReviveAdReady ? Color.black.opacity(0.8) : Theme.Palette.ash)
+                            .foregroundStyle(adManager.isReady(.revive) ? Color.black.opacity(0.8) : Theme.Palette.ash)
                         }
-                        .buttonStyle(ChunkyButtonStyle(face: adManager.isReviveAdReady ? Theme.Palette.gold : Theme.Palette.stoneHi,
-                                                       lip: adManager.isReviveAdReady ? Theme.Palette.goldDeep : .black))
+                        .buttonStyle(ChunkyButtonStyle(face: adManager.isReady(.revive) ? Theme.Palette.gold : Theme.Palette.stoneHi,
+                                                       lip: adManager.isReady(.revive) ? Theme.Palette.goldDeep : .black))
                         .frame(height: 60)
-                        .disabled(!adManager.isReviveAdReady)
+                        .disabled(!adManager.isReady(.revive))
                         // Counted once per showing, ready or not (see AdManager.logOffer).
                         .onAppear { adManager.logOffer(.revive) }
-                        if adManager.isReviveAdReady {
+                        if adManager.isReady(.revive) {
                             Text("Watch an ad to revive")
                                 .font(Theme.Fonts.label(11))
                                 .foregroundStyle(Theme.Palette.dust)
@@ -470,6 +470,9 @@ struct ItemDropBanner: View {
     /// True when the drop went straight onto the hero (an empty slot, or an
     /// auto-equip upgrade). False means it went to the bag.
     let wasEquipped: Bool
+    /// A Sealed Chest item: says so in the headline and stays up until
+    /// tapped, since the player watched an ad to see it.
+    var fromChest: Bool = false
     let onDismiss: () -> Void
 
     /// Drives the reveal: false = the first frame (icon tiny, no shine),
@@ -489,6 +492,7 @@ struct ItemDropBanner: View {
 
     /// The headline over the item name. Common gear doesn't need shouting.
     private var headline: String {
+        if fromChest { return "FROM THE SEALED CHEST" }
         switch item.rarity {
         case .common:    return "ITEM FOUND"
         case .uncommon:  return "UNCOMMON DROP"
@@ -544,6 +548,8 @@ struct ItemDropBanner: View {
             if isBigMoment {
                 withAnimation(.linear(duration: 6).repeatForever(autoreverses: false)) { raysSpin = true }
             }
+            // Chest items wait for a tap; everything else leaves on its own.
+            guard !fromChest else { return }
             try? await Task.sleep(for: .seconds(secondsOnScreen))
             onDismiss()
         }

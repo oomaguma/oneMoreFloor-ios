@@ -83,7 +83,7 @@ struct RetentionTests {
     // MARK: - Hint helpers on the game
 
     @Test func aFreshHeroCanAffordTheFirstUpgradeOnlyWithGold() {
-        let game = DungeonGame(character: CharacterClass.all[0])
+        let game = DungeonGame(character: CharacterClass.all[0], defaults: scratchDefaults())
         game.gold = 0
         #expect(!game.canAffordAnyUpgrade)
         game.gold = 3   // Sharpen Blade, level 1
@@ -91,7 +91,7 @@ struct RetentionTests {
     }
 
     @Test func lockedUpgradesDontCountAsAffordable() {
-        let game = DungeonGame(character: CharacterClass.all[0])
+        let game = DungeonGame(character: CharacterClass.all[0], defaults: scratchDefaults())
         game.deepestFloorEver = 1
         // Enough for Fortify Body (locked until floor 11) but not the
         // unlocked ones after they're levelled up past it.
