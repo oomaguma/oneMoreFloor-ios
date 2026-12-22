@@ -133,7 +133,7 @@ struct PrestigeTabView: View {
             StoreSheetView()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-                .presentationSizing(.page)
+                .presentationSizing(.form)
         }
         .sheet(isPresented: $showDynastySelect) {
             CharacterSelectView(
@@ -151,7 +151,7 @@ struct PrestigeTabView: View {
             )
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
-            .presentationSizing(.page)
+            .presentationSizing(.form)
         }
     }
 }

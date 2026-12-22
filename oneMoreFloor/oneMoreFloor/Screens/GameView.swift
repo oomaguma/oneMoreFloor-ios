@@ -72,13 +72,13 @@ struct GameView: View {
                 StoreSheetView()
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
-                    .presentationSizing(.page)
+                    .presentationSizing(.form)
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
-                    .presentationSizing(.page)
+                    .presentationSizing(.form)
             }
 
             // Item drop banner — non-blocking top banner; hidden when a full-screen overlay is up
@@ -172,7 +172,12 @@ struct GameView: View {
             sheetContent
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-                .presentationSizing(.page)
+                // .form: on iPad, a centered card about the size of a phone
+                // screen, which is what these screens are designed for
+                // (.page spread them across the whole iPad). Sheets are
+                // presented outside ContentView's PhoneColumn, so they need
+                // this on their own. No effect on iPhone.
+                .presentationSizing(.form)
         }
         // One-time explanation when a raid was lost by closing the app mid-raid
         // (see DungeonGame.handleForeground). Dismissing clears the notice.

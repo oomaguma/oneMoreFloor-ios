@@ -168,6 +168,9 @@ class RaidScene: SKScene {
     private static let designWidth: CGFloat = 250
     private static let designFeetY: CGFloat = 26      // sprite feet in design space (y ≈ 62 centers)
     private static let floorBand:   CGFloat = 0.28    // backdrop floor = bottom 28% of each bg image
+    /// The biggest `world` may scale: ~1.6× the iPhone size (about 1.76),
+    /// so iPhones never reach it. Matches the battle scene's sprite size.
+    private static let maxWorldScale: CGFloat = 2.9
 
     // MARK: - Focus target (tap an enemy to attack it first)
 
@@ -385,7 +388,9 @@ class RaidScene: SKScene {
         bgNode.size     = CGSize(width: bgHeight * 480.0 / 270.0, height: bgHeight)
         bgNode.position = CGPoint(x: size.width / 2, y: 0)
 
-        let k = min(size.width / Self.designWidth, size.height / 130)
+        // Capped like the battle scene, so raid sprites don't turn into
+        // giants on iPad (see CombatScene.maxWorldScale).
+        let k = min(size.width / Self.designWidth, size.height / 130, Self.maxWorldScale)
         world.setScale(k)
         let feetY = bgHeight * Self.floorBand * 0.45
         world.position = CGPoint(x: (size.width - Self.designWidth * k) / 2,

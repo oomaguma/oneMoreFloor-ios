@@ -23,6 +23,12 @@
 - **Game engine:** SpriteKit (for combat animations in `SoldierAnimationScene.swift`)
 - **Architecture:** `DungeonGame` is the central game state model. `ContentView.swift` is the root router; `Screens/GameView.swift` owns the UI and drives the game loop via a SwiftUI `.task` that calls `game.tick()` on a timer interval. Views are split by area under `Screens/`, `Battle/`, `Overlays/`, `HUD/`, `Navigation/`, `Tabs/`.
 - **Design system:** `Theme/Theme.swift` holds the palette, fonts, `.gamePanel()`, `ChunkyButtonStyle`, and `GameBar`. Fonts: `display` / `number` are the Pixelify Sans pixel font (bundled in `Theme/Fonts/`); `label` / `body` are rounded system text for anything players read at length. Use these tokens instead of raw `Color(red:…)` / `.monospaced` fonts in new or touched views. For switching between pages of one screen, use `PageSwitcher` (`Theme/PageSwitcher.swift`; the page enum conforms to `SwitcherPage`) instead of a stock segmented `Picker`.
+- **iPad:** every screen fills the whole iPad. A few rules keep phone-designed layouts from stretching badly:
+  - Pop-up cards (rest site, floor events, game over, raid results…) get `.overlayCardWidth()` (`Theme.swift`) after `.gamePanel(...)`, so they stay card-sized.
+  - Sheets get `.presentationSizing(.form)`: a centered card on iPad, no effect on iPhone.
+  - The SpriteKit scenes cap their `world` scale (`maxWorldScale`), so sprites don't grow with the screen width.
+  - `IPadTopInset` (`ContentView.swift`) adds top headroom, since an iPad with the status bar hidden has no top safe area.
+  - The title backdrop (`TitleBackdrop`) shows the whole painting at full height and tiles its brick walls out to the edges.
 - **Monetization:** Google Mobile Ads, UMP (consent), StoreKit (IAP via `StoreManager`)
 - **Analytics:** PostHog (`AnalyticsManager`)
 - **Persistence:** Custom JSON save/load in `DungeonGame`

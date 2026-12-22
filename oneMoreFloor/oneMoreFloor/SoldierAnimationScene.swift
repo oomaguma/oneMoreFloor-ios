@@ -91,6 +91,10 @@ class CombatScene: SKScene {
     private static let designWidth: CGFloat = 200
     private static let designFeetY: CGFloat = 35      // where sprite feet land in design space
     private static let floorBand:   CGFloat = 0.28    // backdrop floor = bottom 28% of each bg image
+    /// The biggest `world` may scale. iPhones sit around 2.2 and never reach
+    /// it; on iPad the fight stops at ~1.6× phone size, centered, instead of
+    /// growing with the screen width.
+    private static let maxWorldScale: CGFloat = 3.6
 
     private var bgNode: SKSpriteNode!
     private var heroNode: SKSpriteNode!
@@ -199,7 +203,10 @@ class CombatScene: SKScene {
         bgNode.position = CGPoint(x: size.width / 2, y: 0)
 
         // 2. World scale.
-        let k = min(size.width / Self.designWidth, size.height / 170)
+        // Capped by maxWorldScale too: a portrait iPad is tall, so the height
+        // cap never kicks in there, and scaling to the width alone made the
+        // sprites 5×+ — giants that dwarfed the HUD. An iPhone is ~2.2×.
+        let k = min(size.width / Self.designWidth, size.height / 170, Self.maxWorldScale)
         world.setScale(k)
 
         // 3. Feet a bit under halfway up the floor band.

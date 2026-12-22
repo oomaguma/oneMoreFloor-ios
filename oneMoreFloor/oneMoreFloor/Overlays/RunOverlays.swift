@@ -143,6 +143,7 @@ struct OfflineSummaryView: View {
             }
             .padding(28)
             .gamePanel(tint: Theme.Palette.stoneEdge.opacity(0.75), cornerRadius: 16)
+            .overlayCardWidth()
             .padding(.horizontal, 32)
             .onAppear {
                 let autoDoubled = StoreManager.shared.hasPurchasedRemoveAds && summary.goldEarned > 0 && !didDoubleGold
@@ -292,6 +293,7 @@ struct GameOverOverlay: View {
             }
             .padding(24)
             .gamePanel(tint: Theme.Palette.blood.opacity(0.7), cornerRadius: 22)
+            .overlayCardWidth()
             .padding(.horizontal, 28)
         }
     }
@@ -373,6 +375,7 @@ struct BossVictoryOverlay: View {
             .padding(28)
             .gamePanel(tint: Theme.Palette.gold.opacity(0.75), cornerRadius: 18)
             .shadow(color: Theme.Palette.flame.opacity(0.15), radius: 24)
+            .overlayCardWidth()
             .padding(.horizontal, 28)
         }
         .onTapGesture { onDismiss() }
@@ -414,6 +417,7 @@ struct BlessingBanner: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .gamePanel(tint: Theme.Palette.life.opacity(0.75), cornerRadius: 14)
+        .overlayCardWidth()
         .padding(.horizontal, 16)
         .task {
             try? await Task.sleep(for: .seconds(3))
@@ -495,6 +499,7 @@ struct ItemDropBanner: View {
             .gamePanel(tint: color.opacity(0.75), cornerRadius: 14)
             .overlay(shine)
             .shadow(color: color.opacity(isBigMoment ? 0.45 : 0.20), radius: isBigMoment ? 18 : 12)
+            .overlayCardWidth()
             .padding(.horizontal, 16)
         }
         .buttonStyle(.plain)
@@ -605,6 +610,7 @@ struct ZoneUnlockOverlay: View {
             .padding(36)
             .gamePanel(tint: Theme.Palette.life.opacity(0.75), cornerRadius: 18)
             .shadow(color: Theme.Palette.life.opacity(0.18), radius: 24)
+            .overlayCardWidth()
             .padding(.horizontal, 36)
         }
         .onTapGesture { onDismiss() }

@@ -163,6 +163,7 @@ struct RestSiteCardView: View {
         }
         .padding(18)
         .gamePanel(tint: accentCamp.opacity(0.7), cornerRadius: 20)
+        .overlayCardWidth()
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }
@@ -361,6 +362,7 @@ struct RaidBriefingView: View {
         }
         .padding(18)
         .gamePanel(tint: accentRaid.opacity(0.7), cornerRadius: 20)
+        .overlayCardWidth()
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }

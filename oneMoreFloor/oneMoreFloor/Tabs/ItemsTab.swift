@@ -436,6 +436,7 @@ extension ItemsTabView {
             CodexView(codex: game.codex)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .presentationSizing(.form)   // phone-sized card on iPad, like the other sheets
         }
     }
 }

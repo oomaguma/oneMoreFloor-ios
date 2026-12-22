@@ -191,9 +191,11 @@ enum EquipmentDrop {
     }
 
     #if DEBUG
-    /// QA only (-debugDrop): a random item of an exact rarity.
-    static func debugItem(rarity: ItemRarity, floor: Int) -> Equipment {
-        let slot = EquipmentSlot.allCases.randomElement()!
+    /// QA only (-debugDrop, -debugShowcase): a random item of an exact rarity.
+    /// Pass a slot to pick which kind of gear it is (the showcase fills every
+    /// slot); leave it out for a random one.
+    static func debugItem(rarity: ItemRarity, floor: Int, slot: EquipmentSlot? = nil) -> Equipment {
+        let slot = slot ?? EquipmentSlot.allCases.randomElement()!
         return EquipmentTemplate.pool(for: slot).randomElement()!.generate(rarity: rarity, floor: floor)
     }
     #endif

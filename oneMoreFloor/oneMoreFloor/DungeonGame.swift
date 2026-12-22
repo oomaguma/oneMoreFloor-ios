@@ -261,6 +261,12 @@ class DungeonGame {
     /// The bestiary + gear codex. Survives New Hero; saved alongside the run
     /// in `save()` (not on every kill — the offline sim can rack up hundreds).
     private(set) var codex: Codex = Codex.load()
+
+    #if DEBUG
+    /// QA only (-debugShowcase): swap in a pre-filled codex. `codex` stays
+    /// read-only everywhere else, so real play can only add to it by playing.
+    func debugReplaceCodex(_ newCodex: Codex) { codex = newCodex }
+    #endif
     /// The enemy that killed the hero in the foreground; nil after an offline death.
     private var lastSlayer: String?
 

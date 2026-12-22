@@ -964,6 +964,7 @@ struct FloorEventCardView: View {
         }
         .padding(18)
         .gamePanel(tint: accent.opacity(0.75), cornerRadius: 20)
+        .overlayCardWidth()
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }

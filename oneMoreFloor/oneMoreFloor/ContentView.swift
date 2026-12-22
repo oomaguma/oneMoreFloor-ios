@@ -23,6 +23,21 @@ struct ContentView: View {
     @State private var pendingHeroSwap: DungeonGame? = nil
 
     var body: some View {
+        // Every screen fills the whole display, on iPhone and iPad alike.
+        // iPadTopInset only adds a little headroom on iPad (see below).
+        router.modifier(IPadTopInset())
+    }
+
+    /// No save and the tutorial has never started: the very first launch.
+    /// (Players who saw the old text intro count as returning.)
+    private var isFirstLaunch: Bool {
+        selectedCharacter == nil
+            && TutorialStep.current == .strike
+            && !UserDefaults.standard.bool(forKey: "com.oneMoreFloor.seenIntro")
+    }
+
+    /// Which screen is up: title, game, or character select.
+    @ViewBuilder private var router: some View {
         if showTitle {
             TitleScreenView(
                 hasSave: selectedCharacter != nil,
@@ -68,5 +83,24 @@ struct ContentView: View {
                 isDestructiveReset: pendingHeroSwap == nil
             )
         }
+    }
+}
+
+// MARK: - iPad Top Inset
+//
+// The game hides the status bar. On iPhone the Dynamic Island still leaves a
+// top safe area, so the HUD sits a comfortable distance from the edge. iPads
+// have no notch, so with the status bar hidden the top safe area is 0 and
+// the HUD would touch the screen's rounded top corner.
+//
+// safeAreaPadding adds that missing headroom on iPad only (the *regular*
+// horizontal size class; iPhones in portrait are *compact*). Backgrounds
+// that ignore the safe area still run to the very top edge.
+
+private struct IPadTopInset: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    func body(content: Content) -> some View {
+        content.safeAreaPadding(.top, sizeClass == .regular ? 24 : 0)
     }
 }
