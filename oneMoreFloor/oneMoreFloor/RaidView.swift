@@ -109,6 +109,9 @@ struct RaidView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 14)
             }
+            // Behind the wave-cleared and result cards, VoiceOver shouldn't be
+            // able to reach the ability and DODGE buttons (see GameView too).
+            .accessibilityHidden(clearedWave != nil || game.raidOutcome != nil)
 
             // Between waves: Escape or Press On.
             if let wave = clearedWave, game.raidOutcome == nil {

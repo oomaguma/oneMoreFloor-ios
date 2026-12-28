@@ -105,6 +105,8 @@ struct GameView: View {
                 .frame(width: width)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .ignoresSafeArea(edges: .leading)
+                // Out of VoiceOver's reach behind a pop-up, like the battle screen.
+                .accessibilityHidden(isAnyFullScreenOverlayActive)
                 // Under the pop-ups so they dim it, but above a raid, which
                 // brings its own full-screen dungeon.
                 .zIndex(game.isRaidScreenUp ? 1 : 0)
@@ -432,6 +434,10 @@ struct GameView: View {
                              hasClaimableQuest: game.hasClaimableQuest,
                              highlightHero: currentHint == .spendGold)
         }
+        // A pop-up dims this screen and catches every touch, but VoiceOver
+        // doesn't go by touch: it could still swipe to STRIKE behind the camp
+        // card and press it. Hiding the screen leaves only the pop-up to find.
+        .accessibilityHidden(isAnyFullScreenOverlayActive)
         .sheet(isPresented: $showStore) {
             StoreSheetView()
                 .presentationDetents([.large])

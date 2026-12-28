@@ -310,6 +310,12 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - QA: `-debugBottle 45` nearly fills a bottle (`-debugBottle 245` also stocks the cellar); `-debugTilt 0.5` fakes a lean, since the simulator has no motion sensor.
 - Tried and dropped: a sideways battle layout for all devices (arena left, controls in a right-hand column). Josh didn't like the side-by-side UI.
 
+**3i. Accessibility (started 2026-12-28)**
+
+- [x] VoiceOver can't reach the screen behind a pop-up: `GameView` hides the battle screen and bottle while `isAnyFullScreenOverlayActive`, and `RaidView` does the same behind its own cards. A new full-screen pop-up must be added to `isAnyFullScreenOverlayActive`.
+- [x] Reduce Motion turns off the screen shake (`ArenaSceneView`, battle and raids) and the bottle's tilt.
+- [ ] Proper VoiceOver names for the gear and cart buttons (`iconButton` in `BattleViews.swift`). `TODO(Josh)`.
+
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.
 - [ ] New screenshots that show the greed tension (the new battle screen is the hero shot), keyword/title pass. (Partly outside the code.)

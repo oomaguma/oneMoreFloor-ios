@@ -237,12 +237,16 @@ struct ArenaSceneView: View {
     let opacity: Double
     let shakeTrigger: Int
 
+    /// Settings > Accessibility > Motion. Shaking the whole screen is exactly
+    /// what it's there to stop. The haptics and red flash still mark the hit.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         SpriteView(scene: scene, options: [.allowsTransparency])
             .opacity(opacity)
             // Screen shake: a quick, decaying side-to-side jolt per trigger bump.
             .keyframeAnimator(initialValue: CGFloat(0), trigger: shakeTrigger) { content, x in
-                content.offset(x: x)
+                content.offset(x: reduceMotion ? 0 : x)
             } keyframes: { _ in
                 KeyframeTrack {
                     LinearKeyframe(7, duration: 0.035)
