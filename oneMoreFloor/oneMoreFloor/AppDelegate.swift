@@ -27,6 +27,19 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    // MARK: - Orientation
+
+    /// The app-wide limit. Info.plist has to list landscape or an unfolded
+    /// Duo won't lay the app out sideways, but the plist can't say "Duo only".
+    /// So every other iPhone is held to portrait here, full-screen ads
+    /// included. iPad keeps what its own plist entry says.
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        if DuoDevice.isCurrent { return .all }
+        if UIDevice.current.userInterfaceIdiom == .phone { return .portrait }
+        return application.supportedInterfaceOrientations(for: window)
+    }
+
     // MARK: UISceneSession Lifecycle
 
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {

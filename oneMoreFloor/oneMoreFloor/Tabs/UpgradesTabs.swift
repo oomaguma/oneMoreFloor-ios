@@ -95,6 +95,10 @@ struct PrestigeTabView: View {
                 HallOfTheFallenSection(fallen: game.fallenHeroes)
                     .padding(.top, 8)
 
+                // Every bottle of slain enemies, corked and kept.
+                CellarSection(cellar: game.cellar, filling: game.slainBottle)
+                    .padding(.top, 8)
+
                 Button(action: onChangeCharacter) {
                     HStack {
                         Image(systemName: "person.2.fill")

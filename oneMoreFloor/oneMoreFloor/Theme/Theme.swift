@@ -111,10 +111,54 @@ enum Theme {
 // a card centered over the full-screen game. Phones are narrower than the
 // cap, so nothing changes there. Put it after .gamePanel(...) and before the
 // card's outer .padding(.horizontal, …).
+//
+// It also shrinks cards on a closed iPhone Duo held sideways. That screen is
+// only 466 pt tall and the camp card alone needs over 500. Doing it here means
+// every card fits, including ones added later.
 
 extension View {
     func overlayCardWidth() -> some View {
-        frame(maxWidth: 560)
+        modifier(OverlayCardFit())
+    }
+}
+
+private struct OverlayCardFit: ViewModifier {
+    @Environment(\.isFoldedSideways) private var foldedSideways
+
+    func body(content: Content) -> some View {
+        let scale: CGFloat = foldedSideways ? 0.74 : 1
+        // scaleEffect only changes how a view is *drawn*. The layout around it
+        // still reserves the full-size space, so ScaledLayout does the same
+        // sum for the layout. At a scale of 1 neither changes anything.
+        ScaledLayout(scale: scale) {
+            content
+                .frame(maxWidth: 560)
+                .scaleEffect(scale)
+        }
+    }
+}
+
+/// Lays its one child out in a bigger space, then reports the shrunken size.
+/// Pair it with `.scaleEffect` of the same scale on the child.
+private struct ScaledLayout: Layout {
+    let scale: CGFloat
+
+    private func enlarged(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width.map { $0 / scale },
+                         height: proposal.height.map { $0 / scale })
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let full = child.sizeThatFits(enlarged(proposal))
+        return CGSize(width: full.width * scale, height: full.height * scale)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // Centered, because scaleEffect shrinks toward the child's center.
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+                              proposal: ProposedViewSize(width: bounds.width / scale,
+                                                         height: bounds.height / scale))
     }
 }
 

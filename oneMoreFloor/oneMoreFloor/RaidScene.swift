@@ -390,10 +390,12 @@ class RaidScene: SKScene {
 
         // Capped like the battle scene, so raid sprites don't turn into
         // giants on iPad (see CombatScene.maxWorldScale).
-        let k = min(size.width / Self.designWidth, size.height / 130, Self.maxWorldScale)
+        // Beside the bottle (iPhone Duo) the fight uses only the right half.
+        let fight = DuoDevice.fightArea(in: size)
+        let k = min(fight.width / Self.designWidth, size.height / 130, Self.maxWorldScale)
         world.setScale(k)
         let feetY = bgHeight * Self.floorBand * 0.45
-        world.position = CGPoint(x: (size.width - Self.designWidth * k) / 2,
+        world.position = CGPoint(x: fight.midX - Self.designWidth * k / 2,
                                  y: feetY - Self.designFeetY * k)
     }
 

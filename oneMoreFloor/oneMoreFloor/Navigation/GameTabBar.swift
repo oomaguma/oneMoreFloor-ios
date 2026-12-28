@@ -28,6 +28,9 @@ struct CustomGameTabBar: View {
         .init(tab: .quests,   label: "QUESTS",   icon: "scroll.fill"),
     ]
 
+    /// Also the height of the ledge under the bottle (SlainBottlePanel).
+    static let height: CGFloat = 56
+
     // Theme tokens: warm stone bar, gold for the selected tab.
     private let barColor        = Theme.Palette.stone
     private let selectedColor   = Theme.Palette.gold
@@ -39,11 +42,14 @@ struct CustomGameTabBar: View {
                 tabButton(def)
             }
         }
-        .frame(height: 56)
+        .frame(height: Self.height)
         .background(
             LinearGradient(colors: [Theme.Palette.stoneHi, barColor],
                            startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea(edges: .bottom)
+                // Sideways on an iPhone Duo, the stone runs on across the whole
+                // screen: as the ledge the bottle stands on when it's open,
+                // and under the camera's margin when it's closed.
+                .ignoresSafeArea(edges: [.bottom, .horizontal])
         )
         .overlay(alignment: .top) {
             // Carved top edge: a dark groove over a faint highlight.
@@ -51,6 +57,7 @@ struct CustomGameTabBar: View {
                 Rectangle().fill(Color.black.opacity(0.8)).frame(height: 1)
                 Rectangle().fill(Theme.Palette.stoneEdge.opacity(0.6)).frame(height: 1)
             }
+            .ignoresSafeArea(edges: .horizontal)
         }
     }
 

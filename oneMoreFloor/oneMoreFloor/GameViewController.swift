@@ -88,7 +88,11 @@ class GameViewController: UIViewController {
 
     override var prefersStatusBarHidden: Bool { true }
 
+    /// iPhones are portrait only, except the foldable Duo: locked, its big
+    /// inner screen would show the game in a narrow strip when held sideways.
+    /// (AppDelegate has to allow the same thing for the app as a whole.)
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        UIDevice.current.userInterfaceIdiom == .phone ? .portrait : .all
+        if DuoDevice.isCurrent { return .all }
+        return UIDevice.current.userInterfaceIdiom == .phone ? .portrait : .all
     }
 }

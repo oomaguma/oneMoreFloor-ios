@@ -2,6 +2,7 @@
 // GameView owns the game loop (.task -> game.tick()), wires the SpriteKit
 // combat callbacks, and hosts the tabs, sheets, and overlays.
 
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -29,6 +30,7 @@ struct GameView: View {
     @State private var didRunLaunchSetup = false
     @State private var showStore    = false
     @State private var showSettings = false
+    @State private var showCellar = false   // the CELLAR button beside the bottle
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
     @AppStorage("com.oneMoreFloor.autoBattleEnabled")    private var autoBattle           = false
     // Players who saw the old text-wall intro have already learned the basics.
@@ -55,6 +57,10 @@ struct GameView: View {
     // Juice triggers: each bump plays one screen shake / red hurt flash.
     @State private var shakeTrigger = 0
     @State private var hurtTrigger  = 0
+    // Review prompt (see Onboarding/ReviewPrompt.swift): a boss just fell in a
+    // live fight, so the camp that follows is a good moment to ask.
+    @State private var justBeatBoss = false
+    @Environment(\.requestReview) private var requestReview
 
     init(character: CharacterClass, onChangeCharacter: @escaping (DungeonGame) -> Void) {
         self.character = character
@@ -65,12 +71,55 @@ struct GameView: View {
         _combatScene = State(initialValue: CombatScene(hero: character, initialEnemy: initialEnemy, initialZoneID: g.currentZone.id))
     }
 
-    var body: some View {
+    /// The game, plus the bottle of slain enemies beside it on an unfolded,
+    /// sideways iPhone Duo. Every other screen gets just the game.
+    ///
+    /// The bottle's half is a *safe-area margin*, not a separate column.
+    /// Everything you read or press stays out of it, so the game keeps its
+    /// phone-shaped portrait layout on the right (STRIKE under the right
+    /// thumb). But anything that ignores the safe area, like the dungeon, the
+    /// greed glow, the tab bar's stone and the pop-ups' dimming, runs on
+    /// under the bottle. That's what makes it one room with no seam.
+    ///
+    /// GeometryReader measures the *screen*, from outside. Measuring the game
+    /// itself doesn't work: the margin makes the game wider, so after folding
+    /// it would still look wide enough for a bottle and never let go of it.
+    private var gameAndBottle: some View {
+        GeometryReader { screen in
+            let bottleWidth = DuoDevice.showsBottle(in: screen.size) ? screen.size.width / 2 : 0
+            let foldedSideways = DuoDevice.isFoldedSideways(in: screen.size)
+            gameScreen(bottleWidth: bottleWidth)
+                .environment(\.isCompactHUD, DuoDevice.needsCompactHUD(in: screen.size))
+                .environment(\.isFoldedSideways, foldedSideways)
+                .safeAreaPadding(.leading, bottleWidth)
+                .frame(width: screen.size.width, height: screen.size.height)
+        }
+    }
+
+    /// Hangs the bottle in the margin gameAndBottle leaves for it.
+    @ViewBuilder private func bottleInMargin(width: CGFloat) -> some View {
+        if width > 0 {
+            SlainBottlePanel(bottle: game.slainBottle,
+                             bottlesFilled: game.cellar.totalFilled,
+                             onOpenCellar: { showCellar = true })
+                .frame(width: width)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .ignoresSafeArea(edges: .leading)
+                // Under the pop-ups so they dim it, but above a raid, which
+                // brings its own full-screen dungeon.
+                .zIndex(game.isRaidScreenUp ? 1 : 0)
+        }
+    }
+
+    /// The battle screen with its banners and pop-ups on top.
+    private func gameScreen(bottleWidth: CGFloat) -> some View {
         ZStack {
             Theme.Palette.abyss
                 .ignoresSafeArea()
 
             battleColumn
+
+            bottleInMargin(width: bottleWidth)
 
             // Item drop banner — non-blocking top banner; hidden when a full-screen overlay is up
             if let drop = game.pendingDrop, !isAnyFullScreenOverlayActive {
@@ -101,6 +150,10 @@ struct GameView: View {
 
             fullScreenOverlays
         }
+    }
+
+    var body: some View {
+        gameAndBottle
         .sheet(isPresented: showSheet) {
             sheetContent
                 .presentationDetents([.large])
@@ -216,6 +269,7 @@ struct GameView: View {
         }
         .onChange(of: game.pendingBossVictory != nil) { _, hasVictory in
             if hasVictory {
+                justBeatBoss = true
                 SoundManager.shared.play("8_bit_positive_long")
                 Haptics.notify(.success)
             }
@@ -297,6 +351,11 @@ struct GameView: View {
         }
         .onChange(of: game.currentFloor) { _, floor in
             advanceTutorial(forFloor: floor)
+            // Save every floor, so a crash costs one fight instead of the whole
+            // session. By the time SwiftUI calls this, the kill is completely
+            // settled (gold, loot, greed, camp), and the tutorial line above has
+            // had its say too, so the save never catches a half-finished floor.
+            game.save()
             isFading = true
             withAnimation(.easeOut(duration: 0.45)) { spriteOpacity = 0 }
             Task {
@@ -325,8 +384,13 @@ struct GameView: View {
                 // on AUTO the hero kept fighting behind event cards (one test run
                 // went from floor 1 to 11 with a Sealed Chest still on screen)
                 // and behind ad videos, where they could die mid-ad.
-                let menuOpen = selectedTab != .battle || showStore || showSettings
+                let menuOpen = selectedTab != .battle || showStore || showSettings || showCellar
+                //
+                // And while the "while you were away" card is up (2026-12-24):
+                // on AUTO the hero climbed from floor 36 to 41 behind it,
+                // boss included, and could just as easily have died there.
                 let waitingOnPlayer = game.pendingFloorEvent != nil || adManager.isShowingAd
+                    || offlineSummary != nil
                 if !isFading && !game.pendingRestSite && !game.isRaidScreenUp && !menuOpen && !waitingOnPlayer {
                     game.tick()
                 }
@@ -373,6 +437,9 @@ struct GameView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationSizing(.form)
+        }
+        .sheet(isPresented: $showCellar) {
+            CellarSheet(cellar: game.cellar, filling: game.slainBottle)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -507,6 +574,7 @@ struct GameView: View {
     /// which had grown too long for the Swift type checker.
     private var retentionObservers: some View {
         Color.clear
+            .task(id: isCampInFront) { await askForReviewAfterBoss() }
             .onChange(of: game.abilityCooldownRemaining > 0) { _, cooling in
                 // The ability was just used: the ABILITY hint has done its job.
                 if cooling { finishHint(.ability, byAction: true) }
@@ -535,6 +603,40 @@ struct GameView: View {
                 // Catch up on achievements earned before sign-in (see syncGameCenter).
                 game.syncGameCenter()
             }
+    }
+
+    // MARK: - Review prompt
+
+    /// True when the camp card is what the player is actually looking at, not
+    /// just waiting its turn behind the boss-victory or new-zone screens.
+    /// (Same order as `fullScreenOverlays`.)
+    private var isCampInFront: Bool {
+        game.pendingRestSite
+            && game.pendingBossVictory == nil
+            && game.pendingZoneUnlock == nil
+            && !game.isGameOver
+            && offlineSummary == nil
+    }
+
+    /// Asks for an App Store review at the camp right after a boss win.
+    ///
+    /// Why at camp and not on the victory screen: that screen closes itself
+    /// after 4 seconds, and the dialog would cover the celebration. At camp the
+    /// game loop is paused until the player chooses, so on AUTO the hero can't
+    /// die behind Apple's dialog.
+    ///
+    /// `.task(id:)` cancels this if the player leaves camp during the short
+    /// wait, so the dialog never pops up mid-fight.
+    private func askForReviewAfterBoss() async {
+        guard isCampInFront, justBeatBoss else { return }
+        // Let the camp card finish sliding in first.
+        try? await Task.sleep(for: .seconds(1))
+        guard !Task.isCancelled else { return }
+        justBeatBoss = false   // this win has had its chance
+        guard !adManager.isShowingAd, ReviewPrompt.shouldAsk() else { return }
+        ReviewPrompt.markAsked()
+        Analytics.reviewRequested(floor: game.currentFloor)
+        requestReview()
     }
 
     /// The one-time hint to show right now (Onboarding/Hints.swift decides).

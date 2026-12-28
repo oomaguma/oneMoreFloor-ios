@@ -22,6 +22,12 @@
 //                         e.g. lifeVessel, cursedSigil, bloodRush, strangeAltar).
 //   -debugDrop <rarity>   Drop an item of that rarity now (common, uncommon,
 //                         rare, epic, legendary) to see the loot reveal.
+//   -debugBottle <count>  Drop that many random enemies in the bottle, every
+//                         tenth one a boss. Each 50 fills a bottle for the
+//                         cellar. (The live bottle needs an iPhone Duo,
+//                         unfolded and sideways; the cellar shows anywhere.)
+//   -debugTilt <-1...1>   Pretend the phone leans left (-1) or right (1), since
+//                         the simulator has no motion sensor.
 //   -debugOfflineDeath YES  Show a "while you were away" summary with one death,
 //                         to check the notification soft ask without waiting.
 //   -debugShowcase YES    Turn the current hero into a strong mid-game one
@@ -58,6 +64,9 @@ extension DungeonGame {
            let rarity = ItemRarity(rawValue: raw) {
             receiveDrop(EquipmentDrop.debugItem(rarity: rarity, floor: currentFloor))
         }
+
+        // -debugBottle <count>: see a full pile without the kills.
+        debugFillBottle(args.integer(forKey: "debugBottle"))
 
         // -debugShowcase YES: a strong mid-game hero for App Store screenshots.
         if args.bool(forKey: "debugShowcase") {

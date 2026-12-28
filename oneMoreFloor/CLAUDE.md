@@ -23,6 +23,7 @@
 - **Game engine:** SpriteKit (for combat animations in `SoldierAnimationScene.swift`)
 - **Architecture:** `DungeonGame` is the central game state model. `ContentView.swift` is the root router; `Screens/GameView.swift` owns the UI and drives the game loop via a SwiftUI `.task` that calls `game.tick()` on a timer interval. Views are split by area under `Screens/`, `Battle/`, `Overlays/`, `HUD/`, `Navigation/`, `Tabs/`.
 - **Design system:** `Theme/Theme.swift` holds the palette, fonts, `.gamePanel()`, `ChunkyButtonStyle`, and `GameBar`. Fonts: `display` / `number` are the Pixelify Sans pixel font (bundled in `Theme/Fonts/`); `label` / `body` are rounded system text for anything players read at length. Use these tokens instead of raw `Color(red:…)` / `.monospaced` fonts in new or touched views. For switching between pages of one screen, use `PageSwitcher` (`Theme/PageSwitcher.swift`; the page enum conforms to `SwitcherPage`) instead of a stock segmented `Picker`.
+- **Orientation:** iPhones are portrait only, except the foldable iPhone Duo. Unfolded and sideways, it shows the game in its portrait layout on the right half and a bottle of slain enemies on the left (`Bottle/`). Closed and sideways, it fills the outer screen with the same top-to-bottom layout and a compact HUD (`isCompactHUD`, `isFoldedSideways`). Full bottles go to the cellar, which every device can visit in the Prestige tab. Never use the hinge as a game mechanic. Info.plist lists landscape for the Duo's sake; `AppDelegate` and `GameViewController` hold every other iPhone to portrait. A sideways battle layout was built and rejected; read OVERHAUL.md 3h before proposing one.
 - **iPad:** every screen fills the whole iPad. A few rules keep phone-designed layouts from stretching badly:
   - Pop-up cards (rest site, floor events, game over, raid results…) get `.overlayCardWidth()` (`Theme.swift`) after `.gamePanel(...)`, so they stay card-sized.
   - Sheets get `.presentationSizing(.form)`: a centered card on iPad, no effect on iPhone.
@@ -31,11 +32,11 @@
   - The title backdrop (`TitleBackdrop`) shows the whole painting at full height and tiles its brick walls out to the edges.
 - **Monetization:** Google Mobile Ads, UMP (consent), StoreKit (IAP via `StoreManager`)
 - **Analytics:** PostHog (`AnalyticsManager`)
-- **Persistence:** Custom JSON save/load in `DungeonGame`
+- **Persistence:** Custom JSON save/load in `DungeonGame`. `GameView` saves on every floor change and whenever the app goes inactive, so a crash loses at most one fight.
 
 ## Key Patterns to Know
 
-- The game loop runs in a `.task` on `GameView`, calling `game.tick()` every `game.tickInterval` seconds. The `isFading` flag pauses ticks during floor transition animations. Ticks also pause for the rest site, an open floor event card, menus/sheets, and while any ad plays (`AdManager.isShowingAd`).
+- The game loop runs in a `.task` on `GameView`, calling `game.tick()` every `game.tickInterval` seconds. The `isFading` flag pauses ticks during floor transition animations. Ticks also pause for the rest site, an open floor event card, the offline summary, menus/sheets, and while any ad plays (`AdManager.isShowingAd`).
 - `GameView.onAppear` fires again every time a full-screen ad closes. Anything that must happen once per launch (loading the save, offline catch-up, debug launch arguments) goes inside its `didRunLaunchSetup` block, never loose in `onAppear`.
 - Ads: ask `AdManager.shared.isReady(.placement)` and call `show(.placement) { reward }`. A new ad spot is a new `AdPlacement` case plus its slot and ad unit ID in `AdManager.swift`.
 - Tests that create a `DungeonGame` pass `defaults: scratchDefaults()` (`oneMoreFloorTests/ScratchDefaults.swift`), so they never share or wipe the real save.

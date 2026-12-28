@@ -32,6 +32,17 @@ struct FallenHero: Codable, Identifiable, Equatable {
         if let slainBy, !slainBy.isEmpty { return "slain by \(slainBy)" }
         return "fell while you were away"
     }
+
+    // MARK: Sharing
+
+    /// No country in the link, so the App Store opens each person's own store.
+    static let appStoreLink = "https://apps.apple.com/app/id6772283575"
+
+    /// The text that travels with the shared card. Without the link, a friend
+    /// who liked the picture had no way to get to the game.
+    var shareMessage: String {
+        "My \(heroName) fell on floor \(floor). Think you can get deeper? \(Self.appStoreLink)"
+    }
 }
 
 // MARK: - Store

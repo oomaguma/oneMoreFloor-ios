@@ -11,6 +11,9 @@ import UniformTypeIdentifiers
 /// image players share (rendered with ImageRenderer in `FallenShareButton`).
 struct FallenCardView: View {
     let fall: FallenHero
+    /// True only for the exported image: adds where to get the game. Players
+    /// looking at the card inside the game already have it.
+    var isForSharing = false
 
     var body: some View {
         VStack(spacing: 14) {
@@ -62,6 +65,15 @@ struct FallenCardView: View {
                 .tracking(2)
                 .foregroundStyle(Theme.Palette.flame)
                 .padding(.top, 4)
+
+            // Some apps drop the message (and its link) and post only the
+            // picture, so the picture has to say where to find the game.
+            if isForSharing {
+                Text("Free on the App Store")
+                    .font(Theme.Fonts.label(12))
+                    .foregroundStyle(Theme.Palette.dust)
+                    .padding(.top, -8)   // sits right under the game's name
+            }
         }
         .padding(24)
         .frame(width: 320)
@@ -82,7 +94,7 @@ struct FallenCardImage: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .png) { card in
             try await MainActor.run {
-                let renderer = ImageRenderer(content: FallenCardView(fall: card.fall)
+                let renderer = ImageRenderer(content: FallenCardView(fall: card.fall, isForSharing: true)
                     .environment(\.colorScheme, .dark))
                 renderer.scale = 3
                 guard let data = renderer.uiImage?.pngData() else { throw CocoaError(.fileWriteUnknown) }
@@ -92,7 +104,8 @@ struct FallenCardImage: Transferable {
     }
 }
 
-/// Shares the memorial card as an image through the system share sheet.
+/// Shares the memorial card as an image through the system share sheet, with
+/// a dare and an App Store link as the message.
 /// `source` says where the button lives ("game_over" or "hall") for analytics.
 struct FallenShareButton<Label: View>: View {
     let fall: FallenHero
@@ -101,6 +114,7 @@ struct FallenShareButton<Label: View>: View {
 
     var body: some View {
         ShareLink(item: FallenCardImage(fall: fall),
+                  message: Text(verbatim: fall.shareMessage),
                   preview: SharePreview("\(fall.heroName) fell on floor \(fall.floor)")) {
             label()
         }

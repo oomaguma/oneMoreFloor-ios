@@ -51,6 +51,11 @@ struct BattleTabView: View {
     /// REST in the greed gauge (GameView also uses it to finish the low-HP hint).
     var onRest: (() -> Void)? = nil
 
+    /// A closed iPhone Duo, or beside the bottle: smaller HUD, health bars at the bottom.
+    @Environment(\.isCompactHUD) private var compact
+    /// Closed *and* sideways: even less height, so effects and vials share a row.
+    @Environment(\.isFoldedSideways) private var foldedSideways
+
     private var tutorialStep: TutorialStep { TutorialStep(rawValue: tutorialStepRaw) ?? .done }
 
     var body: some View {
@@ -76,7 +81,7 @@ struct BattleTabView: View {
                     }
 
                 // 5. The HUD, floating over the art.
-                VStack(spacing: 10) {
+                VStack(spacing: compact ? 6 : 10) {
                     BattleHeaderView(game: game, autoBattle: $autoBattle,
                                      onSettings: onSettings, onStore: onStore)
                     GreedGaugeView(game: game, onRest: {
@@ -100,8 +105,10 @@ struct BattleTabView: View {
                     if let hint, hint == .lowHealth || hint == .autoBattle {
                         hintBubble(hint)
                     }
-                    VersusBarsView(game: game)
-                        .allowsHitTesting(false)   // taps fall through to the strike catcher
+                    if !compact {
+                        VersusBarsView(game: game)
+                            .allowsHitTesting(false)   // taps fall through to the strike catcher
+                    }
                     if game.incomingHeavy {
                         HeavyWarningView()
                             .allowsHitTesting(false)
@@ -121,6 +128,13 @@ struct BattleTabView: View {
                         hintBubble(hint)
                             .padding(.bottom, 6)
                     }
+                    // Beside the bottle the health bars go under the fighters'
+                    // feet. Up top they'd cover their faces.
+                    if compact {
+                        VersusBarsView(game: game)
+                            .allowsHitTesting(false)
+                            .padding(.bottom, 4)
+                    }
                 }
                 .padding(.horizontal, 12)
                 .animation(.spring(response: 0.3), value: game.incomingHeavy)
@@ -130,14 +144,18 @@ struct BattleTabView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Secondary status — run buffs + consumables, kept out of the tap zone.
-            ActiveEffectsBarView(game: game)
-            ConsumablesBarView(game: game)
+            let statusRows = foldedSideways ? AnyLayout(HStackLayout(spacing: 0))
+                                            : AnyLayout(VStackLayout(spacing: 0))
+            statusRows {
+                ActiveEffectsBarView(game: game)
+                ConsumablesBarView(game: game)
+            }
 
             // The thumb zone: ability + strike, side by side.
             ActionRowView(game: game, combatScene: combatScene, autoBattle: $autoBattle)
                 .padding(.horizontal, 14)
-                .padding(.top, 6)
-                .padding(.bottom, 10)
+                .padding(.top, compact ? 2 : 6)
+                .padding(.bottom, compact ? 8 : 10)
         }
         .background(Theme.Palette.abyss)
     }
@@ -209,6 +227,11 @@ func greedFraction(_ game: DungeonGame) -> Double {
 /// bottom fades into the page so there's no hard "box" edge, and a dark wash
 /// at the top keeps the floating HUD readable.
 /// Shared by the battle screen (CombatScene) and raids (RaidScene).
+///
+/// It ignores the side safe areas as well as the top. On an unfolded iPhone Duo
+/// the bottle's half is a leading margin (see GameView.gameAndBottle), and on a
+/// folded, sideways one there's a margin beside the camera. The dungeon runs
+/// under both. Other devices have no side margins.
 struct ArenaSceneView: View {
     let scene: SKScene
     let opacity: Double
@@ -229,13 +252,7 @@ struct ArenaSceneView: View {
                     LinearKeyframe(0, duration: 0.05)
                 }
             }
-            // Melt the bottom edge into the page background.
-            .mask(
-                LinearGradient(stops: [.init(color: .black, location: 0),
-                                       .init(color: .black, location: 0.90),
-                                       .init(color: .clear, location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-            )
+            .fadingBottomEdge()
             // Darken the top so the HUD text sits on calm ground.
             .overlay(alignment: .top) {
                 LinearGradient(colors: [.black.opacity(0.75), .clear],
@@ -243,7 +260,21 @@ struct ArenaSceneView: View {
                     .frame(height: 220)
                     .allowsHitTesting(false)
             }
-            .ignoresSafeArea(edges: .top)
+            .ignoresSafeArea(edges: [.top, .horizontal])
+    }
+}
+
+private extension View {
+    /// Melts the bottom edge into the page background. The dungeon and the
+    /// glows on top of it all use this one fade. If a glow skipped it, its
+    /// colour would stop in a hard line below the floor that already faded.
+    func fadingBottomEdge() -> some View {
+        mask(
+            LinearGradient(stops: [.init(color: .black, location: 0),
+                                   .init(color: .black, location: 0.90),
+                                   .init(color: .clear, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        )
     }
 }
 
@@ -262,7 +293,9 @@ struct GreedHeatOverlay: View {
                 RadialGradient(colors: [.clear, Theme.greedColor(fraction).opacity(0.55)],
                                center: .center,
                                startRadius: geo.size.width * 0.35,
-                               endRadius: geo.size.height * 0.75)
+                               // The width only wins beside the bottle, where
+                               // the arena is wider than it is tall.
+                               endRadius: max(geo.size.height * 0.75, geo.size.width * 0.6))
                     .opacity(fraction)
                 // Reuse the title screen's embers; they fade in with greed.
                 EmberFieldView(size: geo.size)
@@ -270,7 +303,8 @@ struct GreedHeatOverlay: View {
             }
             .animation(.easeInOut(duration: 0.6), value: fraction)
         }
-        .ignoresSafeArea(edges: .top)
+        .fadingBottomEdge()
+        .ignoresSafeArea(edges: [.top, .horizontal])
         .allowsHitTesting(false)
     }
 }
@@ -286,8 +320,9 @@ struct HurtFlashOverlay: View {
             RadialGradient(colors: [.clear, Theme.Palette.blood.opacity(0.5)],
                            center: .center,
                            startRadius: geo.size.width * 0.45,
-                           endRadius: geo.size.height * 0.70)
+                           endRadius: max(geo.size.height * 0.70, geo.size.width * 0.6))
         }
+        .fadingBottomEdge()
         .keyframeAnimator(initialValue: 0.0, trigger: trigger) { content, opacity in
             content.opacity(opacity)
         } keyframes: { _ in
@@ -296,7 +331,7 @@ struct HurtFlashOverlay: View {
                 LinearKeyframe(0.0, duration: 0.35)
             }
         }
-        .ignoresSafeArea(edges: .top)
+        .ignoresSafeArea(edges: [.top, .horizontal])
         .allowsHitTesting(false)
     }
 }
@@ -311,26 +346,44 @@ struct BattleHeaderView: View {
     let onSettings: () -> Void
     let onStore: () -> Void
 
+    @Environment(\.isCompactHUD) private var compact
+
     var body: some View {
+        if compact { compactLayout } else { fullLayout }
+    }
+
+    /// Two thin rows for the short half beside the bottle: where you are and
+    /// the controls, then your record and the next boss.
+    private var compactLayout: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                floorNumber
+                zoneName
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                // Never squeezed: a long zone name shrinks first.
+                Group {
+                    currencies
+                    controls
+                }
+                .fixedSize()
+            }
+            HStack(spacing: 8) {
+                bestMarker
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                NextBossPreview(game: game)
+            }
+        }
+    }
+
+    private var fullLayout: some View {
         HStack(alignment: .top) {
             // Floor block.
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("FLOOR")
-                        .font(Theme.Fonts.label(11))
-                        .tracking(2)
-                        .foregroundStyle(Theme.Palette.dust)
-                    Text("\(game.currentFloor)")
-                        .font(Theme.Fonts.number(34))
-                        .foregroundStyle(Theme.Palette.parchment)
-                        .gameShadow(3)
-                        .contentTransition(.numericText())
-                        .animation(.spring(response: 0.4), value: game.currentFloor)
-                }
-                Text("\(Image(systemName: game.currentZone.icon)) \(game.currentZone.shortName)")
-                    .font(Theme.Fonts.label(12))
-                    .foregroundStyle(Theme.Palette.dust)
-                    .gameShadow(1)
+                floorNumber
+                zoneName
                 bestMarker
                 // What's waiting at the bottom of this zone.
                 NextBossPreview(game: game)
@@ -341,30 +394,65 @@ struct BattleHeaderView: View {
 
             // Controls + currencies.
             VStack(alignment: .trailing, spacing: 8) {
-                HStack(spacing: 8) {
-                    Button { autoBattle.toggle() } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: autoBattle ? "play.fill" : "hand.tap.fill")
-                                .font(.system(size: 11, weight: .bold))
-                            Text("AUTO").font(Theme.Fonts.label(11))
-                        }
-                        .foregroundStyle(autoBattle ? Theme.Palette.life : Theme.Palette.dust)
-                        .padding(.horizontal, 10)
-                        .frame(height: 32)
-                        .gamePanel(tint: autoBattle ? Theme.Palette.life : Theme.Palette.stoneEdge,
-                                   cornerRadius: 10, translucent: true)
-                    }
-                    .buttonStyle(.plain)
-                    iconButton("gearshape.fill", tint: Theme.Palette.dust, action: onSettings)
-                    iconButton("cart.fill", tint: Theme.Palette.gold, action: onStore)
-                }
-                HStack(spacing: 8) {
-                    currencyPill(icon: "circle.fill", value: game.gold, color: Theme.Palette.gold)
-                    currencyPill(icon: "diamond.fill", value: game.soulShards, color: Theme.Palette.shard)
-                }
+                controls
+                currencies
             }
         }
     }
+
+    // MARK: Pieces (shared by both layouts)
+
+    private var floorNumber: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("FLOOR")
+                .font(Theme.Fonts.label(compact ? 10 : 11))
+                .tracking(compact ? 1 : 2)
+                .foregroundStyle(Theme.Palette.dust)
+            Text("\(game.currentFloor)")
+                .font(Theme.Fonts.number(compact ? 24 : 34))
+                .foregroundStyle(Theme.Palette.parchment)
+                .gameShadow(compact ? 2 : 3)
+                .contentTransition(.numericText())
+                .animation(.spring(response: 0.4), value: game.currentFloor)
+        }
+        .fixedSize()
+    }
+
+    private var zoneName: some View {
+        Text("\(Image(systemName: game.currentZone.icon)) \(game.currentZone.shortName)")
+            .font(Theme.Fonts.label(compact ? 11 : 12))
+            .foregroundStyle(Theme.Palette.dust)
+            .gameShadow(1)
+    }
+
+    private var controls: some View {
+        HStack(spacing: compact ? 6 : 8) {
+            Button { autoBattle.toggle() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: autoBattle ? "play.fill" : "hand.tap.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text("AUTO").font(Theme.Fonts.label(11))
+                }
+                .foregroundStyle(autoBattle ? Theme.Palette.life : Theme.Palette.dust)
+                .padding(.horizontal, compact ? 8 : 10)
+                .frame(height: buttonSize)
+                .gamePanel(tint: autoBattle ? Theme.Palette.life : Theme.Palette.stoneEdge,
+                           cornerRadius: 10, translucent: true)
+            }
+            .buttonStyle(.plain)
+            iconButton("gearshape.fill", tint: Theme.Palette.dust, action: onSettings)
+            iconButton("cart.fill", tint: Theme.Palette.gold, action: onStore)
+        }
+    }
+
+    private var currencies: some View {
+        HStack(spacing: compact ? 6 : 8) {
+            currencyPill(icon: "circle.fill", value: game.gold, color: Theme.Palette.gold)
+            currencyPill(icon: "diamond.fill", value: game.soulShards, color: Theme.Palette.shard)
+        }
+    }
+
+    private var buttonSize: CGFloat { compact ? 30 : 32 }
 
     /// "Goal gradient" nudge: how close you are to your deepest floor ever.
     /// Being 2 floors from a record is the most "one more floor" moment there is.
@@ -390,9 +478,9 @@ struct BattleHeaderView: View {
     private func iconButton(_ name: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: compact ? 13 : 15, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 32, height: 32)
+                .frame(width: buttonSize, height: buttonSize)
                 .gamePanel(cornerRadius: 10, translucent: true)
         }
         .buttonStyle(.plain)
@@ -404,13 +492,13 @@ struct BattleHeaderView: View {
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(color)
             Text("\(value)")
-                .font(Theme.Fonts.number(14))
+                .font(Theme.Fonts.number(compact ? 12 : 14))
                 .foregroundStyle(color)
                 .contentTransition(.numericText())
                 .animation(.spring(response: 0.3), value: value)
         }
-        .padding(.horizontal, 10)
-        .frame(height: 26)
+        .padding(.horizontal, compact ? 7 : 10)
+        .frame(height: compact ? 24 : 26)
         .gamePanel(cornerRadius: 13, translucent: true)
     }
 }
@@ -424,6 +512,8 @@ struct GreedGaugeView: View {
     let game: DungeonGame
     var onRest: () -> Void
 
+    @Environment(\.isCompactHUD) private var compact
+
     var body: some View {
         let f = greedFraction(game)
         let heat = Theme.greedColor(f)
@@ -431,16 +521,16 @@ struct GreedGaugeView: View {
         HStack(spacing: 12) {
             // Flame grows and starts pulsing as greed climbs.
             Image(systemName: "flame.fill")
-                .font(.system(size: 26, weight: .bold))
+                .font(.system(size: compact ? 18 : 26, weight: .bold))
                 .foregroundStyle(LinearGradient(colors: [Theme.Palette.ember, heat],
                                                 startPoint: .top, endPoint: .bottom))
                 .scaleEffect(0.85 + 0.35 * f)
                 .symbolEffect(.pulse, isActive: f >= 0.5)
-                .frame(width: 32)
+                .frame(width: compact ? 22 : 32)
                 .gameShadow()
 
             // Multiplier + heat bar.
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: compact ? 2 : 5) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("GREED")
                         .font(Theme.Fonts.label(11))
@@ -448,13 +538,13 @@ struct GreedGaugeView: View {
                         .foregroundStyle(Theme.Palette.dust)
                     Spacer(minLength: 4)
                     Text("×" + String(format: "%.1f", game.greedMultiplier))
-                        .font(Theme.Fonts.number(24))
+                        .font(Theme.Fonts.number(compact ? 17 : 24))
                         .foregroundStyle(heat)
                         .gameShadow()
                         .contentTransition(.numericText())
                         .animation(.spring(response: 0.35), value: game.greedMultiplier)
                 }
-                GameBar(fraction: f, color: heat, height: 9, showsGhost: false)
+                GameBar(fraction: f, color: heat, height: compact ? 7 : 9, showsGhost: false)
                     .animation(.easeOut(duration: 0.3), value: f)
             }
 
@@ -462,9 +552,9 @@ struct GreedGaugeView: View {
             VStack(spacing: 1) {
                 HStack(spacing: 4) {
                     Image(systemName: "bag.fill")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: compact ? 11 : 13, weight: .bold))
                     Text("\(game.atRiskGold)")
-                        .font(Theme.Fonts.number(18))
+                        .font(Theme.Fonts.number(compact ? 15 : 18))
                         .contentTransition(.numericText())
                 }
                 .foregroundStyle(Theme.Palette.gold)
@@ -487,8 +577,10 @@ struct GreedGaugeView: View {
 
             // REST — bank the pot, heal, reset greed.
             Button(action: onRest) {
-                VStack(spacing: 1) {
-                    Image(systemName: "tent.fill").font(.system(size: 15, weight: .bold))
+                // Icon over text normally, side by side in the slim version.
+                let layout = compact ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 1))
+                layout {
+                    Image(systemName: "tent.fill").font(.system(size: compact ? 12 : 15, weight: .bold))
                     Text("REST").font(Theme.Fonts.label(10))
                 }
                 .foregroundStyle(restEnabled ? .white : Theme.Palette.ash)
@@ -496,11 +588,11 @@ struct GreedGaugeView: View {
             .buttonStyle(ChunkyButtonStyle(face: restEnabled ? Theme.Palette.life.mix(with: .black, by: 0.25) : Theme.Palette.stoneHi,
                                            lip: restEnabled ? Theme.Palette.lifeDeep.mix(with: .black, by: 0.4) : .black,
                                            cornerRadius: 11, depth: 3))
-            .frame(width: 56, height: 50)
+            .frame(width: compact ? 66 : 56, height: compact ? 34 : 50)
             .disabled(!restEnabled)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, compact ? 5 : 10)
         .gamePanel(tint: heat.opacity(0.35 + 0.65 * f), translucent: true)
         // Swallow stray taps on the panel so they don't fall through as strikes.
         .contentShape(Rectangle())
@@ -520,6 +612,8 @@ struct GreedGaugeView: View {
 struct VersusBarsView: View {
     let game: DungeonGame
 
+    @Environment(\.isCompactHUD) private var compact
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             fighterPlate(name: game.character.name.uppercased(),
@@ -531,7 +625,7 @@ struct VersusBarsView: View {
                 .font(Theme.Fonts.display(13))
                 .foregroundStyle(Theme.Palette.dust)
                 .gameShadow()
-                .padding(.top, 14)
+                .padding(.top, compact ? 10 : 14)
 
             // Between spawns there's no enemy yet (max HP 0) — the plate shows
             // "…" and an empty bar instead of a confusing "— 0 / 0".
@@ -547,24 +641,36 @@ struct VersusBarsView: View {
     private func fighterPlate(name: String, hp: Int, maxHp: Int, color: Color, nameColor: Color,
                               badge: String?, mirrored: Bool) -> some View {
         let pct = maxHp > 0 ? Double(max(0, hp)) / Double(maxHp) : 0
+        let hpText = Text(maxHp > 0 ? "\(max(0, hp)) / \(maxHp)" : " ")
+            .font(Theme.Fonts.number(11))
+            .foregroundStyle(Theme.Palette.parchment.opacity(0.75))
         return VStack(alignment: mirrored ? .trailing : .leading, spacing: 4) {
             HStack(spacing: 6) {
+                // Compact saves a line by putting the numbers beside the name,
+                // on the side nearest the VS.
+                if mirrored, compact {
+                    hpText.fixedSize().gameShadow(1)
+                    Spacer(minLength: 0)
+                }
                 if mirrored, let badge { badgeView(badge) }
                 Text(name)
-                    .font(Theme.Fonts.display(14))
+                    .font(Theme.Fonts.display(compact ? 12 : 14))
                     .foregroundStyle(nameColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .gameShadow()
                 if !mirrored, let badge { badgeView(badge) }
+                if !mirrored, compact {
+                    Spacer(minLength: 0)
+                    hpText.fixedSize().gameShadow(1)
+                }
             }
             // Mirroring the enemy bar makes it drain right-to-left, toward the hero.
-            GameBar(fraction: pct, color: color, height: 13)
+            GameBar(fraction: pct, color: color, height: compact ? 10 : 13)
                 .scaleEffect(x: mirrored ? -1 : 1)
-            Text(maxHp > 0 ? "\(max(0, hp)) / \(maxHp)" : " ")
-                .font(Theme.Fonts.number(11))
-                .foregroundStyle(Theme.Palette.parchment.opacity(0.75))
-                .gameShadow(1)
+            if !compact {
+                hpText.gameShadow(1)
+            }
         }
         .frame(maxWidth: .infinity, alignment: mirrored ? .trailing : .leading)
     }
@@ -618,10 +724,12 @@ struct ActionRowView: View {
     let combatScene: CombatScene
     @Binding var autoBattle: Bool
 
+    @Environment(\.isCompactHUD) private var compact
+
     var body: some View {
         HStack(spacing: 12) {
             AbilityButtonView(game: game)
-                .frame(width: 84)
+                .frame(width: compact ? 76 : 84)
 
             if autoBattle {
                 // Tapping the big AUTO readout hands control back to the player
@@ -662,15 +770,15 @@ struct ActionRowView: View {
                 .disabled(!game.canTap)
             }
         }
-        .frame(height: 84)
+        .frame(height: compact ? 58 : 84)
         .animation(.spring(response: 0.25), value: game.incomingHeavy)
     }
 
     private func actionLabel(icon: String, title: String, subtitle: String) -> some View {
-        VStack(spacing: 2) {
+        VStack(spacing: compact ? 0 : 2) {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 18, weight: .black))
-                Text(title).font(Theme.Fonts.display(22))
+                Image(systemName: icon).font(.system(size: compact ? 15 : 18, weight: .black))
+                Text(title).font(Theme.Fonts.display(compact ? 18 : 22))
             }
             .foregroundStyle(.white)
             .gameShadow()
@@ -689,6 +797,8 @@ struct ActionRowView: View {
 struct AbilityButtonView: View {
     let game: DungeonGame
 
+    @Environment(\.isCompactHUD) private var compact
+
     var body: some View {
         let ability = game.ability
         let ready   = game.canUseAbility
@@ -702,7 +812,7 @@ struct AbilityButtonView: View {
             ZStack {
                 VStack(spacing: 3) {
                     Image(systemName: ability.icon)
-                        .font(.system(size: 26, weight: .bold))
+                        .font(.system(size: compact ? 18 : 26, weight: .bold))
                         .symbolEffect(.bounce, value: ready)
                     Text(ability.name.uppercased())
                         .font(Theme.Fonts.label(9))
@@ -724,7 +834,7 @@ struct AbilityButtonView: View {
                     .animation(.linear(duration: 0.2), value: frac)
 
                     Text("\(Int(ceil(cd)))")
-                        .font(Theme.Fonts.number(26))
+                        .font(Theme.Fonts.number(compact ? 20 : 26))
                         .foregroundStyle(.white)
                         .gameShadow()
                 }

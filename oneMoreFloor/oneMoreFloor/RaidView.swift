@@ -77,7 +77,7 @@ struct RaidView: View {
                     //    locations map straight into the scene for targeting.
                     Color.clear
                         .contentShape(Rectangle())
-                        .ignoresSafeArea(edges: .top)
+                        .ignoresSafeArea(edges: [.top, .horizontal])
                         .gesture(
                             SpatialTapGesture().onEnded { tap in
                                 guard isFighting else { return }

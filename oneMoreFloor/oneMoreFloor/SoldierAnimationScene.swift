@@ -206,13 +206,19 @@ class CombatScene: SKScene {
         // Capped by maxWorldScale too: a portrait iPad is tall, so the height
         // cap never kicks in there, and scaling to the width alone made the
         // sprites 5×+ — giants that dwarfed the HUD. An iPhone is ~2.2×.
-        let k = min(size.width / Self.designWidth, size.height / 170, Self.maxWorldScale)
+        // Beside the bottle (iPhone Duo) the fight uses only the right half.
+        let fight = DuoDevice.fightArea(in: size)
+        let k = min(fight.width / Self.designWidth, size.height / 170, Self.maxWorldScale)
         world.setScale(k)
 
         // 3. Feet a bit under halfway up the floor band.
         let feetY = bgHeight * Self.floorBand * 0.45
-        world.position = CGPoint(x: (size.width - Self.designWidth * k) / 2,
-                                 y: feetY - Self.designFeetY * k)
+        // Where the HUD is compact there's little height to spare, so the fighters
+        // stand nearer the front of the floor, just above their health bars.
+        // (24 design points is the gap most sprites leave under their feet.)
+        let lowered: CGFloat = DuoDevice.needsCompactHUD(in: size) ? 24 : 0
+        world.position = CGPoint(x: fight.midX - Self.designWidth * k / 2,
+                                 y: feetY - (Self.designFeetY + lowered) * k)
     }
 
     private func frames(_ spec: AnimationSpec) -> [SKTexture] { buildFrames(spec) }

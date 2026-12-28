@@ -262,6 +262,11 @@ enum Analytics {
 
     // MARK: - Hall of the Fallen
 
+    /// The player opened the share sheet for a bottle in the cellar.
+    static func bottleShareTapped(deepestFloor: Int) {
+        capture("bottle_share_tapped", properties: ["deepest_floor": deepestFloor])
+    }
+
     /// The player opened the share sheet for a tombstone. ShareLink doesn't
     /// report whether they actually sent it, so this counts intent, not sends.
     /// `source` is "game_over" or "hall".
@@ -270,6 +275,12 @@ enum Analytics {
             "source": source,
             "floor": floor
         ])
+    }
+
+    /// We asked iOS to show the review dialog. Apple doesn't say whether it
+    /// appeared or what the player did, so this counts asks, not reviews.
+    static func reviewRequested(floor: Int) {
+        capture("review_requested", properties: ["floor": floor])
     }
 
     // MARK: - Private
