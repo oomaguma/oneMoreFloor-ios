@@ -44,6 +44,8 @@ struct NextBossPreview: View {
             .gamePanel(tint: isClose ? Theme.Palette.blood : Theme.Palette.stoneEdge,
                        cornerRadius: 10, translucent: true)
             .animation(.spring(response: 0.4), value: left)
+            // One stop: the countdown, then the hint.
+            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -74,6 +76,7 @@ private struct BossSilhouette: View {
             }
         }
         .frame(width: size, height: size)
+        .accessibilityHidden(true)   // a silhouette on purpose: no spoilers
         .scaleEffect(isClose && pulse ? 1.08 : 1)
         .onAppear { startPulse() }
         .onChange(of: isClose) { _, _ in startPulse() }

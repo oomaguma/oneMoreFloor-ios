@@ -45,3 +45,4 @@
 - Prestige resets the current run but preserves `soulShards`, `prestigeUpgrades`, `equippedItems`, and `deepestFloorEver`.
 - Teaching happens in two layers: the scripted first-session tutorial (`Onboarding/Tutorial.swift`, `TutorialStep`) and one-time post-tutorial hints (`Onboarding/Hints.swift`, `GameHint`). To teach a new mechanic, add a `GameHint` case with a slot in `GameHint.current`'s priority order rather than a text screen. GameView decides which hint shows and BattleTabView draws it.
 - First-session tuning (tutorial drop, first-boss grace) is chosen with `Tools/first_run_sim.py`; rerun it after changing early-game combat numbers.
+- VoiceOver: a button or number shown only as an icon needs an `.accessibilityLabel` in plain words, and text containing ◈ needs one that says "soul shards". Hide purely decorative images with `.accessibilityHidden(true)`.

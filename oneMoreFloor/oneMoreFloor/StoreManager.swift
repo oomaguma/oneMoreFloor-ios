@@ -157,6 +157,7 @@ struct StoreSheetView: View {
                     .gamePanel(cornerRadius: 10, translucent: true)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Close")
             .padding(16)
         }
         .preferredColorScheme(.dark)
@@ -167,6 +168,7 @@ struct StoreSheetView: View {
     private var header: some View {
         VStack(spacing: 6) {
             Image(systemName: "heart.fill")
+                .accessibilityHidden(true)
                 .font(.system(size: 34))
                 .foregroundStyle(Theme.Palette.blood)
                 .gameShadow(3)
@@ -195,6 +197,7 @@ struct StoreSheetView: View {
                     .foregroundStyle(accent)
                     .frame(width: 44, height: 44)
                     .background(RoundedRectangle(cornerRadius: 12).fill(accent.opacity(0.15)))
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title.uppercased())

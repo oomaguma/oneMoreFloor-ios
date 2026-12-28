@@ -236,6 +236,8 @@ struct GameOverOverlay: View {
                         }
                         .foregroundStyle(Theme.Palette.gold)
                         .gameShadow(3)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(game.atRiskGold) gold at risk, greed times \(String(format: "%.1f", game.greedMultiplier))")
                         Text("Revive to keep it, or restart and lose it.")
                             .font(Theme.Fonts.body(14))
                             .foregroundStyle(Theme.Palette.parchment.opacity(0.75))
@@ -343,6 +345,7 @@ struct BossVictoryOverlay: View {
 
             VStack(spacing: 0) {
                 Image(systemName: "trophy.fill")
+                    .accessibilityHidden(true)
                     .font(.system(size: 44))
                     .foregroundStyle(Theme.Palette.gold)
                     .padding(.bottom, 14)
@@ -366,6 +369,7 @@ struct BossVictoryOverlay: View {
                 // Image(systemName:) — gluing it into the string prints the
                 // raw name ("door.left.hand.open") instead of the icon.
                 Text("\(Image(systemName: victory.zoneIcon))  \(victory.zoneName.uppercased())")
+                    .accessibilityLabel(victory.zoneName)
                     .font(Theme.Fonts.label(15))
                     .foregroundStyle(.white)
 
@@ -591,6 +595,7 @@ struct ItemDropBanner: View {
         VStack(spacing: 2) {
             Image(systemName: wasEquipped ? "checkmark.shield.fill" : "bag.fill")
                 .font(.system(size: 15, weight: .bold))
+                .accessibilityHidden(true)
             Text(wasEquipped ? "EQUIPPED" : "TO BAG")
                 .font(Theme.Fonts.label(9))
         }
@@ -630,6 +635,7 @@ struct ZoneUnlockOverlay: View {
                     .padding(.bottom, 14)
 
                 Image(systemName: zone.icon)
+                    .accessibilityHidden(true)
                     .font(.system(size: 52))
                     .foregroundStyle(Theme.Palette.life)
                     .symbolEffect(.bounce, value: zone.id)

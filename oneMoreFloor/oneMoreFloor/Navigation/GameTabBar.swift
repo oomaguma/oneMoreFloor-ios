@@ -111,5 +111,9 @@ struct CustomGameTabBar: View {
             }
         }
         .buttonStyle(.plain)
+        // Say which tab is open, and what the quests tab's red dot means.
+        .accessibilityLabel(def.label.capitalized)
+        .accessibilityValue(showBadge ? "Reward ready" : "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

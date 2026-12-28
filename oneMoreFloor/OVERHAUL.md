@@ -314,7 +314,8 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 
 - [x] VoiceOver can't reach the screen behind a pop-up: `GameView` hides the battle screen and bottle while `isAnyFullScreenOverlayActive`, and `RaidView` does the same behind its own cards. A new full-screen pop-up must be added to `isAnyFullScreenOverlayActive`.
 - [x] Reduce Motion turns off the screen shake (`ArenaSceneView`, battle and raids) and the bottle's tilt.
-- [ ] Proper VoiceOver names for the gear and cart buttons (`iconButton` in `BattleViews.swift`). `TODO(Josh)`.
+- [x] VoiceOver names across the game: icon-only buttons (`iconButton` takes a `label`), health, gold, greed, raids, quests and upgrades. Decorative icons are hidden, and ◈ is spoken as "soul shards". `VoiceOverUITests` checks the battle buttons.
+  - Behind a pop-up, the fight is out of VoiceOver's reach. Checked at camp by listing the app's accessibility elements. XCUITest and the simulator's element list also show hidden elements, so they can't check this.
 
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.

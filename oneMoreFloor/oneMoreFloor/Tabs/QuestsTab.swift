@@ -278,6 +278,7 @@ struct QuestRowView: View {
                     .gameShadow(1)
             }
             .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
@@ -300,6 +301,7 @@ struct QuestRowView: View {
                                 .font(Theme.Fonts.label(12))
                                 .foregroundStyle(Theme.Palette.gold.opacity(quest.claimed ? 0.5 : 1))
                                 .labelStyle(CoinLabelStyle())
+                                .accessibilityLabel("Reward \(quest.rewardGold) gold")
                         }
                     }
                 }
@@ -380,6 +382,7 @@ struct DailyCompletionBonusView: View {
                     .gameShadow(1)
             }
             .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
@@ -398,6 +401,7 @@ struct DailyCompletionBonusView: View {
                                 .font(Theme.Fonts.number(13))
                                 .foregroundStyle(bonusClaimed ? Theme.Palette.life : Theme.Palette.parchment.opacity(0.8))
                             Text("+\(shards) ◈")
+                                .accessibilityLabel("Reward \(shards) soul shards")
                                 .font(Theme.Fonts.label(12))
                                 .foregroundStyle(Theme.Palette.shard)
                         }
@@ -426,6 +430,7 @@ struct DailyCompletionBonusView: View {
                                                lip: violet.mix(with: .black, by: 0.7),
                                                cornerRadius: 12, depth: 4))
                 .frame(width: 84, height: 52)
+                .accessibilityLabel("Claim \(shards) soul shards")
             }
         }
         .padding(12)

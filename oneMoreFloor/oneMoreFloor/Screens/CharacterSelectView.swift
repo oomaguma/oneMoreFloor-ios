@@ -133,6 +133,7 @@ struct CharacterSelectView: View {
                                 .foregroundStyle(Color.white.opacity(0.60))
                                 .padding(16)
                         }
+                        .accessibilityLabel("Back")
                         Spacer()
                     }
                     Spacer()

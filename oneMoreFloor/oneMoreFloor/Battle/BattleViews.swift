@@ -420,10 +420,13 @@ struct BattleHeaderView: View {
                 .animation(.spring(response: 0.4), value: game.currentFloor)
         }
         .fixedSize()
+        .accessibilityElement(children: .combine)   // "Floor 34", not two stops
     }
 
     private var zoneName: some View {
         Text("\(Image(systemName: game.currentZone.icon)) \(game.currentZone.shortName)")
+            // Otherwise VoiceOver reads the symbol's name too ("Tornado Abyss").
+            .accessibilityLabel(game.currentZone.name)
             .font(Theme.Fonts.label(compact ? 11 : 12))
             .foregroundStyle(Theme.Palette.dust)
             .gameShadow(1)
@@ -444,15 +447,18 @@ struct BattleHeaderView: View {
                            cornerRadius: 10, translucent: true)
             }
             .buttonStyle(.plain)
-            iconButton("gearshape.fill", tint: Theme.Palette.dust, action: onSettings)
-            iconButton("cart.fill", tint: Theme.Palette.gold, action: onStore)
+            // On and off differ only by color and icon, so say which it is.
+            .accessibilityLabel("Auto battle")
+            .accessibilityValue(autoBattle ? "On" : "Off")
+            iconButton("gearshape.fill", label: "Settings", tint: Theme.Palette.dust, action: onSettings)
+            iconButton("cart.fill", label: "Store", tint: Theme.Palette.gold, action: onStore)
         }
     }
 
     private var currencies: some View {
         HStack(spacing: compact ? 6 : 8) {
-            currencyPill(icon: "circle.fill", value: game.gold, color: Theme.Palette.gold)
-            currencyPill(icon: "diamond.fill", value: game.soulShards, color: Theme.Palette.shard)
+            currencyPill(icon: "circle.fill", name: "gold", value: game.gold, color: Theme.Palette.gold)
+            currencyPill(icon: "diamond.fill", name: "soul shards", value: game.soulShards, color: Theme.Palette.shard)
         }
     }
 
@@ -479,7 +485,8 @@ struct BattleHeaderView: View {
         }
     }
 
-    private func iconButton(_ name: String, tint: Color, action: @escaping () -> Void) -> some View {
+    /// A button that's only a picture, so `label` is the name VoiceOver reads.
+    private func iconButton(_ name: String, label: String, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name)
                 .font(.system(size: compact ? 13 : 15, weight: .semibold))
@@ -488,9 +495,10 @@ struct BattleHeaderView: View {
                 .gamePanel(cornerRadius: 10, translucent: true)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
-    private func currencyPill(icon: String, value: Int, color: Color) -> some View {
+    private func currencyPill(icon: String, name: String, value: Int, color: Color) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon)
                 .font(.system(size: 10, weight: .bold))
@@ -504,6 +512,8 @@ struct BattleHeaderView: View {
         .padding(.horizontal, compact ? 7 : 10)
         .frame(height: compact ? 24 : 26)
         .gamePanel(cornerRadius: 13, translucent: true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(value) \(name)")
     }
 }
 
@@ -532,6 +542,7 @@ struct GreedGaugeView: View {
                 .symbolEffect(.pulse, isActive: f >= 0.5)
                 .frame(width: compact ? 22 : 32)
                 .gameShadow()
+                .accessibilityHidden(true)   // the word GREED is right beside it
 
             // Multiplier + heat bar.
             VStack(alignment: .leading, spacing: compact ? 2 : 5) {
@@ -551,6 +562,8 @@ struct GreedGaugeView: View {
                 GameBar(fraction: f, color: heat, height: compact ? 7 : 9, showsGhost: false)
                     .animation(.easeOut(duration: 0.3), value: f)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Greed, times \(String(format: "%.1f", game.greedMultiplier))")
 
             // The pot: what you stand to lose.
             VStack(spacing: 1) {
@@ -569,6 +582,8 @@ struct GreedGaugeView: View {
                     .foregroundStyle(Theme.Palette.flame.opacity(0.9))
             }
             .frame(minWidth: 58)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(game.atRiskGold) gold at risk")
             // Bounce each time the pot grows — coins landing in the sack.
             .keyframeAnimator(initialValue: 1.0, trigger: game.atRiskGold) { content, s in
                 content.scaleEffect(s)
@@ -630,6 +645,7 @@ struct VersusBarsView: View {
                 .foregroundStyle(Theme.Palette.dust)
                 .gameShadow()
                 .padding(.top, compact ? 10 : 14)
+                .accessibilityHidden(true)
 
             // Between spawns there's no enemy yet (max HP 0) — the plate shows
             // "…" and an empty bar instead of a confusing "— 0 / 0".
@@ -677,6 +693,11 @@ struct VersusBarsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: mirrored ? .trailing : .leading)
+        // One stop per fighter: "Werebear, BOSS, 238 of 880 health".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(maxHp > 0 ? [name.capitalized, badge].compactMap { $0 }.joined(separator: ", ")
+                                      : "Next enemy on its way")
+        .accessibilityValue(maxHp > 0 ? "\(max(0, hp)) of \(maxHp) health" : "")
     }
 
     private func badgeView(_ text: String) -> some View {
@@ -847,6 +868,9 @@ struct AbilityButtonView: View {
         .buttonStyle(ChunkyButtonStyle(face: ready ? Theme.Palette.flame : Theme.Palette.stoneHi,
                                        lip: ready ? Theme.Palette.flame.mix(with: .black, by: 0.6) : .black))
         .disabled(!ready)
+        // Without this, the countdown is a bare number after the name.
+        .accessibilityLabel(ability.name)
+        .accessibilityValue(ready ? "Ready" : cd > 0 ? "Ready in \(Int(ceil(cd))) seconds" : "")
     }
 }
 
@@ -891,6 +915,9 @@ struct ActiveEffectsBarView: View {
                     .padding(.vertical, 6)
                 }
                 .buttonStyle(.plain)
+                // The effects' real names, instead of whatever their emoji are called.
+                .accessibilityLabel("Active effects: " + game.activeEffects.map(\.name).joined(separator: ", "))
+                .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
                 // Full pill grid — only visible when the player taps the header.
                 // Rows of 3 so wide pill names don't get clipped.
@@ -904,6 +931,9 @@ struct ActiveEffectsBarView: View {
                                 ForEach(row) { effect in
                                     effectPill(effect)
                                         .onTapGesture { selectedEffect = effect }
+                                        .accessibilityElement(children: .ignore)
+                                        .accessibilityLabel(effect.name)
+                                        .accessibilityAddTraits(.isButton)
                                 }
                             }
                         }
@@ -1117,6 +1147,7 @@ struct FloorEventCardView: View {
             if t.primaryGoldCost > 0 {
                 HStack(spacing: 6) {
                     Image(systemName: "circle.fill").font(.system(size: 9, weight: .bold))
+                        .accessibilityHidden(true)
                     Text("Costs \(t.primaryGoldCost) · you have \(game.gold)")
                         .font(Theme.Fonts.label(13))
                 }

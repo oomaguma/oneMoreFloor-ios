@@ -29,6 +29,8 @@ struct UpgradesTabView: View {
                     .padding(.horizontal, 12)
                     .frame(height: 34)
                     .gamePanel(tint: Theme.Palette.gold.opacity(0.5), cornerRadius: 17)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(game.gold) gold to spend")
                 }
                 .padding(.bottom, 4)
 
@@ -233,6 +235,7 @@ struct UpgradeRowView: View {
                     .gameShadow(1)
             }
             .frame(width: 48, height: 48)
+            .accessibilityHidden(true)
 
             // Name, level, and what it does.
             VStack(alignment: .leading, spacing: 4) {
@@ -271,6 +274,8 @@ struct UpgradeRowView: View {
                                                cornerRadius: 10, depth: 4))
                 .frame(width: 78, height: 46)
                 .disabled(!canAfford)
+                // The button only shows a price; say what it buys.
+                .accessibilityLabel("Upgrade \(upgrade.name) for \(displayCost) gold")
             }
         }
         .padding(.horizontal, 12)
@@ -328,6 +333,7 @@ struct PrestigeUpgradeRowView: View {
                         .foregroundStyle(Color(red: 0.70, green: 0.50, blue: 1.00))
                 } else {
                     Text("\(upgrade.shardCost) ◈")
+                        .accessibilityLabel("Costs \(upgrade.shardCost) soul shards")
                         .font(Theme.Fonts.label(18))
                         .foregroundStyle(canAfford ? Color(red: 0.70, green: 0.50, blue: 1.00) : Color.white.opacity(0.35))
                 }
@@ -395,6 +401,7 @@ struct PrestigeRowView: View {
                     .buttonStyle(ChunkyButtonStyle(face: Color(red: 0.50, green: 0.30, blue: 0.85),
                                                    lip: Color(red: 0.22, green: 0.12, blue: 0.40),
                                                    cornerRadius: 12, depth: 4))
+                    .accessibilityLabel("Prestige for \(game.prestigeShardValue()) soul shards")
 
                     Button {
                         showRetireConfirm = true
@@ -414,7 +421,7 @@ struct PrestigeRowView: View {
         .padding(.vertical, 14)
         .gamePanel(tint: game.canPrestige() ? Color(red: 0.55, green: 0.35, blue: 0.90) : Theme.Palette.stoneEdge,
                    cornerRadius: 16)
-        .alert("Prestige for \(game.prestigeShardValue()) ◈?", isPresented: $showPrestigeConfirm) {
+        .alert("Prestige for \(game.prestigeShardValue()) soul shards?", isPresented: $showPrestigeConfirm) {
             Button("Prestige", role: .destructive) { game.prestige() }
             Button("Cancel", role: .cancel) { }
         } message: {

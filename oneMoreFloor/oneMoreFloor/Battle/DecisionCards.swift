@@ -53,6 +53,7 @@ struct RestSiteCardView: View {
             // Header: campfire + the question the whole game is built on.
             VStack(spacing: 4) {
                 Text("⛺")
+                    .accessibilityHidden(true)
                     .font(.system(size: 40))
                 Text("REST SITE")
                     .font(Theme.Fonts.label(11))
@@ -88,6 +89,8 @@ struct RestSiteCardView: View {
                     .tracking(1.5)
                     .foregroundStyle(Theme.Palette.flame)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(game.atRiskGold) gold at risk")
 
             // Supporting numbers: what's safe, and the greed you'd forfeit by resting.
             HStack(spacing: 0) {
@@ -180,6 +183,7 @@ struct RestSiteCardView: View {
                 withAnimation(.spring(response: 0.35)) { showRaidBriefing = true }
             }
                 .frame(height: 64)
+                .accessibilityLabel("Raid. Win \(game.raidShardReward) soul shards. Opens the briefing")
             }
         }
         .padding(18)
@@ -260,6 +264,7 @@ struct RaidBriefingView: View {
             // Header.
             VStack(spacing: 4) {
                 Image(systemName: "flag.2.crossed.fill")
+                    .accessibilityHidden(true)
                     .font(.system(size: 34, weight: .bold))
                     .foregroundStyle(accentRaid)
                     .gameShadow(3)
@@ -268,6 +273,7 @@ struct RaidBriefingView: View {
                     .tracking(2)
                     .foregroundStyle(accentRaid)
                 Text("\(Image(systemName: game.currentZone.icon)) \(game.currentZone.name)")
+                    .accessibilityLabel(game.currentZone.name)
                     .font(Theme.Fonts.display(22))
                     .foregroundStyle(Theme.Palette.parchment)
                     .gameShadow(3)
@@ -292,6 +298,9 @@ struct RaidBriefingView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.3)))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Wave \(wave), \(RaidScene.enemyCount(wave: wave)) enemies"
+                                        + (wave == 3 ? ", including the boss" : ""))
                 }
             }
 
@@ -300,6 +309,7 @@ struct RaidBriefingView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("PRIZE").font(Theme.Fonts.label(10)).tracking(1).foregroundStyle(Theme.Palette.dust)
                     Text("+\(game.raidShardReward) ◈")
+                        .accessibilityLabel("\(game.raidShardReward) soul shards")
                         .font(Theme.Fonts.number(24))
                         .foregroundStyle(Theme.Palette.shard)
                         .gameShadow(2)
@@ -307,6 +317,7 @@ struct RaidBriefingView: View {
                         .font(Theme.Fonts.label(11))
                         .foregroundStyle(Theme.Palette.gold)
                     Text("Escape early: +\(game.raidEscapeReward(wavesCleared: 1)) / +\(game.raidEscapeReward(wavesCleared: 2)) ◈")
+                        .accessibilityLabel("Escape early for \(game.raidEscapeReward(wavesCleared: 1)) or \(game.raidEscapeReward(wavesCleared: 2)) soul shards")
                         .font(Theme.Fonts.label(10))
                         .foregroundStyle(Theme.Palette.dust)
                 }
@@ -321,6 +332,8 @@ struct RaidBriefingView: View {
                     }
                     if !blessings.isEmpty {
                         HStack(spacing: 2) { ForEach(blessings) { Text($0.icon).font(.system(size: 15)) } }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(blessings.map(\.name).joined(separator: ", "))
                         Text("\(blessings.count) blessing\(blessings.count == 1 ? "" : "s")")
                             .font(Theme.Fonts.label(11))
                             .foregroundStyle(Theme.Palette.parchment.opacity(0.8))
@@ -339,6 +352,7 @@ struct RaidBriefingView: View {
             // Danger read (on auto-attack — tapping and blessings improve the odds).
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
+                    .accessibilityHidden(true)
                     .foregroundStyle(dangerColor(danger))
                 Text("DANGER")
                     .font(Theme.Fonts.label(11)).tracking(1)

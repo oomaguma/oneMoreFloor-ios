@@ -312,6 +312,8 @@ struct GameBar: View {
             .overlay(Capsule().strokeBorder(Color.black.opacity(0.9), lineWidth: 1.5))
         }
         .frame(height: height)
+        // Every bar sits next to the number it draws, and that's what VoiceOver reads.
+        .accessibilityHidden(true)
         .onAppear { ghost = fraction }
         .onChange(of: fraction) { old, new in
             if new >= old {

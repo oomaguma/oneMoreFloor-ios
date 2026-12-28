@@ -202,6 +202,7 @@ struct EquippedGearCard: View {
                     }
                     .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.gold, lip: Theme.Palette.goldDeep,
                                                    cornerRadius: 7, depth: 3))
+                    .accessibilityLabel("Sell \(item.name) for \(item.sellValue) gold")
                     .frame(height: 28)
 
                     Button(action: onUnequip) {
@@ -214,6 +215,7 @@ struct EquippedGearCard: View {
                             .clipShape(RoundedRectangle(cornerRadius: 5))
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Unequip \(item.name)")
                 }
             } else {
                 Spacer()
@@ -376,6 +378,7 @@ struct SetBonusCardView: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "sparkles")
+                .accessibilityHidden(true)
                 .font(.system(size: 18))
                 .foregroundStyle(rarity.uiColor)
 

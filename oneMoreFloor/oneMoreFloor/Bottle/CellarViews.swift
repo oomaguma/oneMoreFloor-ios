@@ -36,7 +36,6 @@ struct CellarSection: View {
                     .foregroundStyle(Theme.Palette.dust)
                 GameBar(fraction: Double(filling.enemyIDs.count) / Double(SlainBottle.capacity),
                         color: Theme.Palette.frost, height: 8, showsGhost: false)
-                    .accessibilityHidden(true)   // the line above says the same
             }
 
             if cellar.bottles.isEmpty {
