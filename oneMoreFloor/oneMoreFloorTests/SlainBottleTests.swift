@@ -3,8 +3,9 @@
 //  oneMoreFloorTests
 //
 //  The bottle of slain enemies: how it fills, the cellar full ones go to,
-//  which way the pile slides, that it all survives a relaunch, and that the
-//  live bottle only ever shows on an unfolded, sideways iPhone Duo.
+//  that shelved bodies stay inside the glass, which way the pile slides,
+//  that it all survives a relaunch, and that the live bottle only ever shows
+//  on an unfolded, sideways iPhone Duo.
 //
 
 import CoreGraphics
@@ -85,6 +86,37 @@ struct SlainBottleTests {
         let message = try #require(fill(&bottle)).shareMessage
         #expect(message.contains("floor 50"))
         #expect(message.contains(FallenHero.appStoreLink))
+    }
+
+    // MARK: - On the shelf
+
+    /// No body may poke through the glass of a cellar bottle, whichever enemy
+    /// it is, boss or not, and wherever in the pile it landed.
+    @Test func shelvedBodiesStayInsideTheGlass() throws {
+        let glass = CGMutablePath()
+        glass.addLines(between: BottleArt.outline.map {
+            CGPoint(x: $0.x * BottleArt.pixel, y: $0.y * BottleArt.pixel)
+        })
+        glass.closeSubpath()
+
+        for enemy in EnemyType.all {
+            let art = try #require(BottleArt.body(enemy.id))
+            for isBoss in [false, true] {
+                let size = BottleArt.bodySize(art, isBoss: isBoss)
+                for slot in 0..<SlainBottle.capacity {
+                    let angle = StillBottleView.angle(slot)
+                    let center = StillBottleView.insideGlass(StillBottleView.spot(slot), size: size, angle: angle)
+                    // The body's four corners, turned the way it's drawn.
+                    let turned = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: angle)
+                    for x in [-size.width / 2, size.width / 2] {
+                        for y in [-size.height / 2, size.height / 2] {
+                            let corner = CGPoint(x: x, y: y).applying(turned)
+                            #expect(glass.contains(corner), "\(enemy.id) boss:\(isBoss) slot \(slot)")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Tilting

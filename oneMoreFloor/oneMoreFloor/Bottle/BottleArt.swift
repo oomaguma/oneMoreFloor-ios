@@ -154,13 +154,15 @@ struct StillBottleView: View {
             context.scaleBy(x: size.width / BottleArt.fullSize.width, y: size.height / BottleArt.fullSize.height)
             let whole = CGRect(origin: .zero, size: BottleArt.fullSize)
             context.draw(Self.pixelated(BottleArt.glassBack), in: whole)
-            for (index, spot) in Self.spots(count: bottle.enemyIDs.count).enumerated() {
-                guard let body = BottleArt.body(bottle.enemyIDs[index]) else { continue }
+            for (index, enemyID) in bottle.enemyIDs.enumerated() {
+                guard let body = BottleArt.body(enemyID) else { continue }
                 let bodySize = BottleArt.bodySize(body, isBoss: bottle.bossSlots.contains(index))
+                let angle = Self.angle(index)
+                let spot = Self.insideGlass(Self.spot(index), size: bodySize, angle: angle)
                 // A copy, so each body's turn doesn't carry over to the next.
                 var tumbled = context
                 tumbled.translateBy(x: spot.x, y: spot.y)
-                tumbled.rotate(by: .degrees(Double(index * 137 % 360)))
+                tumbled.rotate(by: .radians(angle))
                 tumbled.draw(Self.pixelated(body), in: CGRect(x: -bodySize.width / 2, y: -bodySize.height / 2,
                                                               width: bodySize.width, height: bodySize.height))
             }
@@ -178,12 +180,51 @@ struct StillBottleView: View {
         Image(uiImage: image).interpolation(.none)
     }
 
+    // MARK: Where each body lies
+
     /// Rows of seven from the bottom up, nudged so they don't look like rows.
-    private static func spots(count: Int) -> [CGPoint] {
-        (0..<count).map { index in
-            let row = index / 7, column = index % 7
-            return CGPoint(x: 70 + CGFloat(column) * 43 + CGFloat(index * 29 % 17) - 8,
-                           y: 540 - CGFloat(row) * 39 - CGFloat(index * 53 % 15))
+    static func spot(_ index: Int) -> CGPoint {
+        let row = index / 7, column = index % 7
+        return CGPoint(x: 70 + CGFloat(column) * 43 + CGFloat(index * 29 % 17) - 8,
+                       y: 540 - CGFloat(row) * 39 - CGFloat(index * 53 % 15))
+    }
+
+    /// How far each body has tumbled, in radians.
+    static func angle(_ index: Int) -> Double {
+        Double(index * 137 % 360) * .pi / 180
+    }
+
+    /// The rows don't know how big a body is, so a boss at the end of one would
+    /// poke through the glass. This plays the part physics plays in the live
+    /// bottle: check the body against each wall, and if it reaches past, slide
+    /// it straight back in by exactly that much.
+    static func insideGlass(_ spot: CGPoint, size: CGSize, angle: Double) -> CGPoint {
+        // Everything below the neck, from the left shoulder around to the right.
+        let walls = BottleArt.outline.dropFirst().dropLast().map {
+            CGPoint(x: $0.x * BottleArt.pixel, y: $0.y * BottleArt.pixel)
         }
+        // The rim is drawn 2 grid squares wide, centered on the wall line, so
+        // half of it is on the inside.
+        let rim = BottleArt.pixel
+        var center = spot
+        // Sliding off one wall can nudge a body into its neighbour, so go
+        // around a few times until it settles.
+        for _ in 0..<6 {
+            for (start, end) in zip(walls, walls.dropFirst()) {
+                let length = hypot(end.x - start.x, end.y - start.y)
+                // The direction pointing straight into the bottle from this wall.
+                let inward = CGVector(dx: (end.y - start.y) / length, dy: -(end.x - start.x) / length)
+                // How far the turned body sticks out toward the wall.
+                let reach = abs(inward.dx * cos(angle) + inward.dy * sin(angle)) * size.width / 2
+                          + abs(inward.dy * cos(angle) - inward.dx * sin(angle)) * size.height / 2
+                let distance = (center.x - start.x) * inward.dx + (center.y - start.y) * inward.dy
+                let overlap = reach + rim - distance
+                if overlap > 0 {
+                    center.x += inward.dx * overlap
+                    center.y += inward.dy * overlap
+                }
+            }
+        }
+        return center
     }
 }
