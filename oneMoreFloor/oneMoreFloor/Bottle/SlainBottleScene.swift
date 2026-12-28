@@ -48,7 +48,7 @@ final class SlainBottleScene: SKScene, SKPhysicsContactDelegate {
 
     override func didMove(to view: SKView) {
         view.backgroundColor = .clear
-        startTilt()
+        startTilt(in: view)
         // A scene can be presented more than once; only build it the first time.
         guard !isBuilt else { return }
         isBuilt = true
@@ -78,6 +78,8 @@ final class SlainBottleScene: SKScene, SKPhysicsContactDelegate {
     /// The sensor costs battery, so it only runs while the bottle is on screen.
     override func willMove(from view: SKView) {
         motion.stopDeviceMotionUpdates()
+        // The manager holds on to its view, and the view holds this scene.
+        if #available(iOS 27.0, *) { motion.deviceMotionBody = nil }
     }
 
     private func addLayer(_ image: UIImage, z: CGFloat) {
@@ -250,10 +252,15 @@ final class SlainBottleScene: SKScene, SKPhysicsContactDelegate {
 
     // MARK: - Tilting the phone
 
-    private func startTilt() {
+    private func startTilt(in view: SKView) {
         // Reduce Motion asks apps not to move things because the phone moved.
         guard motion.isDeviceMotionAvailable, !UIAccessibility.isReduceMotionEnabled else { return }
         motion.deviceMotionUpdateInterval = 1.0 / 30
+        // Ask for gravity as the bottle's view sees it, rather than as the
+        // phone's body does. On an unfolded Duo those disagree: iOS calls the
+        // wide inner screen "landscape" while the body is still upright, and
+        // working it out from the orientation made everyone fall to the left.
+        if #available(iOS 27.0, *) { motion.deviceMotionBody = view }
         // No handler: update() reads the latest value once a frame. The reading
         // is used on the spot and never stored or sent anywhere.
         motion.startDeviceMotionUpdates()
@@ -268,7 +275,14 @@ final class SlainBottleScene: SKScene, SKPhysicsContactDelegate {
         #endif
         guard let gravity = motion.deviceMotion?.gravity,
               let orientation = view?.window?.windowScene?.effectiveGeometry.interfaceOrientation else { return }
-        setGravity(Self.downhill(x: gravity.x, y: gravity.y, orientation: orientation))
+        // From iOS 27 the reading already matches the screen (see startTilt),
+        // so it needs no turning. Before that, there were no folding phones
+        // and the orientation says all we need.
+        if #available(iOS 27.0, *) {
+            setGravity(Self.downhill(x: gravity.x, y: gravity.y, orientation: .portrait))
+        } else {
+            setGravity(Self.downhill(x: gravity.x, y: gravity.y, orientation: orientation))
+        }
     }
 
     /// Turns the sensor's idea of "down", fixed to the phone's body, into the

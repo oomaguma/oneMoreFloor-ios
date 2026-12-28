@@ -46,107 +46,153 @@ struct ItemsTabView: View {
     /// The bestiary + gear codex opens as its own sheet from the header.
     @State private var showCodex = false
 
+    /// Below this height the page scrolls as one piece. Worn gear takes about
+    /// 260 pt (more with a set bonus), so pinning it on a closed, sideways
+    /// iPhone Duo left the bag a window barely one row tall. That page is under
+    /// 400 pt; the next shortest, the same phone upright, is well over 500.
+    static let shortPageHeight: CGFloat = 500
+
+    static func scrollsAsOnePage(height: CGFloat) -> Bool { height < shortPageHeight }
+
     var body: some View {
-        VStack(spacing: 0) {
-            // Fixed equipped section
-            VStack(spacing: 14) {
-                // (No page title: the Hero tab's UPGRADES / GEAR picker names it.)
-                HStack {
-                    codexButton
-                    Spacer()
-                    if !game.inventory.isEmpty {
-                        Button(action: { game.optimizeEquipment() }) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 11))
-                                Text("OPTIMIZE")
-                                    .font(Theme.Fonts.label(11))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                        }
-                        .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.life.mix(with: .black, by: 0.3),
-                                                       lip: Theme.Palette.lifeDeep.mix(with: .black, by: 0.4),
-                                                       cornerRadius: 10, depth: 3))
-                        .fixedSize()
-                        .frame(height: 34)
+        // Measured, not asked of the device: what matters is the room this
+        // page really got, whichever phone, pose or sheet it's in.
+        GeometryReader { page in
+            if Self.scrollsAsOnePage(height: page.size.height) {
+                // Short on height: worn gear scrolls away with the rest, so a
+                // swipe anywhere gives the bag the whole page.
+                ScrollView {
+                    VStack(spacing: 0) {
+                        equippedSection
+                        sectionDivider
+                        bag
                     }
                 }
-
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach(EquipmentSlot.allCases, id: \.self) { slot in
-                        EquippedGearCard(
-                            slot: slot,
-                            item: game.equippedItems[slot.rawValue],
-                            onUnequip: { game.unequip(slot: slot) },
-                            onSell: { game.sellEquipped(slot: slot) }
-                        )
-                    }
+            } else {
+                // Room to spare: worn gear stays put, so you can compare it
+                // with what's in the bag while only the bag scrolls.
+                VStack(spacing: 0) {
+                    equippedSection
+                    sectionDivider
+                    ScrollView { bag }
                 }
-                // Natural height only: without this the cards' spacers soak up
-                // all the spare sheet height and balloon to ~340pt tall.
-                .fixedSize(horizontal: false, vertical: true)
-
-                if let bonus = game.appliedSetBonus {
-                    SetBonusCardView(rarity: bonus, summary: game.setBonusSummary(bonus))
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 12)
-
-            Divider()
-                .background(Color.white.opacity(0.08))
-
-            // Scrollable inventory
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    let charms = game.usableItems.filter { $0.kind == .revive }
-                    if !charms.isEmpty {
-                        Text("CONSUMABLES  \(game.usableItems.count)/\(DungeonGame.usableItemLimit)")
-                            .font(Theme.Fonts.label(12))
-                            .foregroundStyle(Color.white.opacity(0.65))
-                            .padding(.horizontal, 4)
-
-                        ForEach(charms) { item in
-                            UsableItemView(item: item, onUse: { game.useItem(item) })
-                        }
-
-                        if !game.inventory.isEmpty {
-                            Divider()
-                                .background(Color.white.opacity(0.10))
-                                .padding(.vertical, 4)
-                        }
-                    }
-
-                    if !game.inventory.isEmpty {
-                        Text("INVENTORY  \(game.inventory.count)/\(EquipmentDrop.inventoryLimit)")
-                            .font(Theme.Fonts.label(12))
-                            .foregroundStyle(Color.white.opacity(0.65))
-                            .padding(.horizontal, 4)
-
-                        ForEach(game.inventory.reversed()) { item in
-                            InventoryItemView(
-                                item: item,
-                                onEquip: { game.equip(item: item) },
-                                onSell:  { game.sellItem(item) }
-                            )
-                        }
-                    } else if game.equippedItems.isEmpty && charms.isEmpty {
-                        Text("Items drop from enemies as you fight.\nCheck back after a few battles.")
-                            .font(Theme.Fonts.body(13))
-                            .foregroundStyle(Color.white.opacity(0.40))
-                            .multilineTextAlignment(.center)
-                            .padding(.vertical, 24)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 32)
             }
         }
         .background(Theme.Palette.abyss)
+        // Out here rather than on the button: folding or turning the phone
+        // swaps the layout above, which would close an open codex.
+        .sheet(isPresented: $showCodex) {
+            CodexView(codex: game.codex)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationSizing(.form)   // phone-sized card on iPad, like the other sheets
+        }
+    }
+
+    private var sectionDivider: some View {
+        Divider()
+            .background(Color.white.opacity(0.08))
+    }
+
+    // MARK: Worn gear
+
+    /// Codex and Optimize buttons, the three worn items, and any set bonus.
+    private var equippedSection: some View {
+        VStack(spacing: 14) {
+            // (No page title: the Hero tab's UPGRADES / GEAR picker names it.)
+            HStack {
+                codexButton
+                Spacer()
+                if !game.inventory.isEmpty {
+                    Button(action: { game.optimizeEquipment() }) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 11))
+                            Text("OPTIMIZE")
+                                .font(Theme.Fonts.label(11))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                    }
+                    .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.life.mix(with: .black, by: 0.3),
+                                                   lip: Theme.Palette.lifeDeep.mix(with: .black, by: 0.4),
+                                                   cornerRadius: 10, depth: 3))
+                    .fixedSize()
+                    .frame(height: 34)
+                }
+            }
+
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(EquipmentSlot.allCases, id: \.self) { slot in
+                    EquippedGearCard(
+                        slot: slot,
+                        item: game.equippedItems[slot.rawValue],
+                        onUnequip: { game.unequip(slot: slot) },
+                        onSell: { game.sellEquipped(slot: slot) }
+                    )
+                }
+            }
+            // Natural height only: without this the cards' spacers soak up
+            // all the spare sheet height and balloon to ~340pt tall.
+            .fixedSize(horizontal: false, vertical: true)
+
+            if let bonus = game.appliedSetBonus {
+                SetBonusCardView(rarity: bonus, summary: game.setBonusSummary(bonus))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+    }
+
+    // MARK: The bag
+
+    /// Consumables, then everything picked up but not worn, newest first.
+    private var bag: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let charms = game.usableItems.filter { $0.kind == .revive }
+            if !charms.isEmpty {
+                Text("CONSUMABLES  \(game.usableItems.count)/\(DungeonGame.usableItemLimit)")
+                    .font(Theme.Fonts.label(12))
+                    .foregroundStyle(Color.white.opacity(0.65))
+                    .padding(.horizontal, 4)
+
+                ForEach(charms) { item in
+                    UsableItemView(item: item, onUse: { game.useItem(item) })
+                }
+
+                if !game.inventory.isEmpty {
+                    Divider()
+                        .background(Color.white.opacity(0.10))
+                        .padding(.vertical, 4)
+                }
+            }
+
+            if !game.inventory.isEmpty {
+                Text("INVENTORY  \(game.inventory.count)/\(EquipmentDrop.inventoryLimit)")
+                    .font(Theme.Fonts.label(12))
+                    .foregroundStyle(Color.white.opacity(0.65))
+                    .padding(.horizontal, 4)
+
+                ForEach(game.inventory.reversed()) { item in
+                    InventoryItemView(
+                        item: item,
+                        onEquip: { game.equip(item: item) },
+                        onSell:  { game.sellItem(item) }
+                    )
+                }
+            } else if game.equippedItems.isEmpty && charms.isEmpty {
+                Text("Items drop from enemies as you fight.\nCheck back after a few battles.")
+                    .font(Theme.Fonts.body(13))
+                    .foregroundStyle(Color.white.opacity(0.40))
+                    .multilineTextAlignment(.center)
+                    .padding(.vertical, 24)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 32)
     }
 }
 
@@ -435,11 +481,5 @@ extension ItemsTabView {
         .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.stoneHi, lip: .black, cornerRadius: 10, depth: 3))
         .fixedSize()
         .frame(height: 34)
-        .sheet(isPresented: $showCodex) {
-            CodexView(codex: game.codex)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .presentationSizing(.form)   // phone-sized card on iPad, like the other sheets
-        }
     }
 }

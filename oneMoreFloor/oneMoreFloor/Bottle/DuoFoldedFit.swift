@@ -7,10 +7,10 @@
 //   • Upright (466 × 678): that margin left a dark strip down the side. We
 //     take the full width and start the HUD below the camera instead, like
 //     any other iPhone.
-//   • Sideways (678 × 466): there's width to spare, so buttons and text stay
-//     out of the margin and only the dungeon runs behind the camera. All this
-//     adds is a little headroom. The battle HUD does the rest of the fitting
-//     itself (see `isFoldedSideways` in DuoDevice.swift).
+//   • Sideways (678 × 466): there's width to spare, so the margin holds the
+//     tabs, stood on end clear of the camera (`TabRail` in GameTabBar.swift).
+//     All this adds is a little headroom. The battle HUD does the rest of the
+//     fitting itself (see `isFoldedSideways` in DuoDevice.swift).
 
 import SwiftUI
 

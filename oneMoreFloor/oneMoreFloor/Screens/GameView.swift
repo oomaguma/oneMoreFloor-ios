@@ -88,7 +88,12 @@ struct GameView: View {
         GeometryReader { screen in
             let bottleWidth = DuoDevice.showsBottle(in: screen.size) ? screen.size.width / 2 : 0
             let foldedSideways = DuoDevice.isFoldedSideways(in: screen.size)
-            gameScreen(bottleWidth: bottleWidth)
+            let margin = screen.safeAreaInsets
+            let rail = foldedSideways
+                ? TabRail(side: margin.leading >= margin.trailing ? .leading : .trailing,
+                          width: max(margin.leading, margin.trailing))
+                : nil
+            gameScreen(bottleWidth: bottleWidth, rail: rail)
                 .environment(\.isCompactHUD, DuoDevice.needsCompactHUD(in: screen.size))
                 .environment(\.isFoldedSideways, foldedSideways)
                 .safeAreaPadding(.leading, bottleWidth)
@@ -114,12 +119,20 @@ struct GameView: View {
     }
 
     /// The battle screen with its banners and pop-ups on top.
-    private func gameScreen(bottleWidth: CGFloat) -> some View {
+    private func gameScreen(bottleWidth: CGFloat, rail: TabRail?) -> some View {
         ZStack {
             Theme.Palette.abyss
                 .ignoresSafeArea()
 
-            battleColumn
+            battleColumn(hasBottomBar: rail == nil)
+
+            if let rail {
+                tabBar(rail: rail)
+                    .frame(maxWidth: .infinity, alignment: rail.side == .leading ? .leading : .trailing)
+                    .ignoresSafeArea(edges: .horizontal)
+                    // Out of VoiceOver's reach behind a pop-up, like the bottle.
+                    .accessibilityHidden(isAnyFullScreenOverlayActive)
+            }
 
             bottleInMargin(width: bottleWidth)
 
@@ -406,7 +419,7 @@ struct GameView: View {
     // ZStack with every overlay inline got too big to type-check in time.
 
     /// The battle screen plus the tab bar under it (and the Store / Settings sheets).
-    private var battleColumn: some View {
+    private func battleColumn(hasBottomBar: Bool) -> some View {
         VStack(spacing: 0) {
             // The battle screen now owns its own floating header (floor,
             // currencies, controls) so the dungeon art can run full-bleed
@@ -430,9 +443,7 @@ struct GameView: View {
                           })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            CustomGameTabBar(selectedTab: $selectedTab,
-                             hasClaimableQuest: game.hasClaimableQuest,
-                             highlightHero: currentHint == .spendGold)
+            if hasBottomBar { tabBar(rail: nil) }
         }
         // A pop-up dims this screen and catches every touch, but VoiceOver
         // doesn't go by touch: it could still swipe to STRIKE behind the camp
@@ -453,6 +464,13 @@ struct GameView: View {
                 .presentationDragIndicator(.visible)
                 .presentationSizing(.form)
         }
+    }
+
+    private func tabBar(rail: TabRail?) -> some View {
+        CustomGameTabBar(selectedTab: $selectedTab,
+                         hasClaimableQuest: game.hasClaimableQuest,
+                         highlightHero: currentHint == .spendGold,
+                         rail: rail)
     }
 
     /// Full-screen overlays in strict priority order — only one is ever shown at a time.

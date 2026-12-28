@@ -134,6 +134,11 @@ struct SlainBottleTests {
         #expect(pull(0.5, -0.8, .portrait).dx > 0)
         #expect(pull(-0.8, -0.5, .landscapeRight).dx > 0)
         #expect(pull(0.8, 0.5, .landscapeLeft).dx > 0)
+        // Real readings from an unfolded iPhone Duo on iOS 27, which arrive
+        // already matched to the screen: held upright, then leaned each way.
+        #expect(pull(0, -0.82, .portrait) == CGVector(dx: 0, dy: -1))
+        #expect(pull(0.75, -0.58, .portrait).dx > 0.5)
+        #expect(pull(-0.74, -0.65, .portrait).dx < -0.5)
         // Flat on a table or upside down, nothing floats or pours out.
         #expect(pull(0, 0, .portrait) == CGVector(dx: 0, dy: -1))
         #expect(pull(0, 1, .portrait) == CGVector(dx: 0, dy: -1))
@@ -172,6 +177,18 @@ struct SlainBottleTests {
         #expect(!DuoDevice.showsBottle(in: sideways, isDuo: false))
         #expect(DuoDevice.isDuo(model: "iPhone19,4"))
         #expect(!DuoDevice.isDuo(model: "iPhone19,1"))
+    }
+
+    @Test("The Gear page scrolls as one piece only where it's short")
+    @MainActor
+    func gearPageScrolling() {
+        // The closed, sideways Duo is 466 pt tall even before the sheet's top
+        // edge and the UPGRADES / GEAR switcher take their share.
+        #expect(ItemsTabView.scrollsAsOnePage(height: 466))
+        #expect(ItemsTabView.scrollsAsOnePage(height: 390))
+        // Closed and upright (678 pt, less about 100), and an ordinary iPhone.
+        #expect(!ItemsTabView.scrollsAsOnePage(height: 570))
+        #expect(!ItemsTabView.scrollsAsOnePage(height: 700))
     }
 
     @Test func foldedSidewaysIsOnlyTheOuterScreenOnItsSide() {

@@ -1,5 +1,6 @@
 // GameTabBar.swift
 // The custom bottom tab bar and the GameTab enum it switches between.
+// On a closed, sideways iPhone Duo it stands on end instead, as a rail.
 
 import SwiftUI
 
@@ -9,11 +10,26 @@ import SwiftUI
 /// (see Tabs/HeroTab.swift).
 enum GameTab { case hero, battle, prestige, quests }
 
+/// Where the tabs stand on a closed, sideways iPhone Duo: in the strip iOS
+/// keeps clear beside the camera. It used to sit empty while the bar along the
+/// bottom took height from the fight, and that pose has none to spare.
+struct TabRail: Equatable {
+    /// The camera's side. It swaps when the phone is turned the other way up.
+    let side: HorizontalEdge
+    let width: CGFloat
+
+    /// Clears the camera, which sits in the strip's top corner on the left and,
+    /// with the phone turned the other way up, its bottom corner on the right.
+    static let cameraClearance: CGFloat = 66
+}
+
 struct CustomGameTabBar: View {
     @Binding var selectedTab: GameTab
     let hasClaimableQuest: Bool
     /// Pulse the HERO tab: the SPEND YOUR GOLD hint is pointing at it.
     var highlightHero = false
+    /// Nil for the usual bar along the bottom.
+    var rail: TabRail? = nil
 
     private struct TabDef {
         let tab: GameTab
@@ -37,6 +53,33 @@ struct CustomGameTabBar: View {
     private let unselectedColor = Theme.Palette.ash
 
     var body: some View {
+        if let rail { standing(rail) } else { bottomBar }
+    }
+
+    private func standing(_ rail: TabRail) -> some View {
+        let onLeft = rail.side == .leading
+        return VStack(spacing: 0) {
+            ForEach(tabs, id: \.label) { def in
+                tabButton(def)
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .padding(onLeft ? .top : .bottom, TabRail.cameraClearance)
+        .frame(width: rail.width)
+        .background(
+            LinearGradient(colors: [Theme.Palette.stoneHi, barColor],
+                           startPoint: onLeft ? .trailing : .leading,
+                           endPoint: onLeft ? .leading : .trailing)
+                .ignoresSafeArea()
+        )
+        .overlay(alignment: onLeft ? .trailing : .leading) {
+            // The same carved edge as the bottom bar, on the dungeon's side.
+            Rectangle().fill(Theme.Palette.stoneEdge.opacity(0.6)).frame(width: 1)
+                .ignoresSafeArea()
+        }
+    }
+
+    private var bottomBar: some View {
         HStack(spacing: 0) {
             ForEach(tabs, id: \.label) { def in
                 tabButton(def)
@@ -46,9 +89,8 @@ struct CustomGameTabBar: View {
         .background(
             LinearGradient(colors: [Theme.Palette.stoneHi, barColor],
                            startPoint: .top, endPoint: .bottom)
-                // Sideways on an iPhone Duo, the stone runs on across the whole
-                // screen: as the ledge the bottle stands on when it's open,
-                // and under the camera's margin when it's closed.
+                // On an open, sideways iPhone Duo the stone runs on across the
+                // whole screen, as the ledge the bottle stands on.
                 .ignoresSafeArea(edges: [.bottom, .horizontal])
         )
         .overlay(alignment: .top) {
