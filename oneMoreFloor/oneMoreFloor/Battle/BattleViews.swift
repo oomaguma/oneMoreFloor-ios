@@ -858,10 +858,15 @@ struct AbilityButtonView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .animation(.linear(duration: 0.2), value: frac)
 
-                    Text("\(Int(ceil(cd)))")
-                        .font(Theme.Fonts.number(compact ? 20 : 26))
-                        .foregroundStyle(.white)
-                        .gameShadow()
+                    // "Not ready" isn't always a cooldown: the ability is also off
+                    // at camp and after a fall. There's nothing to count down then,
+                    // so skip the number instead of showing a stray 0.
+                    if cd > 0 {
+                        Text("\(Int(ceil(cd)))")
+                            .font(Theme.Fonts.number(compact ? 20 : 26))
+                            .foregroundStyle(.white)
+                            .gameShadow()
+                    }
                 }
             }
         }

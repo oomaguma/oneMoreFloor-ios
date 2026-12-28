@@ -542,7 +542,7 @@ struct RaidView: View {
     private func lossParts(blessings: Int, gold: Int) -> String {
         var parts: [String] = []
         if blessings > 0 { parts.append("\(blessings) blessing\(blessings == 1 ? "" : "s")") }
-        if gold > 0      { parts.append("\(gold) gold") }
+        if gold > 0      { parts.append("\(gold.formatted()) gold") }
         return parts.joined(separator: " and ")
     }
 }

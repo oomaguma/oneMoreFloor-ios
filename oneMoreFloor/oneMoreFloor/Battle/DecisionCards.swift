@@ -93,8 +93,10 @@ struct RestSiteCardView: View {
             .accessibilityLabel("\(game.atRiskGold) gold at risk")
 
             // Supporting numbers: what's safe, and the greed you'd forfeit by resting.
+            // Text("\(number)") adds the thousands comma by itself, but these go
+            // through a String first, which doesn't. So .formatted() adds it.
             HStack(spacing: 0) {
-                rsStat("BANKED", "\(game.gold)", accentRest)
+                rsStat("BANKED", game.gold.formatted(), accentRest)
                 rsDivider()
                 rsStat("GREED", "×\(String(format: "%.1f", game.greedMultiplier))", Theme.greedColor(greedFraction(game)))
             }
@@ -165,7 +167,7 @@ struct RestSiteCardView: View {
 
                 choiceButton(label: "REST",
                              icon: "tent.fill",
-                             summary: "Bank \(game.atRiskGold) · heal",
+                             summary: "Bank \(game.atRiskGold.formatted()) · heal",
                              accent: accentRest) { SoundManager.shared.play("ui_confirm"); trackChoice("rest"); game.rest() }
             }
             .frame(height: 76)
