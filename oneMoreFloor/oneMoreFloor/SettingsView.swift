@@ -88,8 +88,8 @@ struct SettingsView: View {
                     creditRow(label: "Interface Sounds", value: "ObsydianX")
                     rowDivider()
                     // SIL Open Font License; the license text ships in the bundle
-                    // (Theme/Fonts/PixelifySans-OFL.txt).
-                    creditRow(label: "Pixel Font", value: "Pixelify Sans (OFL)")
+                    // (Theme/Fonts/Jersey10-OFL.txt).
+                    creditRow(label: "Pixel Font", value: "Jersey 10 (OFL)")
                     rowDivider()
                     adCreditRow()
                 }

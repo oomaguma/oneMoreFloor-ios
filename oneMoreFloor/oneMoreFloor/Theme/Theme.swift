@@ -66,31 +66,38 @@ enum Theme {
     // MARK: - Type
     //
     // Two voices instead of one monospaced drone:
-    //   • display + number — Pixelify Sans, a pixel font that matches the
+    //   • display + number — Jersey 10, a pixel font that matches the
     //     sprite art. Headings, floor numbers, multipliers, button labels.
     //     Paired with `.gameShadow()` it echoes the title logo's hard shadow.
     //   • label + body — friendly rounded system text for everything you
     //     actually *read* (descriptions, stats), where a pixel font gets tiring.
     //
+    // Jersey 10 replaced Pixelify Sans, whose C/O, G/B and 2/5/S looked so
+    // alike that 48,620 gold read as 48,680. Test any future font on those
+    // letters first.
+    //
     // The font ships in Theme/Fonts/ (SIL Open Font License, copy alongside)
-    // and is registered under UIAppFonts in Info.plist. It's a variable font,
-    // so `.weight()` picks Regular…Bold. If it ever fails to load, SwiftUI
-    // quietly falls back to the system font — nothing breaks.
+    // and is registered under UIAppFonts in Info.plist. It has one weight,
+    // already bold, so never add `.weight(.bold)`: iOS would smear it to fake
+    // a heavier one. If the file ever fails to load, SwiftUI quietly falls
+    // back to the system font — nothing breaks.
 
-    static let pixelFontFamily = "Pixelify Sans"
-    /// Pixelify Sans looks smaller than the heavy rounded font it replaced at
-    /// the same point size, so sizes are nudged up to keep every existing
-    /// layout looking the same weight. One knob instead of editing 200 call sites.
-    static let pixelFontScale: CGFloat = 1.12
+    static let pixelFontName = "Jersey10-Regular"
+    /// Jersey 10 draws small for its point size, so every size is nudged up.
+    /// Matching the old font's letter height exactly takes 1.46, but that also
+    /// makes each line of text taller and grows every card. 1.35 is the balance.
+    /// One knob instead of editing 200 call sites.
+    static let pixelFontScale: CGFloat = 1.35
 
     enum Fonts {
         static func display(_ size: CGFloat) -> Font {
-            .custom(Theme.pixelFontFamily, size: size * Theme.pixelFontScale).weight(.bold)
+            .custom(Theme.pixelFontName, size: size * Theme.pixelFontScale)
         }
         static func number(_ size: CGFloat) -> Font {
-            // Pixel digits are already fixed-width, so numbers don't jitter
-            // as they count up (what .monospacedDigit() did for the old font).
-            .custom(Theme.pixelFontFamily, size: size * Theme.pixelFontScale).weight(.bold)
+            // Jersey's 1 is half the width of its other digits, so gold would
+            // jitter as it counts up. monospacedDigit() switches on the font's
+            // own fixed-width digits.
+            .custom(Theme.pixelFontName, size: size * Theme.pixelFontScale).monospacedDigit()
         }
         static func label(_ size: CGFloat) -> Font {
             .system(size: size, weight: .bold, design: .rounded)
