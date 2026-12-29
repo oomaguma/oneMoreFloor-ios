@@ -18,8 +18,9 @@ import Foundation
 struct Codex: Codable, Equatable {
     /// Kills per monster type, keyed by `EnemyType.id`.
     var kills: [String: Int] = [:]
-    /// Boss kills per zone, keyed by `Zone.id`. Bosses are tracked by zone
-    /// (not by monster) because each zone's boss has its own gimmick.
+    /// Boss kills per zone, keyed by `Zone.id`. Saves from before each level got
+    /// its own boss (2026-12-28) counted other monsters here, so ask
+    /// `bossKillCount(zone:)` rather than reading this directly.
     var bossKills: [String: Int] = [:]
     /// Rarities found per gear piece, keyed by the piece's base name
     /// ("Sword", "Ring of Life"), stored as `ItemRarity` raw values.
@@ -39,7 +40,15 @@ struct Codex: Codable, Equatable {
     // MARK: Questions the views ask
 
     func killCount(_ enemyID: String) -> Int { kills[enemyID] ?? 0 }
-    func bossKillCount(zone zoneID: String) -> Int { bossKills[zoneID] ?? 0 }
+
+    /// How many times this zone's current boss has been slain. A player who beat
+    /// the old boss there hasn't met the new one, so its card must stay a
+    /// silhouette: every boss kill also counts in `kills`, and the smaller of
+    /// the two numbers can't include anyone else.
+    func bossKillCount(zone zoneID: String) -> Int {
+        guard let boss = DungeonGame.zoneBossEnemies[zoneID] else { return 0 }
+        return min(bossKills[zoneID] ?? 0, killCount(boss.id))
+    }
 
     func hasFound(_ baseName: String, rarity: ItemRarity) -> Bool {
         gear[baseName]?.contains(rarity.rawValue) ?? false
@@ -56,9 +65,11 @@ struct Codex: Codable, Equatable {
 
     /// Monsters + zone bosses discovered, out of how many exist.
     var bestiaryProgress: (found: Int, total: Int) {
-        let monsters = EnemyType.all.filter { killCount($0.id) > 0 }.count
+        // Bosses only ever fight as bosses, so each one counts once, as a boss.
+        let ordinary = DungeonGame.zoneEnemyPools.values.flatMap { $0 }
+        let monsters = ordinary.filter { killCount($0.id) > 0 }.count
         let bosses   = DungeonGame.zones.filter { bossKillCount(zone: $0.id) > 0 }.count
-        return (monsters + bosses, EnemyType.all.count + DungeonGame.zones.count)
+        return (monsters + bosses, ordinary.count + DungeonGame.zones.count)
     }
 }
 

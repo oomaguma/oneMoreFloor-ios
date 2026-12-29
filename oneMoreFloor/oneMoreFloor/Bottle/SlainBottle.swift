@@ -13,8 +13,8 @@ nonisolated struct SlainBottle: Codable, Equatable {
 
     /// Enemies in the bottle (EnemyType ids), oldest first.
     private(set) var enemyIDs: [String] = []
-    /// Which of those were bosses, as positions in `enemyIDs`. Bosses share
-    /// their looks with ordinary monsters, so the id alone can't tell.
+    /// Which of those were bosses, as positions in `enemyIDs`. The id
+    /// alone can't tell: in older bottles, bosses were ordinary monsters.
     private(set) var bossSlots: Set<Int> = []
     /// The shallowest and deepest floors in this bottle. Not first and last:
     /// a bottle outlives its hero, so one can hold floors 38, 39, then 1, 2, 3.

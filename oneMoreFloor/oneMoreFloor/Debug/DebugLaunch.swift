@@ -22,6 +22,8 @@
 //                         e.g. lifeVessel, cursedSigil, bloodRush, strangeAltar).
 //   -debugDrop <rarity>   Drop an item of that rarity now (common, uncommon,
 //                         rare, epic, legendary) to see the loot reveal.
+//   -debugEnemy <id>      Fight that enemy now (an EnemyType id, e.g. reefCrab),
+//                         on its own level, or in its boss room if it's a boss.
 //   -debugBottle <count>  Drop that many random enemies in the bottle, every
 //                         tenth one a boss. Each 50 fills a bottle for the
 //                         cellar. (The live bottle needs an iPhone Duo,
@@ -73,6 +75,9 @@ extension DungeonGame {
             applyShowcase()
         }
 
+        // -debugEnemy <id>: meet one particular enemy.
+        if let id = args.string(forKey: "debugEnemy") { debugMeet(id) }
+
         let raidFloor = args.integer(forKey: "debugRaid")
         guard raidFloor > 0 else { return }
 
@@ -99,6 +104,23 @@ extension DungeonGame {
         log("🛠 DEBUG: jumped to floor \(raidFloor) rest site")
     }
 
+    /// Moves the run to the enemy's own level and spawns until it's the one
+    /// that shows up, so the fight is exactly what a player would get.
+    private func debugMeet(_ id: String) {
+        guard let zone = DungeonGame.zones.first(where: { zone in
+            DungeonGame.zoneBossEnemies[zone.id]?.id == id
+                || DungeonGame.zoneEnemyPools[zone.id]?.contains { $0.id == id } == true
+        }) else { return }
+        let isBoss = DungeonGame.zoneBossEnemies[zone.id]?.id == id
+        currentFloor     = zone.minFloor + (isBoss ? 9 : 1)
+        deepestFloor     = max(deepestFloor, currentFloor)
+        deepestFloorEver = max(deepestFloorEver, currentFloor)
+        heroHp           = heroMaxHp
+        isGameOver       = false
+        pendingRestSite  = false
+        debugSpawn(id)
+    }
+
     // MARK: - Screenshot showcase
 
     /// Dresses the current hero up as a player a few days in: deep in the
@@ -123,7 +145,7 @@ extension DungeonGame {
         // Upgrades: set the levels directly and add the same stats buyUpgrade
         // would. Going through buyUpgrade would also send a PostHog event per
         // level, and screenshot setup shouldn't show up in the real analytics.
-        // Strong enough to beat the floor-40 Werebear boss while you're busy
+        // Strong enough to beat the floor-40 Anchor Shark boss while you're busy
         // taking screenshots: at 30/14/24 the Knight fell to it.
         let levels = ["atk": 70, "def": 30, "maxhp": 50, "regen": 15, "goldmult": 10, "speed": 8]
         for i in upgrades.indices {
@@ -140,7 +162,7 @@ extension DungeonGame {
         }
 
         // The codex: every monster and boss up to the Abyss slain plenty of
-        // times. The Iron Citadel's two stay as silhouettes, so the bestiary
+        // times. The last two levels stay as silhouettes, so the bestiary
         // shows what discovering one looks like.
         var filled = codex
         for zoneID in ["entrance", "crypts", "orc", "sunken", "abyss"] {
@@ -148,8 +170,10 @@ extension DungeonGame {
                 filled.kills[enemy.id, default: 0] += Int.random(in: 60...420)
             }
             if let boss = DungeonGame.zoneBossEnemies[zoneID] {
-                filled.kills[boss.id, default: 0] += 1
-                filled.bossKills[zoneID, default: 0] += Int.random(in: 2...7)
+                // A boss kill counts in both places, as in Codex.recordKill.
+                let slain = Int.random(in: 2...7)
+                filled.kills[boss.id, default: 0] += slain
+                filled.bossKills[zoneID, default: 0] += slain
             }
         }
 

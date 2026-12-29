@@ -110,7 +110,7 @@ struct RaidTests {
     }
 
     @Test func raidEnemiesAreScaledDown() {
-        // The floor-11 Crypts boss (Armored Skeleton): 162 HP / 19 ATK in a normal fight.
+        // The floor-11 Crypts boss (Greatsword Skeleton): 162 HP / 19 ATK in a normal fight.
         #expect(RaidScene.raidScaled(162, by: RaidScene.enemyHpScale) == 72)
         #expect(RaidScene.raidScaled(19,  by: RaidScene.enemyAtkScale) == 10)
     }

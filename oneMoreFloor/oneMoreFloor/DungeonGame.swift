@@ -434,24 +434,28 @@ class DungeonGame {
         Zone(id: "hellgate", name: "Hell's Gate",       shortName: "Hell Gate", icon: "flame.fill", minFloor: 61, maxFloor: nil),
     ]
 
+    /// The ordinary enemies of each level. No one appears in two levels.
+    /// The first in each list also stands in for its whole level in
+    /// estimatedSecondsUntilFirstDeath(), so keep a typical one up front.
     static let zoneEnemyPools: [String: [EnemyType]] = [
-        "entrance": [.slime, .skeleton],
-        "crypts":   [.skeleton, .skeletonArcher, .armoredSkeleton],
-        "orc":      [.orc, .orcRider],
-        "sunken":   [.werebear, .werewolf],
-        "abyss":    [.eliteOrc, .armoredOrc],
-        "citadel":  [.armoredAxeman, .greatswordSkeleton],
-        "hellgate": [.armoredOrc, .eliteOrc, .greatswordSkeleton],
+        "entrance": [.slime, .werewolf, .werebear, .sporecap],
+        "crypts":   [.skeleton, .skeletonArcher, .armoredSkeleton, .graveWisp, .gravedigger],
+        "orc":      [.orc, .orcRider, .armoredOrc, .goblinBomber],
+        "sunken":   [.reefCrab, .tidefolk, .gloomJelly, .spinepuff],
+        "abyss":    [.riftling, .voidEye, .voidAcolyte, .shardSentinel],
+        "citadel":  [.armoredAxeman, .clockworkSpider, .cogDrone, .foundryWelder],
+        "hellgate": [.magmaCrawler, .imp, .cinderHound, .ashKnight],
     ]
 
+    /// Each level's boss. Bosses never show up as ordinary enemies.
     static let zoneBossEnemies: [String: EnemyType] = [
-        "entrance": .skeleton,
-        "crypts":   .armoredSkeleton,
-        "orc":      .orcRider,
-        "sunken":   .werebear,
-        "abyss":    .armoredOrc,
-        "citadel":  .greatswordSkeleton,
-        "hellgate": .greatswordSkeleton,
+        "entrance": .elderTreant,
+        "crypts":   .greatswordSkeleton,
+        "orc":      .eliteOrc,
+        "sunken":   .anchorShark,
+        "abyss":    .starEater,
+        "citadel":  .furnaceGolem,
+        "hellgate": .pitLord,
     ]
 
     /// The signature gimmick for each zone's boss (Phase 2c).
@@ -1354,6 +1358,14 @@ class DungeonGame {
         guard !inCombat && !isGameOver else { return }
         spawnMonster()
     }
+
+    #if DEBUG
+    /// Respawns until this enemy turns up (-debugEnemy). The hero must already
+    /// be on a floor where it lives. In this file because `spawnMonster` is private.
+    func debugSpawn(_ id: String) {
+        repeat { spawnMonster() } while currentEnemyType?.id != id
+    }
+    #endif
 
     func dismissZoneUnlock() { pendingZoneUnlock = nil }
 

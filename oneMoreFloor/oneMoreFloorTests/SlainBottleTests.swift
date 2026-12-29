@@ -92,6 +92,9 @@ struct SlainBottleTests {
 
     /// No body may poke through the glass of a cellar bottle, whichever enemy
     /// it is, boss or not, and wherever in the pile it landed.
+    /// On the main thread because it slices sprite sheets (see buildFrames); off
+    /// it, SpriteKit can crash when another test is slicing at the same time.
+    @MainActor
     @Test func shelvedBodiesStayInsideTheGlass() throws {
         let glass = CGMutablePath()
         glass.addLines(between: BottleArt.outline.map {

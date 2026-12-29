@@ -23,9 +23,9 @@ def frames(path):
     im = Image.open(path).convert('RGBA')
     return [im.crop((i*100, 0, i*100+100, 100)).transpose(Image.FLIP_LEFT_RIGHT) for i in range(im.width//100)]
 def load(tag):
-    n = tag.strip('*!'); out = {}
+    n = tag.strip('*!').replace(' ', ''); out = {}
     for a, old in (('Idle', 'Idle'), ('Attack01', 'Attack1'), ('Attack02', 'Attack2'), ('Hurt', 'Hurt'), ('Death', 'Death')):
-        hit = glob.glob(f'{HERE}/sheets/{n}-{a}.png') if '*' in tag else glob.glob(f'{G}Sprites/Enemies/{n}/{n}{old}.atlas/*.png')
+        hit = glob.glob(f'{G}Sprites/Enemies/{n}/{n}{old}.atlas/*.png')
         if hit: out[a] = frames(hit[0])
     return out
 def timeline(s):

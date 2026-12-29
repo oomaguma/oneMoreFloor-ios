@@ -102,7 +102,9 @@ def hurt(im): return [shift(im, -2), flash(shift(im, -2), 1), flash(shift(im, -2
 def save(name, anim, frames):
     strip = Image.new('RGBA', (100*len(frames), 100))
     for i, f in enumerate(frames): strip.paste(f, (i*100, 0))
-    os.makedirs(f'{HERE}/sheets', exist_ok=True); strip.save(f'{HERE}/sheets/{name}-{anim}.png')
+    # Straight into the app, one atlas per sheet, named the way the original pack's are.
+    n = name.replace(' ', ''); d = f"{HERE}/../../oneMoreFloor/Sprites/Enemies/{n}/{n}{anim.replace('Attack0', 'Attack')}.atlas"
+    os.makedirs(d, exist_ok=True); strip.save(f'{d}/{name}-{anim}.png')
 
 BOB = [0, 0, -1, -1, 0, 0]       # the pack's idle: everything above the hips lifts 1px
 

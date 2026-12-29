@@ -213,7 +213,8 @@ struct GameView: View {
                 // QA shortcuts (-debugRaid / -debugBlessings) — see Debug/DebugLaunch.swift.
                 // Applied after the offline sim so it can't immediately undo them.
                 game.applyDebugLaunchArguments()
-                if UserDefaults.standard.integer(forKey: "debugRaid") > 0 { offlineSummary = nil }
+                if UserDefaults.standard.integer(forKey: "debugRaid") > 0
+                    || UserDefaults.standard.string(forKey: "debugEnemy") != nil { offlineSummary = nil }
                 if let fake = DungeonGame.debugOfflineDeathSummary { offlineSummary = fake }
                 #endif
                 game.log("You descend into the dungeon...")

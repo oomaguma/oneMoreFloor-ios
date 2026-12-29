@@ -19,12 +19,32 @@ struct CodexTests {
         var codex = Codex()
         codex.recordKill(enemyID: "slime", bossOfZone: nil)
         codex.recordKill(enemyID: "slime", bossOfZone: nil)
-        codex.recordKill(enemyID: "skeleton", bossOfZone: "entrance")
+        codex.recordKill(enemyID: "elderTreant", bossOfZone: "entrance")
 
         #expect(codex.killCount("slime") == 2)
-        #expect(codex.killCount("skeleton") == 1)
+        #expect(codex.killCount("elderTreant") == 1)
         #expect(codex.bossKillCount(zone: "entrance") == 1)
         #expect(codex.bossKillCount(zone: "crypts") == 0)
+    }
+
+    /// Before each level had its own boss, a Skeleton guarded the Entrance.
+    /// Beating it back then mustn't reveal the Elder Treant now.
+    @Test func beatingAnOldBossDoesNotRevealTheNewOne() {
+        var codex = Codex()
+        codex.recordKill(enemyID: "skeleton", bossOfZone: "entrance")
+        #expect(codex.bossKillCount(zone: "entrance") == 0)
+        codex.recordKill(enemyID: "elderTreant", bossOfZone: "entrance")
+        #expect(codex.bossKillCount(zone: "entrance") == 1)
+    }
+
+    @Test func slayingEveryoneOnceFillsTheBestiary() {
+        var codex = Codex()
+        for zone in DungeonGame.zones {
+            for enemy in DungeonGame.zoneEnemyPools[zone.id] ?? [] { codex.recordKill(enemyID: enemy.id, bossOfZone: nil) }
+            if let boss = DungeonGame.zoneBossEnemies[zone.id] { codex.recordKill(enemyID: boss.id, bossOfZone: zone.id) }
+        }
+        #expect(codex.bestiaryProgress.found == codex.bestiaryProgress.total)
+        #expect(codex.bestiaryProgress.total == EnemyType.all.count)
     }
 
     @Test func gearIsTrackedByBaseNameAndRarity() {

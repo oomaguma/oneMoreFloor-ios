@@ -21,10 +21,11 @@ import random
 def enemy_types(zone):
     # (name, hpBase, hpPer, atkBase, atkPer)
     pools = {
-        "entrance": [("slime",5,3,1,1), ("skeleton",7,4,2,1)],
-        "crypts":   [("skeleton",7,4,2,1), ("archer",6,3,1,2), ("armored",10,5,2,1)],
+        "entrance": [("slime",5,3,1,1), ("werewolf",6,4,2,1), ("werebear",7,4,1,1), ("sporecap",6,3,2,1)],
+        "crypts":   [("skeleton",7,4,2,1), ("archer",6,3,1,2), ("armored",10,5,2,1),
+                     ("wisp",6,3,1,2), ("gravedigger",9,5,1,1)],
     }
-    boss = {"entrance": ("skeleton",7,4,2,1), "crypts": ("armored",10,5,2,1)}
+    boss = {"entrance": ("treant",7,4,2,1), "crypts": ("greatsword",10,5,2,1)}
     return pools[zone], boss[zone]
 
 def run(floor, zone, hero_hp=120, hero_atk=9, hero_def=1, crit=0.05,
