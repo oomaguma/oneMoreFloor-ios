@@ -5,12 +5,42 @@ import PostHog
 // Replace projectToken with your key from posthog.com → Project Settings.
 enum Analytics {
 
-    private static let projectToken = "phc_E2cJgzTk5jWWEJrE1B8zp2tKyaMYJHySYnT29jyWJh4"
+    static let projectToken = "phc_E2cJgzTk5jWWEJrE1B8zp2tKyaMYJHySYnT29jyWJh4"
     private static let host = "https://us.i.posthog.com"
 
+    /// Whether PostHog is running. Off until `setup()` says otherwise, and off for good
+    /// where we keep no statistics. Every event passes `capture`, which checks this, so
+    /// the rest of the game can report things without knowing where the player is.
+    private(set) static var isOn = false
+
+    /// Starts PostHog, except in Europe (StatisticsRegion has the list and the reason).
+    /// There it's never touched at all, and what an older version of the game may have
+    /// left on the phone is deleted: 2.0.0 ran statistics everywhere.
     static func setup() {
+        guard StatisticsRegion.allowsStatistics(region: Locale.current.region?.identifier,
+                                                timeZone: TimeZone.current.identifier) else {
+            forgetPlayer()
+            return
+        }
         let config = PostHogConfig(projectToken: projectToken, host: host)
         PostHogSDK.shared.setup(config)
+        isOn = true
+    }
+
+    /// Deletes PostHog's files: the random ID and any events that were never sent.
+    ///
+    /// PostHog has no way to do this without starting up first, which is just what we
+    /// don't want. So we remove its folder ourselves. It sits in Application Support,
+    /// under the app's own identifier, and is named after our project token.
+    static func forgetPlayer(in appFolder: URL? = nil) {
+        let files = FileManager.default
+        guard let folder = appFolder ?? files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "") else { return }
+        let contents = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for item in contents where item.lastPathComponent == projectToken
+            || item.lastPathComponent.hasPrefix("posthog.") {
+            try? files.removeItem(at: item)
+        }
     }
 
     // MARK: - Session
@@ -291,6 +321,7 @@ enum Analytics {
     // MARK: - Private
 
     private static func capture(_ event: String, properties: [String: Any]? = nil) {
+        guard isOn else { return }
         PostHogSDK.shared.capture(event, properties: properties)
     }
 }

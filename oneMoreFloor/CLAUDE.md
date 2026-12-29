@@ -31,7 +31,7 @@
   - `IPadTopInset` (`ContentView.swift`) adds top headroom, since an iPad with the status bar hidden has no top safe area.
   - The title screen (`TitleBackdrop`) sizes its scenery, Knight and logo from the screen's height, so wide screens simply see more of the landscape. The land never moves; twelve cloud bands do, fastest at the top. It shows one button: CONTINUE with a save, NEW HERO without one. Its art comes from `Tools/backdrops/title_*.py`, run by the same `build.py`.
 - **Monetization:** Google Mobile Ads, UMP (consent), StoreKit (IAP via `StoreManager`)
-- **Analytics:** PostHog (`AnalyticsManager`)
+- **Analytics:** PostHog (`AnalyticsManager`). Never starts in the EU, UK, Norway, Iceland, Liechtenstein or Switzerland (`StatisticsRegion`); send events only through `Analytics`, which knows when it's off
 - **Persistence:** Custom JSON save/load in `DungeonGame`. `GameView` saves on every floor change and whenever the app goes inactive, so a crash loses at most one fight.
 
 ## Key Patterns to Know
