@@ -86,6 +86,6 @@ for apps built with the iOS 27.1 SDK or later.
 ---
 
 ## Notes / open items
-- **Icon** is the single biggest install-rate lever and is NOT done here — it needs a designer. Concept to brief: a lone hero at the top of a descending stair/abyss, warm gold against the dark, readable at 1× thumbnail. Avoid text in the icon.
+- **Icon** is the single biggest install-rate lever. It's the Knight on the cliff under a huge moon, drawn by `Tools/app_icon/build.py`. App Store Connect takes it from the build, so the new one shows once a version with it is released.
 - Localize the name/subtitle/keywords per region later; English first.
 - A/B test the icon and the first screenshot in App Store Connect once there's install volume.

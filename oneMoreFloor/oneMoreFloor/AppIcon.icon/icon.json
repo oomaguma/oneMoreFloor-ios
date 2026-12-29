@@ -1,0 +1,118 @@
+{
+  "fill": {
+    "solid": "srgb:0.06,0.04,0.10,1.0"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name-specializations": [
+            {
+              "value": "subject.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "subject_dark.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "subject_mono.png"
+            }
+          ],
+          "name": "subject",
+          "glass": false
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "image-name-specializations": [
+            {
+              "value": "middle.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "middle_dark.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "middle_mono.png"
+            }
+          ],
+          "name": "middle",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0.75
+            }
+          ]
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "layers": [
+        {
+          "image-name-specializations": [
+            {
+              "value": "background.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "background_dark.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "background_mono.png"
+            }
+          ],
+          "name": "background",
+          "glass": false,
+          "hidden-specializations": [
+            {
+              "value": false
+            },
+            {
+              "appearance": "tinted",
+              "value": true
+            }
+          ]
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
