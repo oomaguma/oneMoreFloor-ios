@@ -1,6 +1,6 @@
 // TitleScreenView.swift
-// The title screen: a Knight on a cliff with the world racing past, the
-// floating logo, and the Continue / New Hero buttons.
+// The title screen: a Knight on a cliff with the clouds racing past, the
+// floating logo, and one button (Continue, or New Hero when there's no save).
 
 import SwiftUI
 
@@ -8,12 +8,6 @@ import SwiftUI
 
 struct TitleScreenView: View {
     let hasSave: Bool
-    /// A brand-new player: no save, never started the tutorial. They get one
-    /// big PLAY button (straight into a fight as the Soldier) instead of a
-    /// trip through an 8-hero picker before they've struck a single enemy.
-    /// Choosing a hero is still one tap away, just not in the way.
-    var isFirstLaunch = false
-    var onPlay: () -> Void = {}
     let onContinue: () -> Void
     let onNewHero: () -> Void
 
@@ -50,35 +44,23 @@ struct TitleScreenView: View {
 
                     Spacer()
 
-                    VStack(spacing: 14) {
-                        if isFirstLaunch {
-                            titleButton("PLAY", primary: true, action: onPlay)
-                            // Quiet text link, not a second big button: the
-                            // choice exists without competing with PLAY.
-                            Button {
-                                Haptics.impact(.light)
-                                onNewHero()
-                            } label: {
-                                Text("or choose your hero")
-                                    .font(Theme.Fonts.label(15))
-                                    .foregroundStyle(Theme.Palette.parchment.opacity(0.8))
-                                    .underline()
-                                    .gameShadow()
-                                    .frame(height: 36)
-                            }
+                    // One button, never two. With a saved run it's CONTINUE. NEW HERO
+                    // shows only when there's no save, because it starts everything
+                    // over, and nobody should be able to do that with a stray tap.
+                    Group {
+                        if hasSave {
+                            titleButton("CONTINUE", action: onContinue)
                         } else {
-                            if hasSave {
-                                titleButton("CONTINUE", primary: true, action: onContinue)
-                            }
-                            // With no save, New Hero is the only path in, so it gets the gold treatment.
-                            titleButton("NEW HERO", primary: !hasSave, action: onNewHero)
+                            titleButton("NEW HERO", action: onNewHero)
                         }
                     }
                     // Phone-width buttons even in the wider iPad column, so
                     // the 22pt label doesn't look lost in a long gold bar.
                     .frame(maxWidth: 420)
                     .padding(.horizontal, 32)
-                    .padding(.bottom, max(80, geo.size.height * 0.18))
+                    // Low enough to leave the scenery in view, but clear of the
+                    // swipe bar at the very bottom of the screen.
+                    .padding(.bottom, max(44, geo.size.height * 0.06))
                 }
             }
             .onAppear {
@@ -91,8 +73,8 @@ struct TitleScreenView: View {
     .ignoresSafeArea()
     }
 
-    /// A chunky 3D button. `primary` is the gold "go" button; the other is stone.
-    private func titleButton(_ label: String, primary: Bool, action: @escaping () -> Void) -> some View {
+    /// The chunky, gold 3D "go" button.
+    private func titleButton(_ label: String, action: @escaping () -> Void) -> some View {
         Button {
             Haptics.impact(.medium)
             action()
@@ -100,15 +82,14 @@ struct TitleScreenView: View {
             Text(label)
                 .font(Theme.Fonts.display(22))
                 .tracking(1.5)
-                .foregroundStyle(primary ? Color.black.opacity(0.8) : Theme.Palette.parchment)
-                .shadow(color: primary ? .white.opacity(0.35) : .black.opacity(0.85), radius: 0, y: primary ? 1 : 2)
+                .foregroundStyle(Color.black.opacity(0.8))
+                .shadow(color: .white.opacity(0.35), radius: 0, y: 1)
         }
-        .buttonStyle(ChunkyButtonStyle(face: primary ? Theme.Palette.gold : Theme.Palette.stoneHi,
-                                       lip: primary ? Theme.Palette.goldDeep : .black,
+        .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.gold, lip: Theme.Palette.goldDeep,
                                        cornerRadius: 16, depth: 6))
         .frame(height: 64)
         // Paint the whole button into one flat picture before it reaches the
-        // screen. On a real iPhone Duo, the straight part of NEW HERO's black
+        // screen. On a real iPhone Duo, the straight part of an old stone button's black
         // bottom edge showed up as a solid white bar. Screenshots drew it
         // black, as it should be, so our colors were right and the likely
         // culprit is how iOS puts the button's separate layers on the display.
@@ -116,25 +97,26 @@ struct TitleScreenView: View {
         // This has to come before the glow, which spills outside the button
         // and would be cut off at the picture's edges.
         .drawingGroup()
-        .shadow(color: primary ? Theme.Palette.flame.opacity(0.45) : .clear, radius: 18)
+        .shadow(color: Theme.Palette.flame.opacity(0.45), radius: 18)
     }
 }
 
 // MARK: - Title Backdrop
 //
-// A Knight stands on a cliff while twelve layers of scenery race past.
+// A Knight stands on a cliff. The land around him never moves; the sky does.
 //
-// The trick is the same one the levels use: each layer is a see-through picture,
-// and near ones slide faster than far ones. The stars crawl at 3 art pixels a
-// second and the wind in front of the Knight tears by at 520, and that difference
-// is what your eye reads as depth.
+// It borrows a trick from the first Sonic games: the clouds are sliced into bands,
+// twelve of them, stacked from the top of the screen down to the horizon. The top
+// band is overhead, so its clouds are big and race by at 120 art pixels a second.
+// Each band below is farther away, so its clouds are smaller and slower, down to 8.
+// Your eye reads that difference as a huge sky.
 //
 // Every picture is 360 art pixels tall and always fills the screen's height, so
 // a phone sees the middle and an iPad or an unfolded iPhone Duo sees more to
-// each side. The scenery repeats every 600 pixels and the widest screen shows
-// about 512, so nobody ever sees the same tower twice at once.
+// each side. The clouds repeat every 600 pixels and the widest screen shows
+// about 512, so nobody ever sees the same cloud twice at once.
 //
-// The art is painted by Tools/backdrops/title.py.
+// The art is painted by Tools/backdrops/title_scene.py.
 
 struct TitleBackdrop: View {
     let size: CGSize
@@ -147,13 +129,20 @@ struct TitleBackdrop: View {
     private static let artSize = CGSize(width: 600, height: 360)
 
     /// Back to front: a picture and its speed in art pixels per second.
-    /// Speed 0 means it never moves (the sky and the moon).
-    private static let behindKnight: [(name: String, speed: Double)] = [
-        ("sky", 0), ("stars", 3), ("moon", 0), ("streaks", 9),
-        ("far_peaks", 14), ("peaks", 24), ("far_clouds", 38), ("towers", 56),
-        ("mid_clouds", 80), ("hills", 112), ("pines", 150), ("low_clouds", 205),
-        ("near_pines", 290), ("cliff", 0),
-    ]
+    /// Speed 0 means it never moves: the moon and all of the land. The mist in the
+    /// valley drifts slowly between the towers and the trees.
+    private static let behindKnight: [(name: String, speed: Double)] =
+        [("sky", 0), ("stars", 1), ("moon", 0)]
+        + cloudBands
+        + [("far_peaks", 0), ("peaks", 0), ("far_clouds", 3), ("towers", 0),
+           ("mid_clouds", 5), ("hills", 0), ("pines", 0), ("low_clouds", 8),
+           ("near_pines", 0), ("cliff", 0)]
+
+    /// The twelve bands of cloud, top to bottom. Each is about three quarters the
+    /// speed of the one above it: 120, 94, 73, 57, and so on down to 8.
+    private static let cloudBands: [(name: String, speed: Double)] = (0..<12).map { band in
+        (String(format: "band%02d", band), 120 * pow(8.0 / 120, Double(band) / 11))
+    }
 
     var body: some View {
         // Points per art pixel.
@@ -164,8 +153,8 @@ struct TitleBackdrop: View {
                 picture(layer.name, speed: layer.speed, scale: scale)
             }
             knight(scale: scale)
-            // Wind and leaves, the only thing that passes in front of the Knight.
-            picture("wind", speed: 520, scale: scale)
+            // A few leaves on the breeze, the only thing that passes in front of the Knight.
+            picture("wind", speed: 46, scale: scale)
         }
         .frame(width: size.width, height: size.height)
         // Folding or unfolding an iPhone Duo changes the scale. The scrolling
@@ -211,8 +200,9 @@ struct TitleBackdrop: View {
 /// The fire that burns behind the logo.
 ///
 /// The flames are drawn to fit the lettering, so the picture has to line up with
-/// it exactly. Each frame is 184×116 art pixels, and the 149-pixel-wide logo sits
-/// 17 in from the left and 36 down, which leaves room for flames above and beside.
+/// it exactly. Each frame is 184×132 art pixels, and the 149-pixel-wide logo sits
+/// 17 in from the left and 36 down, which leaves room for flames above, beside
+/// and curling underneath.
 private struct LogoFire: View {
     let still: Bool
 
@@ -221,7 +211,7 @@ private struct LogoFire: View {
             // Points per art pixel, worked out from the logo's size on screen.
             let scale = logo.size.width / 149
             SpriteSheet(image: "title_fire", columns: 8, rows: 4,
-                        frameSize: CGSize(width: 184 * scale, height: 116 * scale),
+                        frameSize: CGSize(width: 184 * scale, height: 132 * scale),
                         secondsPerFrame: 0.07, still: still)
                 .offset(x: -17 * scale, y: -36 * scale)
         }

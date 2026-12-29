@@ -263,7 +263,7 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - + low-HP REST hint: ~67%.
 - + first-boss grace: **~90%**.
 
-- [x] **Straight into play.** On a true first launch (no save, tutorial never started) the title shows one big **PLAY** (starts as the Soldier) plus a quiet "or choose your hero" link, instead of NEW HERO → an 8-card picker (`TitleScreenView.isFirstLaunch`, `ContentView`). Seen on a clean install: in the fight about 2s after PLAY.
+- [x] **Straight into play.** *(Replaced 2026-12-28: with no save the title shows only NEW HERO, which opens the hero picker. `isFirstLaunch` is gone.)* On a true first launch (no save, tutorial never started) the title shows one big **PLAY** (starts as the Soldier) plus a quiet "or choose your hero" link, instead of NEW HERO → an 8-card picker (`TitleScreenView.isFirstLaunch`, `ContentView`). Seen on a clean install: in the fight about 2s after PLAY.
 - [x] **A tutorial drop you feel.** The floor-3 drop is always a **Rare weapon** (`EquipmentDrop.tutorialWeapon`): about +6 to +10 ATK on a 9-ATK Soldier. It used to be a random Uncommon+ piece, which two times in three was a ring or armor you'd barely notice.
 - [x] **No heavies during the tutorial** (`DungeonGame.heaviesAllowed(tutorialStep:)`).
 - [x] **First-boss grace.** The first floor-10 boss a player ever meets has **×0.85 HP and no Enrage** (`firstBossHpScale`, `appliesFirstBossGrace`). This applies until it's beaten once (`deepestFloorEver` reaches 11), and only in live combat. The offline sim and death estimate stay full strength, which errs safe.
@@ -328,7 +328,7 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **A boss room at the end of every level.** The far end of the same hall, with one huge opening and something gone wrong outside it. The hero walks three windows into it, and the view changes color on the way.
 - [x] **Pace:** a floor change now takes about 1.65 s with a sword and 2 s with an arrow (the old fade took 1.05 s), and about 3.3 s into a boss room.
 - [x] Placed by level and floor within the level, so levels can repeat. Art: `Tools/backdrops/build.py`. Tests: `ParallaxBackdropTests`.
-- [x] **Title screen (2026-12-28).** A Knight breathes on a cliff while twelve layers of scenery race past, under a gold logo on fire. Everything loops without a visible jump, and Reduce Motion holds it all still. `TitleBackdrop` and `LogoFire` in `TitleScreenView.swift`; art in `Tools/backdrops/title_*.py`. It replaced the doorway painting, so `title_bg` and `title_wall_left/right` are no longer used.
+- [x] **Title screen (2026-12-28).** A Knight breathes on a cliff under a gold logo on fire, in rich 32-bit-era color. The land stands still while twelve bands of cloud cross the sky, fastest at the top and slowest at the horizon, like the first Sonic games. (An earlier version scrolled the mountains and trees, which made the cliff look like it was moving.) Everything loops without a visible jump, and Reduce Motion holds it all still. One button: CONTINUE with a save, NEW HERO without one, so a stray tap can't erase a run. `TitleBackdrop` and `LogoFire` in `TitleScreenView.swift`; art in `Tools/backdrops/title_*.py`. It replaced the doorway painting, so `title_bg` and `title_wall_left/right` are no longer used.
 
 **3k. Every level has its own enemies (2026-12-28)**
 - [x] **24 new enemies.** The same handful used to repeat across levels. Now each level has at least four of its own plus a boss that fights nowhere else.

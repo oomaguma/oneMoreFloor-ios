@@ -15,6 +15,33 @@ N=48
 gust=lambda k:float(np.clip(0.6*np.sin(np.pi*np.clip(((k%N)-24)/18,0,1)),0,1))
 spin=np.cumsum([0]+[1+1.1*gust(k) for k in range(N)]); spin=spin[:-1]/spin[-1]*8*2*np.pi     # the cape waves 8 times a loop, faster in the gust
 down=lambda k:1 if (k%12)>=6 else 0      # breathing out: the body settles by one sprite pixel
+# The drawing above says what each block is made of; this paints it. Each material has its own
+# ramp from shadow to light. The moon is behind and above, so tops and left edges catch it.
+hx=lambda h:np.array([int(h[i:i+2],16) for i in(1,3,5)],float)
+def blend(t,cols):
+    c=np.array([hx(q) for q in cols]); t=float(np.clip(t,0,1))*(len(c)-1); i=min(int(t),len(c)-2); return c[i]+(c[i+1]-c[i])*(t-i)
+CLOTH=['#2a0820','#5a0c28','#941630','#d02c34','#f45c40','#ffa468']; METAL=['#141a3c','#2c4270','#5078a4','#88b0cc','#c8e4f0','#ffffff']
+GOLD=['#7a3414','#c87420','#ffb838','#fff0a0']; LEATHER=['#20101c','#4a2420','#7c4428']; GLASS=['#040a1c','#0a2844','#1c5478']
+KIND={**{c:(CLOTH,v) for c,v in dict(b=.80,c=.58,r=.45,q=.26,D=.12).items()},**{c:(METAL,v) for c,v in dict(h=.22,o=.30,j=.36,i=.44,e=.54,f=.66,w=.72,p=.76,s=.82,g=.86,x=.95,W=1).items()},
+      **{c:(LEATHER,v) for c,v in dict(d=.2,n=.35,V=.5,v=.85).items()},'y':(GOLD,.6),**{c:(GLASS,v) for c,v in dict(l=.4,k=.75,m=.1).items()}}
+def shade(g,ph):
+    im=np.zeros((GH,GW,4),'uint8'); solid=g!='.'
+    at=lambda y,x:0<=y<GH and 0<=x<GW and solid[y,x]
+    for y in range(GH):
+        for x in range(GW):
+            c=g[y,x]
+            if c=='.': continue
+            if c=='a':     # the outline glows where moonlight wraps round it, and stays dark below
+                up=not at(y-1,x) or not at(y,x-1); lo=not at(y+1,x); p=hx('#6a2c50') if up and not lo and y<BY+3 else hx('#1a0c28') if not up else hx('#321638')
+            else:
+                cols,v=KIND[c]; v+=.10*(.5-y/GH)
+                if cols is CLOTH and x<BX and y>=BY-2: v+=.10*np.sin(ph+(x-BX)*.55+.6)-.05*((y-BY)/8)      # folds roll along the cape
+                if g[y-1,x]=='a' and y>0: v+=.09
+                if g[y,x-1]=='a': v+=.05
+                if y<GH-1 and g[y+1,x]=='a': v-=.09
+                p=blend(v,cols)
+            im[y,x]=[*np.clip(p,0,255).astype(int),255]
+    return im
 def frame(k):
     g=np.full((GH,GW),'.'); part=np.zeros((GH,GW),bool); ph=spin[k]; G=gust(k); dn=down(k)       # the head follows the body a frame late, which reads as weight
     hd=down(k-1)
@@ -57,11 +84,7 @@ def frame(k):
     lines()
     for r,row in enumerate(HEAD):
         for c,ch in enumerate(row): put(hx+c,hy+r,ch)
-    im=np.zeros((GH,GW,4),'uint8')
-    for y in range(GH):
-        for x in range(GW):
-            if g[y,x]!='.': im[y,x]=[*rgb(g[y,x]),255]
-    return im
+    return shade(g,ph)
 fr=[frame(k) for k in range(N)]
 # One sheet, 8 frames across and 6 down.
 Image.fromarray(np.concatenate([np.concatenate(fr[r*8:r*8+8],1) for r in range(6)],0)).save('layers/title/knight.png')

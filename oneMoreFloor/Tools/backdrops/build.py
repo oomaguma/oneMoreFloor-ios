@@ -17,7 +17,7 @@ The art is code, so a color or a shape is a one-line change:
 
 The title screen (see TitleBackdrop in TitleScreenView.swift) has its own four:
 
-  title_scene.py    the cliff and the twelve layers racing past it
+  title_scene.py    the still landscape and the twelve cloud bands racing over it
   title_knight.py   the Knight, a 48-frame loop
   title_logo.py     the gold ONE MORE FLOOR lettering
   title_fire.py     the flames behind it, shaped to the lettering
@@ -80,8 +80,8 @@ for file in sorted(os.listdir(f'{work}/layers/title')):
         picture.save(f'{CATALOG}/title_logo.imageset/title_logo.png', optimize=True)
         continue
     layer = file[:-4].lstrip('0123456789_')      # 05_far_peaks.png -> far_peaks
-    if file[0].isdigit() and layer not in ('sky', 'moon', 'cliff'):
-        # Scrolling layers hold the scenery twice, so the loop has no visible join.
+    if layer.startswith('band') or layer in ('stars', 'far_clouds', 'mid_clouds', 'low_clouds', 'wind'):
+        # Moving layers hold their picture twice, so the loop has no visible join.
         picture = Image.fromarray(np.concatenate([np.array(picture)] * 2, 1))
     name = f'title_{layer}'; dest = f'{folder}/{name}.imageset'
     os.makedirs(dest, exist_ok=True)
