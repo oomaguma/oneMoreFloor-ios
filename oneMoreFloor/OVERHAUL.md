@@ -193,7 +193,7 @@ The game had 16 sounds. The hero's swing (every ~0.9 s) alternated between 2 fil
   - **ObsydianX Interface SFX Pack 1** (`ui_*`, CC0): confirm, back and tab tones.
   - Both mix with the old sounds: swing, enemy_hit, hero_hurt, heal and loot keep their original file as one take.
 - [x] **Processing:** `Tools/process_sounds.py` takes each file to mono, trims the trailing silence (with a 30 ms fade), peak-levels it by role (combat about −2 dB like the old hits, pings about −14 dB like the old jingles) and converts it to AAC. That's 69 files and 812 KB, against 3.8 GB of source WAVs.
-- [x] **New moments with sound:** crit, heavy wind-up, dodge, dodged heavy, ability ready, boss arrival, loot (brighter for Rare and up), tab switch, Rest/Descend/Raid confirm, and raid-briefing Back.
+- [x] **New moments with sound:** crit, heavy wind-up, dodge, dodged heavy, ability ready, boss arrival, loot (brighter for Rare and up), tab switch, Rest/Descend confirm, and the drums before a horde.
 - [x] **Credits** in Settings: Helton Yan, plus ObsydianX (a courtesy, since CC0 doesn't require it). Pixel Combat's [page](https://heltonyan.itch.io/pixelcombat) licenses it under CC BY 4.0 (checked 2026-12-28): commercial use is fine with credit. So its credit names Helton Yan and Beto Bezerra, links the pack and the license, and says the sounds were edited. Keep it as long as any `hy_*` file ships.
 - [ ] **Listen and adjust.** Every pick was made without hearing it. To swap one, change the family in `Tools/process_sounds.py`, rerun it, and keep the same output names.
 - [x] **Per-floor gold sound:** it was the 1.3 s `coin_collect` jingle on every kill, which Josh flagged as really annoying. It's now `gold_tick`, a 0.2 s Coin Zap tink with 6 takes, quiet (−16 dB) and pitch-varied. `coin_collect` is kept for quest claims.
@@ -333,7 +333,7 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **One effect, seven farewells** (`BossFarewell`): leaves (Elder Treant), bones (Greatsword Skeleton), dust (Elite Orc), bubbles (Anchor Shark), implosion (Star Eater), explosion (Furnace Golem), embers (Pit Lord). The pieces are read from the boss's own art, so a new boss works without extra drawing; it gets dust until you pick one.
 - [x] **A tap skips it, hammering STRIKE doesn't** (`MashGuard`): a tap only counts after half a second without one. ZONE CLEARED uses the same rule, so leftover taps can't reach the camp card.
 - [x] **Reduce Motion:** no freeze, shake or flying pieces. The boss topples and fades out.
-- [x] **Nothing is at stake.** Gold, loot and camp are settled and saved at the kill; only the screens wait. Away progress never plays it. Raids don't use it.
+- [x] **Nothing is at stake.** Gold, loot and camp are settled and saved at the kill; only the screens wait. Away progress never plays it. Hordes don't use it.
 - QA: `-debugEnemy pitLord -debugWeak YES`, then strike once. Tests: `BossDeathTests`.
 
 **3p. Hordes replace raids (2026-12-28, branch `feature/hordes`)**
