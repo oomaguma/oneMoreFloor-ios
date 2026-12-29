@@ -854,7 +854,6 @@ struct GameView: View {
 
     /// Schedule at most one local notification for this trip to the background:
     ///   • the hero is predicted to die while away → "fell in the dungeon"
-    ///     (skipped for Remove Ads buyers: they get a free revive offline)
     ///   • they'll reach THE LAST FLOOR → "the last door", where they wait
     ///   • otherwise → the "camp report" when the offline window runs out.
     /// Never scheduled on the game-over screen (nothing is happening offline)
@@ -864,9 +863,10 @@ struct GameView: View {
         let name = game.character.name
         switch game.awayForecast() {
         case .falls(let seconds):
-            if !StoreManager.shared.hasPurchasedRemoveAds {
-                NotificationManager.shared.scheduleDeathNotification(in: seconds, characterName: name)
-            }
+            // For everyone. Remove Ads owners used to be skipped here, as if
+            // they got a free revive while away. They don't: their Second Wind
+            // waits on the game-over screen like anyone else's.
+            NotificationManager.shared.scheduleDeathNotification(in: seconds, characterName: name)
         case .reachesLastDoor(let seconds):
             NotificationManager.shared.scheduleLastDoor(in: seconds, characterName: name)
         case .keepsClimbing:

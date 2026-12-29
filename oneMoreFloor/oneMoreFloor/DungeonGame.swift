@@ -174,6 +174,16 @@ class DungeonGame {
     // combat and presents the Descend / Rest decision.
     var pendingRestSite: Bool = false
 
+    /// Has this camp's pot been doubled yet, by an ad or by Remove Ads? It's
+    /// saved with the run: when only the screen remembered, quitting at camp and
+    /// coming straight back offered the same double again.
+    private(set) var isCampPotDoubled: Bool = false
+
+    /// Doubling stops here: a quadrillion gold. Someone who never rests doubles
+    /// the same pot at every camp, and about 50 of those in a row would run past
+    /// the biggest number an Int can hold, which crashes the app.
+    static let potDoublingCeiling = 1_000_000_000_000_000
+
     // MARK: - Hordes (rules in Horde/HordeGame.swift)
     //
     // Stored here because Swift doesn't allow stored properties in extensions.
@@ -816,6 +826,32 @@ class DungeonGame {
 
     var canRest: Bool { !isOnLastFloor || pendingRestSite }
 
+    /// A boss fell: stop at the camp behind it. For Remove Ads owners the pot is
+    /// doubled right here, the same deal as their away gold and daily crate.
+    ///
+    /// This lives in the game and not on the camp screen on purpose. A screen can
+    /// appear many times for one camp (a relaunch, an overlay closing), but the
+    /// boss only falls once.
+    func openCamp() {
+        pendingRestSite  = true
+        isCampPotDoubled = false
+        // Read from this game's own storage (the app's is .standard, where
+        // StoreManager records the purchase), so tests can switch it on.
+        if defaults.bool(forKey: StoreManager.removeAdsID) { doubleCampPot() }
+    }
+
+    /// Double the pot, once per camp. It stays at risk: REST banks it, and
+    /// DESCEND carries the doubled pot on into the dark.
+    func doubleCampPot() {
+        guard pendingRestSite, !isCampPotDoubled, atRiskGold > 0 else { return }
+        // Up to the ceiling, and never down to it if the pot is already past.
+        if atRiskGold < DungeonGame.potDoublingCeiling {
+            atRiskGold = min(atRiskGold * 2, DungeonGame.potDoublingCeiling)
+        }
+        isCampPotDoubled = true
+        log("✨ The pot is doubled: \(atRiskGold)g at risk.")
+    }
+
     /// Decline the rest site and push deeper. Greed keeps climbing, and so do
     /// the stakes — your at-risk pot rides on surviving to the next camp.
     func descendPastRestSite() {
@@ -1080,7 +1116,7 @@ class DungeonGame {
                     ? "⚡ CRITICAL BLOW! BOSS DEFEATED! +\(earned)g  |  Stage -> \(DungeonGame.stageLabel(floor: currentFloor))"
                     : "⚔ BOSS DEFEATED! +\(earned)g  |  Stage -> \(DungeonGame.stageLabel(floor: currentFloor))")
                 // Reaching a boss clears a rest site — pause for the Descend / Rest choice.
-                pendingRestSite = true
+                openCamp()
                 if let drop = EquipmentDrop.rollBoss(floor: killedOnFloor, luck: greedMultiplier) { receiveDrop(drop) }
             } else {
                 log(isCrit
@@ -2332,6 +2368,9 @@ class DungeonGame {
         var usesCarriedPower: Bool?
         var vault: Vault?
         var runFalls: Int?
+        // v16: this camp's pot was already doubled. Missing in older saves,
+        // which reads as "not yet".
+        var isCampPotDoubled: Bool?
     }
 
     private static let saveKey = "dungeonSave_v2"
@@ -2394,7 +2433,8 @@ class DungeonGame {
             isEndingPending: isEndingPending,
             usesCarriedPower: usesCarriedPower,
             vault: vault,
-            runFalls: runFalls
+            runFalls: runFalls,
+            isCampPotDoubled: isCampPotDoubled
         )
         if let encoded = try? JSONEncoder().encode(data) {
             defaults.set(encoded, forKey: Self.saveKey)
@@ -2463,6 +2503,7 @@ class DungeonGame {
         greedMultiplier      = data.greedMultiplier      ?? 1.0
         atRiskGold           = data.atRiskGold           ?? 0
         pendingRestSite      = data.pendingRestSite      ?? false
+        isCampPotDoubled     = data.isCampPotDoubled     ?? false
         hordeDrums           = data.hordeDrums
         isHordeWaiting       = data.isHordeWaiting       ?? false
         isHordeDue           = data.isHordeDue           ?? false

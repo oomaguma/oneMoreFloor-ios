@@ -376,7 +376,7 @@ Mostly waits until retention is proven. **Principle: rewarded / opt-in only — 
 
 Started early (2026-06-22, by request — both rewarded, both reinforce the loop):
 - [x] **Second Wind** — the game-over screen now surfaces the at-risk pot + greed, and the revive ad is reframed as "keep your gold." Reuses the existing `reviveAd` unit, so no AdMob setup needed.
-- [x] **Double pot** — a rewarded "double your at-risk pot" button on the rest-site card (`bonusAd` in `AdManager`). Hidden for Remove Ads buyers. Has its own release ad unit; debug builds use Google's test ID.
+- [x] **Double pot** — a rewarded "double your at-risk pot" button on the rest-site card (`bonusAd` in `AdManager`). Automatic for Remove Ads buyers (2026-12-29, below). Has its own release ad unit; debug builds use Google's test ID.
 - [x] **Ad loading fixes (2026-12-18).** Three leaks were costing views without changing anything players see. They're fixed in `AdManager.swift`, where each placement is now a `RewardedSlot`:
   - A failed load used to leave its button on "LOADING AD…" for the whole session. It now retries on a backoff: 10s, 20s, 40s… then every 5 min (`AdManager.retryDelay`).
   - Ads used to be requested at launch, before consent and tracking were asked. Since 3g, those wait for the tutorial, so a new player's first ads went out without either. Loading now starts at the end of that chain (`GameViewController.startAdsThenGameCenter` → `AdManager.startLoading`).
@@ -392,7 +392,7 @@ Started early (2026-06-22, by request — both rewarded, both reinforce the loop
 - [x] **Double today's supply crate (2026-12-18).** After opening the daily crate (3g), a dashed WATCH AD · +N MORE button under it pays the crate's gold again, once per day.
   - `DungeonGame.canDoubleSupplyCrate` / `doubleSupplyCrate`. It uses its own UserDefaults keys for the crate's amount and the day it was doubled, so the double matches what was opened and New Hero can't reset it.
   - Analytics placement `crate`, with its own AdMob unit.
-  - Remove Ads buyers get the double automatically when they open the crate (the OPEN button shows the doubled amount, and the Store card says so), the same as their offline gold. Double-the-pot is still simply hidden for them.
+  - Remove Ads buyers get the double automatically when they open the crate (the OPEN button shows the doubled amount, and the Store card says so), the same as their offline gold.
   - Checked in the simulator: a 35g crate, then the ad, made 70g. The ad played over the Quests sheet, and the button was gone afterwards.
 - [x] **Sealed Chest floor event (2026-12-18).** A rare floor event (about 1 in 10 events, ~1.7% of floors): OPEN IT plays a rewarded ad for a guaranteed Rare-or-better item; LEAVE IT costs nothing. It replaces the planned rest-site descent-boost ad, which would have split views with double-the-pot. This is the game's first mid-run ad moment, so the views are new rather than moved.
   - `FloorEventTemplate.sealedChest` (category `treasure`, `opensWithAd`), loot from `EquipmentDrop.sealedChest` (boss rarity table, lifted to Rare at minimum, greed counts as luck).
@@ -403,13 +403,20 @@ Started early (2026-06-22, by request — both rewarded, both reinforce the loop
 - [x] **Follow-ups (2026-12-22).**
   - **Ads rolled the game back (bug, in 2.0).** Closing any full-screen ad re-runs `GameView.onAppear`, which called `handleForeground()`: that reloaded the last save and ran offline catch-up for the ad's length. Seen in the simulator: a Second Wind revive was undone and the hero died again a floor later. A doubled pot or a chest item could be lost the same way. The launch-only part of `onAppear` now runs once per GameView (`didRunLaunchSetup`); real returns from the background still go through `didBecomeActive`.
   - The Sealed Chest's loot banner says FROM THE SEALED CHEST and stays until tapped; ordinary drops no longer replace it (`pendingDropIsFromChest`).
-  - Remove Ads buyers get a free DOUBLE THE POT button at camp, matching their crate and chest. The Store card lists every free reward.
+  - Remove Ads buyers got a free DOUBLE THE POT button at camp (automatic since 2026-12-29). The Store card lists every free reward.
   - `AdManager` moved into the source folder; the per-spot `isXAdReady` / `showXAd` pairs became `isReady(_:)` and `show(_:onReward:)`.
   - Tests use `scratchDefaults()`: `DungeonGame(character:defaults:)`, `Codex` and `HallOfTheFallen` take the UserDefaults to use. This fixed the flaky `SaveStateTests` (parallel suites shared one save) and stops test runs from wiping the simulator's real save. The `.serialized` suites aren't needed anymore.
 - [x] **Away-progress fixes (2026-12-28).** Both bugs are in 2.0.0.
   - **Dying, then leaving the app for 10+ seconds, banked the pot.** `simulateOffline` made camp before checking whether the hero was dead. Now a death is settled first, including one caught in the single turn between 0 HP and the game-over screen. The game-over screen waits with pot and greed intact. With Undying Will, the hero restarts through `restart()`, so the pot is lost (minus Soul Anchor's share) and the fall goes in the Hall. A Second Wind ad on screen holds that restart off.
   - **Night Watch stopped at 50,000 turns,** 4 to 11 hours depending on speed. It now plays out the full 24. The free 4 hours is at most 48,000 turns, so it never changed.
   - The result of a trip away is saved immediately. The save format is unchanged. Tests: `SaveStateTests`.
+- [x] **Remove Ads: the pot doubles by itself (2026-12-29).** The camp was the only double an owner had to tap for.
+  - `DungeonGame.openCamp()` doubles it once, at the moment the boss falls. REST banks the doubled pot; DESCEND carries it on, and the next camp doubles it again, as the button always did.
+  - "Already doubled" is saved with the run (`isCampPotDoubled`, optional, so older saves load). It used to live on the screen, so quitting at camp and returning within 10 seconds offered the ad or button again.
+  - The free button remains for one case: Remove Ads arriving while the player is already at camp. The tutorial's scripted first camp has no doubling, as before.
+  - Doubling stops at a quadrillion gold (`potDoublingCeiling`), because about 50 camps in a row without resting would overflow an Int and crash.
+  - **The "hero fell" notification now reaches Remove Ads owners.** It skipped them for a free offline revive that never existed.
+  - Tests: `CampPotTests`. The notification itself has no unit test.
 
 Still to do:
 - ~~Boss-victory double-gold~~ dropped (2026-12-18): boss gold joins the at-risk pot, and the rest card's double-the-pot ad comes up a second later and already doubles it. A second ad there would mostly move views from double-the-pot and stack two ad prompts every 10 floors.

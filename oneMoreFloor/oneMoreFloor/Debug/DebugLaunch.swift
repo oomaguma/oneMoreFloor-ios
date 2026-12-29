@@ -113,7 +113,7 @@ extension DungeonGame {
         heroHp           = heroMaxHp
         atRiskGold       = 100
         isGameOver       = false
-        pendingRestSite  = true
+        openCamp()   // the real thing, so Remove Ads doubles this pot too
 
         if args.bool(forKey: "debugBlessings") {
             // These three carry no flat stat mods, so appending them directly

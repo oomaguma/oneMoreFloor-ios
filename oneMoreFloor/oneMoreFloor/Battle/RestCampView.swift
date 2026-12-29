@@ -14,7 +14,6 @@ struct RestCampView: View {
 
     @State private var scene: RestCampScene
     @State private var hasArrived = false
-    @State private var didDouble  = false
     /// The gold being banked, once REST is pressed. nil while still choosing.
     @State private var banking: Int?
     /// The tutorial's scripted first camp keeps the choice to Rest vs. Descend.
@@ -214,11 +213,14 @@ struct RestCampView: View {
 
     // MARK: - Extras
 
-    /// Optional bonus: double the pot before deciding. Everyone else watches an
-    /// opt-in ad for it; Remove Ads buyers get a plain button instead, the same
-    /// deal as their crate and Sealed Chest.
+    /// Optional bonus: double the pot before deciding, with an opt-in ad. For
+    /// Remove Ads buyers the game already did it when camp opened (openCamp), so
+    /// they just see that it happened.
+    ///
+    /// The plain button is for the one camp that missed it: they bought Remove
+    /// Ads, or updated the game, while standing at this very fire.
     @ViewBuilder private var doubleButton: some View {
-        if didDouble {
+        if game.isCampPotDoubled {
             Label("2× POT APPLIED", systemImage: "checkmark.seal.fill")
                 .font(Theme.Fonts.label(13))
                 .foregroundStyle(Theme.Palette.gold)
@@ -242,8 +244,10 @@ struct RestCampView: View {
     }
 
     private func doublePot() {
-        game.atRiskGold *= 2
-        didDouble = true
+        game.doubleCampPot()
+        // Keep it right away, so a crash can't take back a reward that was
+        // already watched for, or hand out a second one.
+        game.save()
     }
 
     private func quietButton(_ title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
