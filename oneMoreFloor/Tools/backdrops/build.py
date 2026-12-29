@@ -18,7 +18,7 @@ The art is code, so a color or a shape is a one-line change:
 The title screen (see TitleBackdrop in TitleScreenView.swift) has its own four:
 
   title_scene.py    the still landscape and the twelve cloud bands racing over it
-  title_knight.py   the Knight, a 48-frame loop
+  title_knight.py   the Knight, a 48-frame loop, built from ../hero_art/knight.py
   title_logo.py     the gold ONE MORE FLOOR lettering
   title_fire.py     the flames behind it, shaped to the lettering
 

@@ -239,10 +239,10 @@ struct TitleBackdrop: View {
 
     /// One frame, in art pixels. Each sprite pixel covers 4×4 of them, which keeps
     /// the Knight as chunky as the heroes in battle.
-    private static let knightSize   = CGSize(width: 42 * 4, height: 27 * 4)
+    private static let knightSize   = CGSize(width: 42 * 4, height: 34 * 4)
     /// Where the middle of the Knight's picture sits, in art pixels from the
     /// middle of the scene. This plants the boots on the cliff's edge.
-    private static let knightOffset = CGSize(width: -10, height: -23)
+    private static let knightOffset = CGSize(width: -10, height: -29)
 
     /// The loop is 48 frames: four breaths while the cape flaps and light runs
     /// up the sword.

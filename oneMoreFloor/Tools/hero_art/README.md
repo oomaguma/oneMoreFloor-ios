@@ -53,4 +53,6 @@ The art is typed out as letter grids, so change a letter to change a pixel. With
 - `knight.py`, `wizard.py`, `party.py`: each hero's parts, idle and first attack
 - `moves.py`: the other attacks, hurt, death, block and heal, and the list of sheets
 
+The title screen's Knight is built from `knight.py` too. After changing him, run `Tools/backdrops/build.py` as well.
+
 The first sheets came from Zerie's Tiny RPG Character Asset Pack. These replace them, but keep its cell size, outline color and hurt flash.
