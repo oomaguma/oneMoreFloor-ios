@@ -14,7 +14,7 @@ private let ccBy4URL       = URL(string: "https://creativecommons.org/licenses/b
 /// stock iOS settings list, so opening it doesn't feel like leaving the game.
 struct SettingsView: View {
     @AppStorage("com.oneMoreFloor.soundEnabled")         private var soundEnabled         = true
-    @AppStorage(TitleMusic.enabledKey)                   private var musicEnabled         = true
+    @AppStorage(MusicPlayer.enabledKey)                   private var musicEnabled         = true
     @AppStorage("com.oneMoreFloor.hapticsEnabled")       private var hapticsEnabled       = true
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
     @AppStorage("com.oneMoreFloor.autoEquipEnabled")     private var autoEquipEnabled     = true
@@ -40,6 +40,9 @@ struct SettingsView: View {
                     rowDivider()
                     toggleRow(icon: "music.note", iconColor: Theme.Palette.gold,
                               title: "Music", isOn: $musicEnabled)
+                        // A run may be waiting behind this screen, so don't make
+                        // the player leave Settings to hear the difference.
+                        .onChange(of: musicEnabled) { MusicPlayer.shared.switchFlipped() }
                     rowDivider()
                     toggleRow(icon: "iphone.radiowaves.left.and.right", iconColor: Theme.Palette.shard,
                               title: "Vibration", isOn: $hapticsEnabled)

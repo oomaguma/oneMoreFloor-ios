@@ -669,6 +669,7 @@ struct GameView: View {
     /// which had grown too long for the Swift type checker.
     private var retentionObservers: some View {
         Color.clear
+            .onChange(of: musicCue, initial: true) { _, cue in MusicPlayer.shared.playRun(cue) }
             .task(id: isCampInFront) { await askForReviewAfterBoss() }
             .onChange(of: game.hordeDrums) { _, floorsLeft in
                 // Two beats on every floor of the warning.
@@ -709,6 +710,24 @@ struct GameView: View {
                 // Catch up on achievements earned before sign-in (see syncGameCenter).
                 game.syncGameCenter()
             }
+    }
+
+    // MARK: - Music
+
+    /// What this moment sounds like (RunMusic.swift decides). SwiftUI works it out
+    /// again whenever the game changes, and MusicPlayer only hears about real changes.
+    private var musicCue: RunMusic.Cue? {
+        let menuOpen = selectedTab != .battle || showStore || showSettings
+        let isResting = menuOpen || game.pendingRestSite || game.isGameOver
+            || game.hordeOutcome != nil || offlineSummary != nil
+        // A falling boss keeps its tune, turned down. The game has already moved on
+        // by then: the next floor is set and the camp is waiting behind the scenes.
+        return RunMusic.cue(zoneID: game.currentZone.id,
+                            isBossFloor: isBossFalling || DungeonGame.isBoss(floor: game.currentFloor),
+                            isStampede: game.horde != nil,
+                            isResting: isResting && !isBossFalling,
+                            isBigMoment: isBossFalling || game.pendingBossVictory != nil,
+                            isAdPlaying: adManager.isShowingAd)
     }
 
     // MARK: - Review prompt

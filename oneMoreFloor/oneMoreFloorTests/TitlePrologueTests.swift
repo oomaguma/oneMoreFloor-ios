@@ -61,7 +61,7 @@ struct TitlePrologueTests {
 
     /// 32 bars at one second each. One stray sample of silence would be a click.
     @Test func theLoopIsExactlyThirtyTwoSeconds() throws {
-        let loop = try #require(TitleMusic.load("title_loop"))
+        let loop = try #require(MusicPlayer.load("title_loop"))
         #expect(Double(loop.frameLength) == 32 * loop.format.sampleRate)
 
         // Going from the last sample back to the first is no bigger a step than
@@ -73,10 +73,10 @@ struct TitlePrologueTests {
     }
 
     @Test func thePrologueReachesTheSlam() throws {
-        let prologue = try #require(TitleMusic.load("title_prologue"))
+        let prologue = try #require(MusicPlayer.load("title_prologue"))
         #expect(Double(prologue.frameLength) / prologue.format.sampleRate >= Prologue.slam)
         // Both files join on one engine connection, so their formats must match.
-        let loop = try #require(TitleMusic.load("title_loop"))
+        let loop = try #require(MusicPlayer.load("title_loop"))
         #expect(loop.format.isEqual(prologue.format))
     }
 }

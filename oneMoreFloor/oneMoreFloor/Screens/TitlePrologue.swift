@@ -102,7 +102,7 @@ final class TitleShow {
     func leaveApp() {
         guard hasBegun else { return }
         walk?.cancel()
-        TitleMusic.shared.stop()
+        MusicPlayer.shared.stop()
     }
 
     /// Back again. Picking a story up in the middle would be odd, so a prologue
@@ -116,7 +116,7 @@ final class TitleShow {
     /// The player pressed the button and is off to the dungeon.
     func finish() {
         walk?.cancel()
-        TitleMusic.shared.fadeOut()
+        MusicPlayer.shared.fadeOut()
     }
 
     private func jumpToSlam() {
@@ -128,7 +128,7 @@ final class TitleShow {
 
     /// Starts the music and follows it. If the music hasn't answered within a second
     /// and a half, the show goes on without it: a silent title beats a black screen.
-    private func start(_ part: TitleMusic.Start) {
+    private func start(_ part: MusicPlayer.Start) {
         walk?.cancel()
         // The loop's first beat is the slam, so its clock starts at 16.
         let opening = part == .prologue ? 0 : Prologue.slam
@@ -139,7 +139,7 @@ final class TitleShow {
         }
     }
 
-    private static func startMusic(_ part: TitleMusic.Start) async -> Date? {
+    private static func startMusic(_ part: MusicPlayer.Start) async -> Date? {
         await withCheckedContinuation { answer in
             var answered = false
             func reply(_ date: Date?) {
@@ -147,7 +147,7 @@ final class TitleShow {
                 answered = true
                 answer.resume(returning: date)
             }
-            TitleMusic.shared.play(from: part) { reply($0) }
+            MusicPlayer.shared.play(from: part) { reply($0) }
             Task {
                 try? await Task.sleep(for: .seconds(1.5))
                 reply(nil)

@@ -84,7 +84,11 @@ struct CharacterSelectView: View {
         // At prestige this is a sheet, and its grab handle needs room up top.
         .safeAreaPadding(.top, dynastyContext != nil ? 12 : 0)
         .preferredColorScheme(.dark)
-        .onAppear { scene.select(hero, showOff: false) }
+        .onAppear {
+            scene.select(hero, showOff: false)
+            // The first level's camp tune. Choose a hero and the drums join in.
+            MusicPlayer.shared.playRun(RunMusic.Cue(track: RunMusic.camp("entrance")))
+        }
     }
 
     // MARK: The camp
