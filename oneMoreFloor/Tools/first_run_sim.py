@@ -15,7 +15,8 @@ It mirrors the live, turn-based combat in DungeonGame.swift:
   * an enemy turn is either a normal hit (max(1, atk - def)) or, 18% of the
     time (35% for bosses), a telegraphed heavy (2x) the player can dodge
   * enemies scale as hpBase + floor * hpPerFloor (CharacterClass.swift), bosses
-    get x2.5 HP / x1.5 ATK, the Entrance pool is Slime / Skeleton
+    get x2.5 HP / x1.5 ATK, the Entrance pool is Slime /
+    Werewolf / Werebear / Sporecap, with the Elder Treant as its boss
   * gold per kill = (floor + rand(1...3)) * greed, greed +0.1 per floor
   * Sharpen Blade / Forge Armor cost baseCost * (level + 1)^2 and add +1 each
 
@@ -32,7 +33,10 @@ import random
 
 HERO_HP, HERO_ATK, HERO_DEF, HERO_CRIT = 120, 9, 1, 0.10   # Soldier
 SLIME    = dict(hp_base=5, hp_per=3, atk_base=1, atk_per=1)
-SKELETON = dict(hp_base=7, hp_per=4, atk_base=2, atk_per=1)
+WEREWOLF = dict(hp_base=6, hp_per=4, atk_base=2, atk_per=1)
+WEREBEAR = dict(hp_base=7, hp_per=4, atk_base=1, atk_per=1)
+SPORECAP = dict(hp_base=6, hp_per=3, atk_base=2, atk_per=1)
+TREANT   = dict(hp_base=7, hp_per=4, atk_base=2, atk_per=1)   # the boss
 BOSS_HP_MULT, BOSS_ATK_MULT = 2.5, 1.5
 HEAVY_NORMAL, HEAVY_BOSS, HEAVY_MULT = 0.18, 0.35, 2.0
 ABILITY_EVERY_TURNS, ABILITY_HITS = 24, 3     # Power Strike: 12s cooldown at ~2 taps/s
@@ -44,7 +48,7 @@ TRIALS = 20_000
 
 def enemy_stats(floor, boss, boss_hp_scale=1.0):
     """HP / ATK of the enemy on a floor, matching EnemyType.scaledHp/scaledAtk."""
-    e = SKELETON if boss else random.choice([SLIME, SKELETON])
+    e = TREANT if boss else random.choice([SLIME, WEREWOLF, WEREBEAR, SPORECAP])
     hp  = max(1, e["hp_base"]  + floor * e["hp_per"])
     atk = max(1, e["atk_base"] + floor * e["atk_per"])
     if boss:

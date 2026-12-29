@@ -51,34 +51,46 @@ struct BattleTabView: View {
     /// REST in the greed gauge (GameView also uses it to finish the low-HP hint).
     var onRest: (() -> Void)? = nil
 
-    /// A closed iPhone Duo, or beside the bottle: smaller HUD, health bars at the bottom.
+    /// An iPhone Duo that's closed, or open and sideways: smaller HUD, health bars at the bottom.
     @Environment(\.isCompactHUD) private var compact
     /// Closed *and* sideways: even less height, so effects and vials share a row.
     @Environment(\.isFoldedSideways) private var foldedSideways
+
+    /// The left half of an open, sideways Duo, where the fight is. 0 elsewhere.
+    @Environment(\.fightMargin) private var fightMargin
+    /// How tall the rows under the arena are. On that Duo they only take up the
+    /// right half, so the dungeon reaches down behind them to the tab bar.
+    @State private var controlsHeight: CGFloat = 0
 
     private var tutorialStep: TutorialStep { TutorialStep(rawValue: tutorialStepRaw) ?? .done }
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                // 1. The dungeon itself, edge to edge (shakes on big hits).
-                ArenaSceneView(scene: combatScene, opacity: spriteOpacity, shakeTrigger: shakeTrigger)
+                // One group, so all four layers stay the same size as each other.
+                ZStack {
+                    // 1. The dungeon itself, edge to edge (shakes on big hits).
+                    ArenaSceneView(scene: combatScene, opacity: spriteOpacity, shakeTrigger: shakeTrigger)
 
-                // 2. Greed heat — the screen literally heats up as greed climbs.
-                GreedHeatOverlay(fraction: greedFraction(game))
+                    // 2. Greed heat — the screen literally heats up as greed climbs.
+                    GreedHeatOverlay(fraction: greedFraction(game))
 
-                // 3. Red edge flash when the hero takes a hit.
-                HurtFlashOverlay(trigger: hurtTrigger)
+                    // 3. Red edge flash when the hero takes a hit.
+                    HurtFlashOverlay(trigger: hurtTrigger)
 
-                // 4. Tap catcher: the open dungeon is a giant strike button.
-                //    Disabled during a heavy telegraph so mashing can't
-                //    accidentally "strike through" — that choice must be deliberate.
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        guard !autoBattle, !game.incomingHeavy else { return }
-                        performStrike(game: game, combatScene: combatScene)
-                    }
+                    // 4. Tap catcher: the open dungeon is a giant strike button.
+                    //    Disabled during a heavy telegraph so mashing can't
+                    //    accidentally "strike through" — that choice must be deliberate.
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            guard !autoBattle, !game.incomingHeavy else { return }
+                            performStrike(game: game, combatScene: combatScene)
+                        }
+                        .ignoresSafeArea(edges: .horizontal)
+                }
+                // A negative margin: this much taller than the space it's given.
+                .padding(.bottom, fightMargin > 0 ? -controlsHeight : 0)
 
                 // 5. The HUD, floating over the art.
                 VStack(spacing: compact ? 6 : 10) {
@@ -115,6 +127,8 @@ struct BattleTabView: View {
                             .transition(.scale.combined(with: .opacity))
                     }
                     Spacer(minLength: 0)
+                        .frame(maxWidth: .infinity)
+                        .overlay { nextEnemyForVoiceOver }
                     // Tutorial: the very first thing to learn, pointing down at STRIKE.
                     if tutorialStep == .strike && game.canTap && !autoBattle {
                         CoachBubble(icon: "hand.tap.fill", title: "TAP TO STRIKE",
@@ -128,9 +142,10 @@ struct BattleTabView: View {
                         hintBubble(hint)
                             .padding(.bottom, 6)
                     }
-                    // Beside the bottle the health bars go under the fighters'
-                    // feet. Up top they'd cover their faces.
-                    if compact {
+                    // With the compact HUD the health bars go under the fighters'
+                    // feet. Up top they'd cover their faces. (On the open Duo the
+                    // fighters are in the other half: see underTheFight.)
+                    if compact && fightMargin == 0 {
                         VersusBarsView(game: game)
                             .allowsHitTesting(false)
                             .padding(.bottom, 4)
@@ -143,21 +158,62 @@ struct BattleTabView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Secondary status — run buffs + consumables, kept out of the tap zone.
-            let statusRows = foldedSideways ? AnyLayout(HStackLayout(spacing: 0))
-                                            : AnyLayout(VStackLayout(spacing: 0))
-            statusRows {
-                ActiveEffectsBarView(game: game)
-                ConsumablesBarView(game: game)
-            }
+            VStack(spacing: 0) {
+                if fightMargin == 0 { statusRows }
 
-            // The thumb zone: ability + strike, side by side.
-            ActionRowView(game: game, combatScene: combatScene, autoBattle: $autoBattle)
-                .padding(.horizontal, 14)
-                .padding(.top, compact ? 2 : 6)
-                .padding(.bottom, compact ? 8 : 10)
+                // The thumb zone: ability + strike, side by side.
+                ActionRowView(game: game, combatScene: combatScene, autoBattle: $autoBattle)
+                    .padding(.horizontal, 14)
+                    .padding(.top, compact ? 2 : 6)
+                    .padding(.bottom, compact ? 8 : 10)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
         }
         .background(Theme.Palette.abyss)
+        .overlay(alignment: .bottomLeading) { underTheFight }
+    }
+
+    /// Secondary status — run buffs + consumables, kept out of the tap zone.
+    private var statusRows: some View {
+        let layout = foldedSideways ? AnyLayout(HStackLayout(spacing: 0))
+                                    : AnyLayout(VStackLayout(spacing: 0))
+        return layout {
+            ActiveEffectsBarView(game: game)
+            ConsumablesBarView(game: game)
+        }
+    }
+
+    // MARK: - The open Duo's left half
+
+    /// What belongs with the fighters goes under their feet: health bars, then
+    /// effects and vials. It hangs in the margin GameView leaves for the fight.
+    @ViewBuilder private var underTheFight: some View {
+        if fightMargin > 0 {
+            VStack(spacing: 2) {
+                VersusBarsView(game: game)
+                    .allowsHitTesting(false)
+                    .padding(.horizontal, 20)
+                statusRows
+            }
+            // From just below the feet down to the tab bar. Opening the effects
+            // list needs more than that, and then it grows upward.
+            .frame(minHeight: 106, alignment: .top)
+            .frame(width: fightMargin)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .ignoresSafeArea(edges: .leading)
+        }
+    }
+
+    /// The waiting enemy is drawn inside the SpriteKit scene, where VoiceOver
+    /// can't see it. This invisible stand-in covers its spot and says who it is.
+    @ViewBuilder private var nextEnemyForVoiceOver: some View {
+        if fightMargin > 0 {
+            Color.clear
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityLabel(game.nextEnemyIsBoss ? "Next, boss: \(game.nextEnemyLabel)"
+                                                         : "Next: \(game.nextEnemyLabel)")
+        }
     }
 
     // MARK: - Hint bubbles
@@ -229,7 +285,7 @@ func greedFraction(_ game: DungeonGame) -> Double {
 /// Shared by the battle screen (CombatScene) and raids (RaidScene).
 ///
 /// It ignores the side safe areas as well as the top. On an unfolded iPhone Duo
-/// the bottle's half is a leading margin (see GameView.gameAndBottle), and on a
+/// the fight's half is a leading margin (see GameView.fittedGame), and on a
 /// folded, sideways one there's a margin beside the camera. The dungeon runs
 /// under both. Other devices have no side margins.
 struct ArenaSceneView: View {
@@ -297,7 +353,7 @@ struct GreedHeatOverlay: View {
                 RadialGradient(colors: [.clear, Theme.greedColor(fraction).opacity(0.55)],
                                center: .center,
                                startRadius: geo.size.width * 0.35,
-                               // The width only wins beside the bottle, where
+                               // The width only wins on an open, sideways Duo, where
                                // the arena is wider than it is tall.
                                endRadius: max(geo.size.height * 0.75, geo.size.width * 0.6))
                     .opacity(fraction)
@@ -356,7 +412,7 @@ struct BattleHeaderView: View {
         if compact { compactLayout } else { fullLayout }
     }
 
-    /// Two thin rows for the short half beside the bottle: where you are and
+    /// Two thin rows for the iPhone Duo's short poses: where you are and
     /// the controls, then your record and the next boss.
     private var compactLayout: some View {
         VStack(spacing: 4) {
@@ -1123,7 +1179,8 @@ struct FloorEventCardView: View {
     var body: some View {
         let t = event.template
         let accent = categoryColor(t.category)
-        let canAfford = t.primaryGoldCost == 0 || game.gold >= t.primaryGoldCost
+        let cost = game.goldCost(of: t)   // 0 for anything free
+        let canAfford = game.gold >= cost
 
         VStack(spacing: 14) {
             // Header: glowing icon, category tag, and the event's name.
@@ -1149,11 +1206,11 @@ struct FloorEventCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             // Shrines cost gold: show the price against what you have.
-            if t.primaryGoldCost > 0 {
+            if cost > 0 {
                 HStack(spacing: 6) {
                     Image(systemName: "circle.fill").font(.system(size: 9, weight: .bold))
                         .accessibilityHidden(true)
-                    Text("Costs \(t.primaryGoldCost) · you have \(game.gold)")
+                    Text("Costs \(cost.formatted()) · you have \(game.gold.formatted())")
                         .font(Theme.Fonts.label(13))
                 }
                 .foregroundStyle(canAfford ? Theme.Palette.gold : Theme.Palette.blood)
@@ -1171,8 +1228,8 @@ struct FloorEventCardView: View {
                         Haptics.impact(.medium)
                         game.resolveFloorEvent(primary: true)
                     } label: {
-                        choiceLabel(title: t.primaryLabel,
-                                    subtitle: canAfford ? t.primaryEffectSummary : "Need \(t.primaryGoldCost) gold",
+                        choiceLabel(title: cost > 0 ? "\(t.primaryLabel)  \(cost.formatted())g" : t.primaryLabel,
+                                    subtitle: canAfford ? game.effectSummary(of: t) : "Need \(cost.formatted()) gold",
                                     active: canAfford)
                     }
                     .buttonStyle(ChunkyButtonStyle(face: canAfford ? accent.mix(with: .black, by: 0.3) : Theme.Palette.stoneHi,
@@ -1230,6 +1287,10 @@ struct FloorEventCardView: View {
                 .font(Theme.Fonts.display(17))
                 .foregroundStyle(active ? .white : Theme.Palette.ash)
                 .gameShadow()
+                // Deep shrines ask for six figures: shrink rather than wrap.
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 6)
             Text(subtitle)
                 .font(Theme.Fonts.label(10))
                 .foregroundStyle(.white.opacity(active ? 0.8 : 0.4))

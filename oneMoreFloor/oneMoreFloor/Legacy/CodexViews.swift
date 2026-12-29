@@ -86,25 +86,20 @@ private struct BestiaryPage: View {
 
             sectionTitle("MONSTERS")
             LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(EnemyType.all) { enemy in
-                    let kills = codex.killCount(enemy.id)
-                    MonsterCard(enemy: enemy, kills: kills, isBoss: false,
-                                title: kills > 0 ? enemy.name : "???",
-                                subtitle: habitat(of: enemy))
+                // In level order. The level's name is a hint for hunting the
+                // ones you haven't met yet.
+                ForEach(DungeonGame.zones, id: \.id) { zone in
+                    ForEach(DungeonGame.zoneEnemyPools[zone.id] ?? []) { enemy in
+                        let kills = codex.killCount(enemy.id)
+                        MonsterCard(enemy: enemy, kills: kills, isBoss: false,
+                                    title: kills > 0 ? enemy.name : "???",
+                                    subtitle: zone.shortName)
+                    }
                 }
             }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 24)
-    }
-
-    /// Where a monster lives, e.g. "Crypts · Hell Gate" — a hint for hunting
-    /// the ones you haven't met yet.
-    private func habitat(of enemy: EnemyType) -> String {
-        let zones = DungeonGame.zones.filter { zone in
-            DungeonGame.zoneEnemyPools[zone.id]?.contains { $0.id == enemy.id } ?? false
-        }
-        return zones.isEmpty ? "Only as a boss" : zones.map(\.shortName).joined(separator: " · ")
     }
 }
 

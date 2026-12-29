@@ -224,17 +224,20 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
         case .ancientShrine, .goldCache, .atkBlessing, .defBlessing, .regenBlessing,
              .reviveBlessing, .bloodRush, .thornMantle:
             return "ACCEPT"
-        case .bloodPactAltar, .ironForge: return "OFFER  50g"
-        case .lifeVessel:                 return "OFFER  40g"
-        case .warSurge:                   return "OFFER  50g"
+        // No price here: it depends on the floor, so the card adds it
+        // (see DungeonGame.goldCost(of:) below).
+        case .bloodPactAltar, .ironForge, .lifeVessel, .warSurge:
+            return "OFFER"
         case .cursedSigil, .witherTouch, .voidFog:
             return "GAMBLE"
-        case .strangeAltar:               return "RISK IT  30g"
+        case .strangeAltar:               return "RISK IT"
         case .sealedChest:                return "OPEN IT"
         }
     }
 
-    var primaryGoldCost: Int {
+    /// What this costs on the first floors. It's the *starting* price: deeper
+    /// down it grows, so ask DungeonGame.goldCost(of:) for what to charge.
+    var baseGoldCost: Int {
         switch self {
         case .ancientShrine, .goldCache, .atkBlessing, .defBlessing, .regenBlessing,
              .reviveBlessing, .bloodRush, .thornMantle:
@@ -259,6 +262,7 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
         case .reviveBlessing: return "Add Phoenix Charm to bag"
         case .bloodRush:      return "On kill: restore 8% max HP"
         case .thornMantle:    return "On hit: reflect 20% damage back"
+        // First-floors numbers: DungeonGame.effectSummary(of:) has today's.
         case .bloodPactAltar: return "+5 ATK (this run)"
         case .ironForge:      return "+5 DEF (this run)"
         case .lifeVessel:     return "+40 Max HP (this run)"
@@ -321,5 +325,77 @@ enum FloorEventTemplate: String, Codable, CaseIterable {
             .sealedChest, .sealedChest                  // ~1 in 10 events, ~1.7% of floors
         ]
         return pool.randomElement()!
+    }
+}
+
+// MARK: - Shrine Rewards
+//
+// The buffs you pay for grow with depth too. A dearer +5 ATK would be a bad
+// joke on floor 192, where enemies have about 1,500 HP. Enemies get stronger
+// in a straight line, floor by floor, so the buffs do the same.
+
+enum ShrineReward {
+    /// `base` on the first floors, twice that by floor 20, ten times by floor
+    /// 180. A penalty (a negative base) grows just as fast as a gift.
+    static func amount(base: Int, floor: Int) -> Int {
+        Int((Double(base) * (1 + Double(floor) / 20)).rounded())
+    }
+}
+
+// MARK: - Shrine Prices
+//
+// A flat 50g is a real decision on floor 5 and pocket change on floor 192. So
+// a shrine asks for a number of floors' worth of pay instead: what an ordinary
+// kill on this floor earns, times how many of those kills the offer is worth.
+//
+// It follows what the floor PAYS, never what the player HAS, so saving up is
+// never punished. Eye for Loot and Gold Rush count, because they raise the pay.
+// Greed doesn't: resting would otherwise put every shrine on sale.
+
+enum ShrinePrice {
+    /// How many floors' pay a full-price (50g) offer asks for. It starts at 5
+    /// and climbs by one every 10 floors, because gold piles up faster than
+    /// the pay does on the way down.
+    static func floorsOfPay(floor: Int) -> Double { 5 + Double(floor) / 10 }
+
+    /// The price of an offer on `floor`. `base` is its first-floors price,
+    /// which is also the least it ever costs. Cheaper offers stay cheaper:
+    /// Life Vessel (40g) is always about 80% of an Iron Forge (50g).
+    static func cost(base: Int, floor: Int, goldMultiplier: Double) -> Int {
+        guard base > 0 else { return 0 }   // free events stay free
+        // goldReward pays floor + 1...3, so floor + 2 is the average kill.
+        let payPerFloor = Double(floor + 2) * goldMultiplier
+        let price       = payPerFloor * floorsOfPay(floor: floor) * Double(base) / 50
+        return max(base, tidy(price))
+    }
+
+    /// Rounds to two leading digits: 126,453 becomes 130,000. A price tag
+    /// should read at a glance.
+    private static func tidy(_ price: Double) -> Int {
+        guard price >= 100 else { return Int(price.rounded()) }
+        let step = pow(10, floor(log10(price)) - 1)
+        return Int((price / step).rounded() * step)
+    }
+}
+
+extension DungeonGame {
+    /// What this event's primary choice costs right here, right now. The event
+    /// roll, the card and the charge all ask here, so they can't disagree.
+    func goldCost(of template: FloorEventTemplate) -> Int {
+        ShrinePrice.cost(base: template.baseGoldCost, floor: currentFloor, goldMultiplier: goldMultiplier)
+    }
+
+    /// How big a paid-for buff is right here. The card and the buff itself both
+    /// ask here, so you always get what the button promised.
+    func shrineReward(_ base: Int) -> Int { ShrineReward.amount(base: base, floor: currentFloor) }
+
+    /// The line on the card's button, with this floor's numbers filled in.
+    func effectSummary(of template: FloorEventTemplate) -> String {
+        switch template {
+        case .bloodPactAltar: return "+\(shrineReward(5)) ATK (this run)"
+        case .ironForge:      return "+\(shrineReward(5)) DEF (this run)"
+        case .lifeVessel:     return "+\(shrineReward(40).formatted()) Max HP (this run)"
+        default:              return template.primaryEffectSummary
+        }
     }
 }

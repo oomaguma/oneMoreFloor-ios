@@ -92,6 +92,9 @@ struct SlainBottleTests {
 
     /// No body may poke through the glass of a cellar bottle, whichever enemy
     /// it is, boss or not, and wherever in the pile it landed.
+    /// On the main thread because it slices sprite sheets (see buildFrames); off
+    /// it, SpriteKit can crash when another test is slicing at the same time.
+    @MainActor
     @Test func shelvedBodiesStayInsideTheGlass() throws {
         let glass = CGMutablePath()
         glass.addLines(between: BottleArt.outline.map {
@@ -168,13 +171,13 @@ struct SlainBottleTests {
 
     @Test func onlyShowsOnAnUnfoldedSidewaysDuo() {
         let sideways = CGSize(width: 951, height: 669)
-        #expect(DuoDevice.showsBottle(in: sideways, isDuo: true))
+        #expect(DuoDevice.showsNextEnemy(in: sideways, isDuo: true))
         // Unfolded upright, folded upright, folded sideways.
-        #expect(!DuoDevice.showsBottle(in: CGSize(width: 669, height: 951), isDuo: true))
-        #expect(!DuoDevice.showsBottle(in: CGSize(width: 466, height: 678), isDuo: true))
-        #expect(!DuoDevice.showsBottle(in: CGSize(width: 678, height: 466), isDuo: true))
+        #expect(!DuoDevice.showsNextEnemy(in: CGSize(width: 669, height: 951), isDuo: true))
+        #expect(!DuoDevice.showsNextEnemy(in: CGSize(width: 466, height: 678), isDuo: true))
+        #expect(!DuoDevice.showsNextEnemy(in: CGSize(width: 678, height: 466), isDuo: true))
         // An iPad or a big iPhone of the same shape.
-        #expect(!DuoDevice.showsBottle(in: sideways, isDuo: false))
+        #expect(!DuoDevice.showsNextEnemy(in: sideways, isDuo: false))
         #expect(DuoDevice.isDuo(model: "iPhone19,4"))
         #expect(!DuoDevice.isDuo(model: "iPhone19,1"))
     }
@@ -205,7 +208,7 @@ struct SlainBottleTests {
     }
 
     @Test func theHUDShrinksWhereverItWouldCoverTheFighters() {
-        // Closed (either way up) and beside the bottle.
+        // Closed (either way up), and open and sideways.
         #expect(DuoDevice.needsCompactHUD(in: CGSize(width: 466, height: 608), isDuo: true))
         #expect(DuoDevice.needsCompactHUD(in: CGSize(width: 608, height: 445), isDuo: true))
         #expect(DuoDevice.needsCompactHUD(in: CGSize(width: 951, height: 669), isDuo: true))
@@ -215,10 +218,10 @@ struct SlainBottleTests {
         #expect(!DuoDevice.needsCompactHUD(in: CGSize(width: 402, height: 874), isDuo: false))
     }
 
-    @Test func theFightMovesAsideOnlyForTheBottle() {
+    @Test func theFightMovesAsideOnlyForTheNextEnemy() {
         let arena = CGSize(width: 951, height: 480)
         #expect(DuoDevice.fightArea(in: arena, isDuo: true)
-                == CGRect(x: 475.5, y: 0, width: 475.5, height: 480))
+                == CGRect(x: 0, y: 0, width: 475.5, height: 480))
         #expect(DuoDevice.fightArea(in: arena, isDuo: false) == CGRect(origin: .zero, size: arena))
     }
 }

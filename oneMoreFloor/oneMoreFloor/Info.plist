@@ -27,6 +27,12 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- The build settings turn UIRequiresFullScreen on, to stop iPads from
+	     resizing the game. On a phone the same key stops an open iPhone Duo
+	     from turning upside down, so this switches it off for iPhones only.
+	     (Other iPhones stay portrait: AppDelegate sees to that.) -->
+	<key>UIRequiresFullScreen~iphone</key>
+	<false/>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

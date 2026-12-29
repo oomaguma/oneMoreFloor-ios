@@ -14,6 +14,8 @@ struct GameView: View {
 
     @State private var game: DungeonGame
     @State private var combatScene: CombatScene
+    /// Settings > Accessibility > Motion: fade between floors instead of walking.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spriteOpacity    = 1.0
     @State private var isFading         = false
     @State private var offlineSummary: OfflineSummary?
@@ -30,7 +32,6 @@ struct GameView: View {
     @State private var didRunLaunchSetup = false
     @State private var showStore    = false
     @State private var showSettings = false
-    @State private var showCellar = false   // the CELLAR button beside the bottle
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
     @AppStorage("com.oneMoreFloor.autoBattleEnabled")    private var autoBattle           = false
     // Players who saw the old text-wall intro have already learned the basics.
@@ -68,58 +69,52 @@ struct GameView: View {
         let g = DungeonGame(character: character)
         let initialEnemy = g.currentEnemyType ?? EnemyType.slime
         _game = State(initialValue: g)
-        _combatScene = State(initialValue: CombatScene(hero: character, initialEnemy: initialEnemy, initialZoneID: g.currentZone.id))
+        _combatScene = State(initialValue: CombatScene(hero: character, initialEnemy: initialEnemy, initialZoneID: g.currentZone.id,
+                                                               initialFloor: g.currentFloor))
     }
 
-    /// The game, plus the bottle of slain enemies beside it on an unfolded,
-    /// sideways iPhone Duo. Every other screen gets just the game.
+    /// The game, fitted to the screen. Only the iPhone Duo needs any fitting.
     ///
-    /// The bottle's half is a *safe-area margin*, not a separate column.
+    /// Unfolded and sideways, the fight moves to the left half, and the next
+    /// enemy watches it from the right, under the controls (WaitingEnemy).
+    ///
+    /// The fight's half is a *safe-area margin*, not a separate column.
     /// Everything you read or press stays out of it, so the game keeps its
     /// phone-shaped portrait layout on the right (STRIKE under the right
     /// thumb). But anything that ignores the safe area, like the dungeon, the
-    /// greed glow, the tab bar's stone and the pop-ups' dimming, runs on
-    /// under the bottle. That's what makes it one room with no seam.
+    /// greed glow, the tab bar's stone and the pop-ups' dimming, fills both
+    /// halves. That's what makes it one room with no seam.
     ///
     /// GeometryReader measures the *screen*, from outside. Measuring the game
     /// itself doesn't work: the margin makes the game wider, so after folding
-    /// it would still look wide enough for a bottle and never let go of it.
-    private var gameAndBottle: some View {
+    /// it would still look wide enough for two halves and never let go of them.
+    private var fittedGame: some View {
         GeometryReader { screen in
-            let bottleWidth = DuoDevice.showsBottle(in: screen.size) ? screen.size.width / 2 : 0
+            let fightMargin = DuoDevice.showsNextEnemy(in: screen.size) ? screen.size.width / 2 : 0
             let foldedSideways = DuoDevice.isFoldedSideways(in: screen.size)
             let margin = screen.safeAreaInsets
             let rail = foldedSideways
                 ? TabRail(side: margin.leading >= margin.trailing ? .leading : .trailing,
                           width: max(margin.leading, margin.trailing))
                 : nil
-            gameScreen(bottleWidth: bottleWidth, rail: rail)
+            gameScreen(rail: rail)
                 .environment(\.isCompactHUD, DuoDevice.needsCompactHUD(in: screen.size))
                 .environment(\.isFoldedSideways, foldedSideways)
-                .safeAreaPadding(.leading, bottleWidth)
+                .environment(\.fightMargin, fightMargin)
+                .safeAreaPadding(.leading, fightMargin)
                 .frame(width: screen.size.width, height: screen.size.height)
         }
     }
 
-    /// Hangs the bottle in the margin gameAndBottle leaves for it.
-    @ViewBuilder private func bottleInMargin(width: CGFloat) -> some View {
-        if width > 0 {
-            SlainBottlePanel(bottle: game.slainBottle,
-                             bottlesFilled: game.cellar.totalFilled,
-                             onOpenCellar: { showCellar = true })
-                .frame(width: width)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .ignoresSafeArea(edges: .leading)
-                // Out of VoiceOver's reach behind a pop-up, like the battle screen.
-                .accessibilityHidden(isAnyFullScreenOverlayActive)
-                // Under the pop-ups so they dim it, but above a raid, which
-                // brings its own full-screen dungeon.
-                .zIndex(game.isRaidScreenUp ? 1 : 0)
-        }
+    /// Hands the scene both enemies: the one to fight and the one waiting.
+    private func showFighters(_ enemy: EnemyType) {
+        combatScene.updateEnemy(enemy)
+        combatScene.playEnemyIdle()
+        combatScene.updateNextEnemy(game.nextEnemyType, label: game.nextEnemyLabel, isBoss: game.nextEnemyIsBoss)
     }
 
     /// The battle screen with its banners and pop-ups on top.
-    private func gameScreen(bottleWidth: CGFloat, rail: TabRail?) -> some View {
+    private func gameScreen(rail: TabRail?) -> some View {
         ZStack {
             Theme.Palette.abyss
                 .ignoresSafeArea()
@@ -130,11 +125,9 @@ struct GameView: View {
                 tabBar(rail: rail)
                     .frame(maxWidth: .infinity, alignment: rail.side == .leading ? .leading : .trailing)
                     .ignoresSafeArea(edges: .horizontal)
-                    // Out of VoiceOver's reach behind a pop-up, like the bottle.
+                    // Out of VoiceOver's reach behind a pop-up, like the battle screen.
                     .accessibilityHidden(isAnyFullScreenOverlayActive)
             }
-
-            bottleInMargin(width: bottleWidth)
 
             // Item drop banner — non-blocking top banner; hidden when a full-screen overlay is up
             if let drop = game.pendingDrop, !isAnyFullScreenOverlayActive {
@@ -168,7 +161,7 @@ struct GameView: View {
     }
 
     var body: some View {
-        gameAndBottle
+        fittedGame
         .sheet(isPresented: showSheet) {
             sheetContent
                 .presentationDetents([.large])
@@ -210,7 +203,8 @@ struct GameView: View {
                 // QA shortcuts (-debugRaid / -debugBlessings) — see Debug/DebugLaunch.swift.
                 // Applied after the offline sim so it can't immediately undo them.
                 game.applyDebugLaunchArguments()
-                if UserDefaults.standard.integer(forKey: "debugRaid") > 0 { offlineSummary = nil }
+                if UserDefaults.standard.integer(forKey: "debugRaid") > 0
+                    || UserDefaults.standard.string(forKey: "debugEnemy") != nil { offlineSummary = nil }
                 if let fake = DungeonGame.debugOfflineDeathSummary { offlineSummary = fake }
                 #endif
                 game.log("You descend into the dungeon...")
@@ -224,11 +218,8 @@ struct GameView: View {
             // minute that decides whether a new player sticks around. (No-op if a
             // fight is already in progress.)
             game.immediateSpawn()
-            combatScene.updateZoneBackground(game.currentZone.id)
-            if let enemy = game.currentEnemyType {
-                combatScene.updateEnemy(enemy)
-                combatScene.playEnemyIdle()
-            }
+            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
+            if let enemy = game.currentEnemyType { showFighters(enemy) }
             combatScene.playHeroIdle()
 
             game.onHeroAttack = {
@@ -270,7 +261,7 @@ struct GameView: View {
             }
 
             game.onMonsterSpawn  = { enemy in
-                combatScene.updateEnemy(enemy); combatScene.playEnemyIdle()
+                showFighters(enemy)
                 // A boss walking in gets a bass hit, so the moment lands.
                 if DungeonGame.isBoss(floor: game.currentFightFloor) { SoundManager.shared.play("boss_arrives") }
             }
@@ -327,11 +318,8 @@ struct GameView: View {
                     offlineSummary = summary
                 }
             }
-            combatScene.updateZoneBackground(game.currentZone.id)
-            if let enemy = game.currentEnemyType {
-                combatScene.updateEnemy(enemy)
-                combatScene.playEnemyIdle()
-            }
+            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
+            if let enemy = game.currentEnemyType { showFighters(enemy) }
             combatScene.playHeroIdle()
         }
         .onChange(of: offlineSummary?.deaths ?? 0) { _, deaths in
@@ -372,11 +360,26 @@ struct GameView: View {
             // had its say too, so the save never catches a half-finished floor.
             game.save()
             isFading = true
+            // One floor deeper in the same zone, the hero simply walks on. A new zone
+            // is a different place and a camp is a stop, so both still fade out
+            // and back in. So does Reduce Motion: a scrolling screen is exactly
+            // the kind of movement that setting is there to avoid.
+            if game.currentZone.id == combatScene.currentZoneID, floor == combatScene.currentFloor + 1,
+               !game.pendingRestSite, !reduceMotion {
+                Task {
+                    // Let the killing blow land and the enemy fall first.
+                    try? await Task.sleep(for: .seconds(combatScene.killSettleTime))
+                    let walk = combatScene.walkToNextEnemy(floor: floor) { game.immediateSpawn() }
+                    try? await Task.sleep(for: .seconds(walk))
+                    isFading = false
+                }
+                return
+            }
             withAnimation(.easeOut(duration: 0.45)) { spriteOpacity = 0 }
             Task {
                 try? await Task.sleep(for: .milliseconds(600))
                 game.immediateSpawn()
-                combatScene.updateZoneBackground(game.currentZone.id)
+                combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
                 combatScene.playHeroIdle()
                 withAnimation(.easeIn(duration: 0.45)) { spriteOpacity = 1 }
                 try? await Task.sleep(for: .milliseconds(450))
@@ -399,7 +402,7 @@ struct GameView: View {
                 // on AUTO the hero kept fighting behind event cards (one test run
                 // went from floor 1 to 11 with a Sealed Chest still on screen)
                 // and behind ad videos, where they could die mid-ad.
-                let menuOpen = selectedTab != .battle || showStore || showSettings || showCellar
+                let menuOpen = selectedTab != .battle || showStore || showSettings
                 //
                 // And while the "while you were away" card is up (2026-12-24):
                 // on AUTO the hero climbed from floor 36 to 41 behind it,
@@ -454,9 +457,6 @@ struct GameView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
                 .presentationSizing(.form)
-        }
-        .sheet(isPresented: $showCellar) {
-            CellarSheet(cellar: game.cellar, filling: game.slainBottle)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()

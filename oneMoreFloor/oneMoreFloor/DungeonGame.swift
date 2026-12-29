@@ -337,6 +337,16 @@ class DungeonGame {
 
     var currentEnemyType: EnemyType?
 
+    /// Who's waiting one floor further down, decided as soon as this floor's
+    /// fight starts. An unfolded iPhone Duo shows them watching the fight
+    /// (Battle/WaitingEnemy.swift), so when the hero gets there it has to be
+    /// that very enemy. Nil on a boss floor: the next level begins after a rest
+    /// site, so nobody from there is standing around yet.
+    private(set) var nextEnemyType: EnemyType?
+    /// The floor `nextEnemyType` belongs to. Dying or starting over sends the
+    /// hero somewhere else, and then the plan simply doesn't match and is ignored.
+    private var nextEnemyFloor = 0
+
     private var monsterHp: Int = 0
     private var monsterMaxHp: Int = 0
     private var monsterAtk: Int = 0
@@ -434,24 +444,28 @@ class DungeonGame {
         Zone(id: "hellgate", name: "Hell's Gate",       shortName: "Hell Gate", icon: "flame.fill", minFloor: 61, maxFloor: nil),
     ]
 
+    /// The ordinary enemies of each level. No one appears in two levels.
+    /// The first in each list also stands in for its whole level in
+    /// estimatedSecondsUntilFirstDeath(), so keep a typical one up front.
     static let zoneEnemyPools: [String: [EnemyType]] = [
-        "entrance": [.slime, .skeleton],
-        "crypts":   [.skeleton, .skeletonArcher, .armoredSkeleton],
-        "orc":      [.orc, .orcRider],
-        "sunken":   [.werebear, .werewolf],
-        "abyss":    [.eliteOrc, .armoredOrc],
-        "citadel":  [.armoredAxeman, .greatswordSkeleton],
-        "hellgate": [.armoredOrc, .eliteOrc, .greatswordSkeleton],
+        "entrance": [.slime, .werewolf, .werebear, .sporecap],
+        "crypts":   [.skeleton, .skeletonArcher, .armoredSkeleton, .graveWisp, .gravedigger],
+        "orc":      [.orc, .orcRider, .armoredOrc, .goblinBomber],
+        "sunken":   [.reefCrab, .tidefolk, .gloomJelly, .spinepuff],
+        "abyss":    [.riftling, .voidEye, .voidAcolyte, .shardSentinel],
+        "citadel":  [.armoredAxeman, .clockworkSpider, .cogDrone, .foundryWelder],
+        "hellgate": [.magmaCrawler, .imp, .cinderHound, .ashKnight],
     ]
 
+    /// Each level's boss. Bosses never show up as ordinary enemies.
     static let zoneBossEnemies: [String: EnemyType] = [
-        "entrance": .skeleton,
-        "crypts":   .armoredSkeleton,
-        "orc":      .orcRider,
-        "sunken":   .werebear,
-        "abyss":    .armoredOrc,
-        "citadel":  .greatswordSkeleton,
-        "hellgate": .greatswordSkeleton,
+        "entrance": .elderTreant,
+        "crypts":   .greatswordSkeleton,
+        "orc":      .eliteOrc,
+        "sunken":   .anchorShark,
+        "abyss":    .starEater,
+        "citadel":  .furnaceGolem,
+        "hellgate": .pitLord,
     ]
 
     /// The signature gimmick for each zone's boss (Phase 2c).
@@ -475,6 +489,42 @@ class DungeonGame {
 
     static func isBoss(floor: Int) -> Bool { floor % 10 == 0 }
 
+    static func zone(forFloor floor: Int) -> Zone {
+        zones.last(where: { floor >= $0.minFloor }) ?? zones[0]
+    }
+
+    // MARK: - Who's on which floor
+
+    /// Everyone who can turn up on this floor: just the level's boss on a boss
+    /// floor, and otherwise its whole pool.
+    static func residents(ofFloor floor: Int) -> [EnemyType] {
+        let zoneID = zone(forFloor: floor).id
+        if isBoss(floor: floor), let boss = zoneBossEnemies[zoneID] { return [boss] }
+        return zoneEnemyPools[zoneID] ?? [.skeleton]
+    }
+
+    /// Who the hero meets on arriving at `floor`: whoever was waiting there,
+    /// or someone new if nobody was. Live and offline fights both ask here.
+    private func enemyArriving(onFloor floor: Int) -> EnemyType {
+        if floor == nextEnemyFloor, let waiting = nextEnemyType { return waiting }
+        return DungeonGame.residents(ofFloor: floor).randomElement()!
+    }
+
+    /// Picks who waits one floor below `floor`. Already picked? Then it stands,
+    /// so reopening the app can't swap the enemy the player was looking at.
+    private func planNextEnemy(after floor: Int) {
+        guard nextEnemyFloor != floor + 1 else { return }
+        nextEnemyFloor = floor + 1
+        nextEnemyType  = DungeonGame.isBoss(floor: floor) ? nil : DungeonGame.residents(ofFloor: floor + 1).randomElement()!
+    }
+
+    /// The name on the plate under the waiting enemy. On a boss floor it's the
+    /// next level instead.
+    var nextEnemyLabel: String {
+        nextEnemyType?.name ?? DungeonGame.zone(forFloor: currentFloor + 1).name
+    }
+    var nextEnemyIsBoss: Bool { nextEnemyType != nil && DungeonGame.isBoss(floor: nextEnemyFloor) }
+
     // MARK: - Next-boss preview
     // Every zone ends in a boss on its 10th floor. Showing it coming — a
     // silhouette and a countdown — turns "just another floor" into a build-up.
@@ -492,7 +542,8 @@ class DungeonGame {
 
     // MARK: - Computed properties
 
-    private var goldMultiplier: Double {
+    /// Not private: shrine prices follow it too (ShrinePrice in FloorEvents.swift).
+    var goldMultiplier: Double {
         let runLvl      = upgrades.first(where: { $0.id == "goldmult" })?.level ?? 0
         let prestigeLvl = prestigeUpgrades.first(where: { $0.id == "goldrush" })?.level ?? 0
         return 1.0 + Double(runLvl) * 0.10 + Double(prestigeLvl) * 0.15
@@ -541,7 +592,7 @@ class DungeonGame {
     }
 
     var currentZone: Zone {
-        DungeonGame.zones.last(where: { currentFloor >= $0.minFloor }) ?? DungeonGame.zones[0]
+        DungeonGame.zone(forFloor: currentFloor)
     }
 
     var currentStageLabel: String { DungeonGame.stageLabel(floor: currentFloor) }
@@ -869,13 +920,8 @@ class DungeonGame {
         incomingHeavy = false   // a fresh enemy starts clean, not mid-telegraph
         let isBoss = DungeonGame.isBoss(floor: f)
 
-        let enemy: EnemyType
-        if isBoss, let bossEnemy = DungeonGame.zoneBossEnemies[currentZone.id] {
-            enemy = bossEnemy
-        } else {
-            let pool = DungeonGame.zoneEnemyPools[currentZone.id] ?? [.skeleton]
-            enemy = pool.randomElement()!
-        }
+        let enemy  = enemyArriving(onFloor: f)
+        planNextEnemy(after: f)
 
         currentEnemyType = enemy
         monsterName      = enemy.name
@@ -1355,6 +1401,16 @@ class DungeonGame {
         spawnMonster()
     }
 
+    #if DEBUG
+    /// Respawns until this enemy turns up (-debugEnemy). The hero must already
+    /// be on a floor where it lives. In this file because `spawnMonster` is private.
+    func debugSpawn(_ id: String) {
+        // Forget who was waiting here, or they'd be the one to turn up every time.
+        nextEnemyFloor = 0
+        repeat { spawnMonster() } while currentEnemyType?.id != id
+    }
+    #endif
+
     func dismissZoneUnlock() { pendingZoneUnlock = nil }
 
     // MARK: - Equipment methods
@@ -1483,7 +1539,7 @@ class DungeonGame {
         // Reroll up to 10 times to find an event the player can afford.
         for _ in 0..<10 {
             let template = FloorEventTemplate.random()
-            guard template.primaryGoldCost == 0 || gold >= template.primaryGoldCost else { continue }
+            guard gold >= goldCost(of: template) else { continue }
             if template.category == .blessing {
                 // Free buffs apply instantly with a brief, non-blocking banner so
                 // they don't interrupt the tapping flow. Only real decisions
@@ -1504,7 +1560,7 @@ class DungeonGame {
         let t = event.template
 
         if primary {
-            let cost = t.primaryGoldCost
+            let cost = goldCost(of: t)   // grows with depth
             if cost > 0 && gold < cost {
                 // Can't afford — curses auto-apply, shrines/mystery just pass
                 if t.category == .curse {
@@ -1554,16 +1610,16 @@ class DungeonGame {
             }
         case .bloodPactAltar:
             applyAndRecord(ActiveEffect(id: UUID(), name: "Blood Pact", icon: "🩸",
-                                        isBlessing: true, atkMod: 5, defMod: 0, maxHpMod: 0, regenMod: 0))
-            log("🩸 Blood Pact sealed. +5 ATK for this run!")
+                                        isBlessing: true, atkMod: shrineReward(5), defMod: 0, maxHpMod: 0, regenMod: 0))
+            log("🩸 Blood Pact sealed. +\(shrineReward(5)) ATK for this run!")
         case .ironForge:
             applyAndRecord(ActiveEffect(id: UUID(), name: "Iron Forge", icon: "⚒️",
-                                        isBlessing: true, atkMod: 0, defMod: 5, maxHpMod: 0, regenMod: 0))
-            log("⚒️ Iron Forge tempered. +5 DEF for this run!")
+                                        isBlessing: true, atkMod: 0, defMod: shrineReward(5), maxHpMod: 0, regenMod: 0))
+            log("⚒️ Iron Forge tempered. +\(shrineReward(5)) DEF for this run!")
         case .lifeVessel:
             applyAndRecord(ActiveEffect(id: UUID(), name: "Life Vessel", icon: "💎",
-                                        isBlessing: true, atkMod: 0, defMod: 0, maxHpMod: 40, regenMod: 0))
-            log("💎 Life Vessel: +40 Max HP for this run!")
+                                        isBlessing: true, atkMod: 0, defMod: 0, maxHpMod: shrineReward(40), regenMod: 0))
+            log("💎 Life Vessel: +\(shrineReward(40)) Max HP for this run!")
         case .cursedSigil:
             if Bool.random() {
                 applyAndRecord(ActiveEffect(id: UUID(), name: "Rune Surge", icon: "💀",
@@ -1639,12 +1695,12 @@ class DungeonGame {
             switch roll {
             case 0:
                 applyAndRecord(ActiveEffect(id: UUID(), name: "Strange Gift", icon: "✨",
-                                            isBlessing: true, atkMod: 3, defMod: 0, maxHpMod: 0, regenMod: 0))
-                log("❓ The altar blesses you! +3 ATK!")
+                                            isBlessing: true, atkMod: shrineReward(3), defMod: 0, maxHpMod: 0, regenMod: 0))
+                log("❓ The altar blesses you! +\(shrineReward(3)) ATK!")
             case 1:
                 applyAndRecord(ActiveEffect(id: UUID(), name: "Strange Gift", icon: "✨",
-                                            isBlessing: true, atkMod: 0, defMod: 3, maxHpMod: 0, regenMod: 0))
-                log("❓ The altar blesses you! +3 DEF!")
+                                            isBlessing: true, atkMod: 0, defMod: shrineReward(3), maxHpMod: 0, regenMod: 0))
+                log("❓ The altar blesses you! +\(shrineReward(3)) DEF!")
             default:
                 heroHp = heroMaxHp
                 log("❓ The altar pulses with warmth. HP restored!")
@@ -1653,8 +1709,8 @@ class DungeonGame {
             let roll = Int.random(in: 0...1)
             if roll == 0 {
                 applyAndRecord(ActiveEffect(id: UUID(), name: "Strange Curse", icon: "💀",
-                                            isBlessing: false, atkMod: -2, defMod: 0, maxHpMod: 0, regenMod: 0))
-                log("❓ The altar curses you! -2 ATK!")
+                                            isBlessing: false, atkMod: shrineReward(-2), defMod: 0, maxHpMod: 0, regenMod: 0))
+                log("❓ The altar curses you! \(shrineReward(-2)) ATK!")
             } else {
                 let damage = max(1, heroHp / 4)
                 heroHp = max(1, heroHp - damage)
@@ -2083,6 +2139,9 @@ class DungeonGame {
         var lastSlayer: String?
         // v12: the bottle of slain enemies.
         var slainBottle: SlainBottle?
+        // v13: who's waiting one floor down (the unfolded Duo shows them).
+        var nextEnemyID: String?
+        var nextEnemyFloor: Int?
     }
 
     private static let saveKey = "dungeonSave_v2"
@@ -2133,7 +2192,9 @@ class DungeonGame {
             pendingRestSite: pendingRestSite,
             isRaidActive: isRaidActive,
             lastSlayer: lastSlayer,
-            slainBottle: slainBottle
+            slainBottle: slainBottle,
+            nextEnemyID: nextEnemyType?.id,
+            nextEnemyFloor: nextEnemyFloor
         )
         if let encoded = try? JSONEncoder().encode(data) {
             defaults.set(encoded, forKey: Self.saveKey)
@@ -2205,6 +2266,15 @@ class DungeonGame {
         isRaidActive         = data.isRaidActive         ?? false
         lastSlayer           = data.lastSlayer
         slainBottle          = data.slainBottle          ?? SlainBottle()
+
+        // An enemy an update has since moved to another level doesn't count, and
+        // a save from before v13 has none: either way, pick a fresh one.
+        nextEnemyFloor = data.nextEnemyFloor ?? 0
+        nextEnemyType  = data.nextEnemyID.flatMap { id in
+            DungeonGame.residents(ofFloor: nextEnemyFloor).first { $0.id == id }
+        }
+        if nextEnemyType == nil && !DungeonGame.isBoss(floor: nextEnemyFloor - 1) { nextEnemyFloor = 0 }
+        if inCombat { planNextEnemy(after: currentFloor) }
 
         displayMonsterHp    = inCombat ? max(0, monsterHp) : 0
         displayMonsterMaxHp = inCombat ? monsterMaxHp : 0
@@ -2311,15 +2381,8 @@ class DungeonGame {
                 if heroRegen > 0 { heroHp = min(heroMaxHp, heroHp + heroRegen) }
                 ticksUntilFight -= 1
                 if ticksUntilFight <= 0 {
-                    let zoneID = DungeonGame.zones.last(where: { currentFloor >= $0.minFloor })?.id ?? "entrance"
                     let isBoss = DungeonGame.isBoss(floor: currentFloor)
-                    let enemy: EnemyType
-                    if isBoss, let bossEnemy = DungeonGame.zoneBossEnemies[zoneID] {
-                        enemy = bossEnemy
-                    } else {
-                        let pool = DungeonGame.zoneEnemyPools[zoneID] ?? [.skeleton]
-                        enemy = pool.randomElement()!
-                    }
+                    let enemy  = enemyArriving(onFloor: currentFloor)
                     currentEnemyType = enemy
                     monsterName  = enemy.name
                     monsterMaxHp = enemy.scaledHp(floor: currentFloor, isBoss: isBoss)
@@ -2334,6 +2397,8 @@ class DungeonGame {
         displayMonsterMaxHp = inCombat ? monsterMaxHp : 0
         displayMonsterName  = inCombat ? monsterName : ""
         currentFightFloor   = inCombat ? currentFloor : 0
+        // The hero may have come back mid-fight, many floors from where they left.
+        if inCombat { planNextEnemy(after: currentFloor) }
 
         return OfflineSummary(goldEarned: goldEarned, deaths: deaths, floorsCleared: floorsCleared,
                               deepestFloor: max(startDeepest, deepestFloor), duration: elapsed)

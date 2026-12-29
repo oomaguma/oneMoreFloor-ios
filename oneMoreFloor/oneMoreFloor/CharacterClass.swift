@@ -284,17 +284,32 @@ extension CharacterClass {
 }
 
 // MARK: - Enemies
+//
+// Every enemy lives in exactly one level, and each level's boss appears only
+// in its boss room. Who lives where is set in DungeonGame (zoneEnemyPools and
+// zoneBossEnemies); this file holds their stats and art.
+//
+// A level's difficulty is the AVERAGE of its enemies' stats. When you add or
+// move one, keep that average where it was: give a tough enemy a softer
+// neighbor. LevelRosterTests checks the averages.
+//
+// The art for the enemies that weren't in the original sprite pack is drawn by
+// Tools/enemy_art; change the scripts there, not the PNGs.
 
 extension EnemyType {
+    /// Everyone, in level order, with each level's boss last.
     static let all: [EnemyType] = [
-        slime, skeleton, skeletonArcher, armoredSkeleton,
-        orc, orcRider,
-        werebear, werewolf,
-        eliteOrc, armoredOrc,
-        armoredAxeman, greatswordSkeleton
+        slime, werewolf, werebear, sporecap, elderTreant,
+        skeleton, skeletonArcher, armoredSkeleton, graveWisp, gravedigger, greatswordSkeleton,
+        orc, orcRider, armoredOrc, goblinBomber, eliteOrc,
+        reefCrab, tidefolk, gloomJelly, spinepuff, anchorShark,
+        riftling, voidEye, voidAcolyte, shardSentinel, starEater,
+        armoredAxeman, clockworkSpider, cogDrone, foundryWelder, furnaceGolem,
+        magmaCrawler, imp, cinderHound, ashKnight, pitLord
     ]
 
-    // Zone 1: Dungeon Entrance
+    // MARK: Level 1: Dungeon Entrance
+
     static let slime = EnemyType(
         id: "slime", name: "Slime",
         hpBase: 5, hpPerFloor: 3, atkBase: 1, atkPerFloor: 1,
@@ -304,6 +319,50 @@ extension EnemyType {
         hurt:  AnimationSpec(imageName: "Slime-Hurt",  frameCount: 4),
         death: AnimationSpec(imageName: "Slime-Death", frameCount: 4)
     )
+
+    static let werewolf = EnemyType(
+        id: "werewolf", name: "Werewolf",
+        hpBase: 6, hpPerFloor: 4, atkBase: 2, atkPerFloor: 1,
+        idle:    AnimationSpec(imageName: "Werewolf-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Werewolf-Attack01", frameCount: 9),
+                  AnimationSpec(imageName: "Werewolf-Attack02", frameCount: 13)],
+        hurt:  AnimationSpec(imageName: "Werewolf-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Werewolf-Death", frameCount: 4)
+    )
+
+    static let werebear = EnemyType(
+        id: "werebear", name: "Werebear",
+        hpBase: 7, hpPerFloor: 4, atkBase: 1, atkPerFloor: 1,
+        idle:    AnimationSpec(imageName: "Werebear-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Werebear-Attack01", frameCount: 9),
+                  AnimationSpec(imageName: "Werebear-Attack02", frameCount: 13),
+                  AnimationSpec(imageName: "Werebear-Attack03", frameCount: 9)],
+        hurt:  AnimationSpec(imageName: "Werebear-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Werebear-Death", frameCount: 4)
+    )
+
+    static let sporecap = EnemyType(
+        id: "sporecap", name: "Sporecap",
+        hpBase: 6, hpPerFloor: 3, atkBase: 2, atkPerFloor: 1,
+        idle:    AnimationSpec(imageName: "Sporecap-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Sporecap-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Sporecap-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Sporecap-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Sporecap-Death", frameCount: 4)
+    )
+
+    /// Boss.
+    static let elderTreant = EnemyType(
+        id: "elderTreant", name: "Elder Treant",
+        hpBase: 7, hpPerFloor: 4, atkBase: 2, atkPerFloor: 1,
+        idle:    AnimationSpec(imageName: "Elder Treant-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Elder Treant-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Elder Treant-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Elder Treant-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Elder Treant-Death", frameCount: 4)
+    )
+
+    // MARK: Level 2: The Crypts
 
     static let skeleton = EnemyType(
         id: "skeleton", name: "Skeleton",
@@ -315,7 +374,6 @@ extension EnemyType {
         death: AnimationSpec(imageName: "Skeleton-Death", frameCount: 4)
     )
 
-    // Zone 2: The Crypts
     static let skeletonArcher = EnemyType(
         id: "skeletonArcher", name: "Skeleton Archer",
         hpBase: 6, hpPerFloor: 3, atkBase: 1, atkPerFloor: 2,
@@ -336,7 +394,40 @@ extension EnemyType {
         death: AnimationSpec(imageName: "Armored Skeleton-Death", frameCount: 4)
     )
 
-    // Zone 3: Orc Stronghold
+    static let graveWisp = EnemyType(
+        id: "graveWisp", name: "Grave Wisp",
+        hpBase: 6, hpPerFloor: 3, atkBase: 1, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Grave Wisp-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Grave Wisp-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Grave Wisp-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Grave Wisp-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Grave Wisp-Death", frameCount: 4)
+    )
+
+    static let gravedigger = EnemyType(
+        id: "gravedigger", name: "Gravedigger",
+        hpBase: 9, hpPerFloor: 5, atkBase: 1, atkPerFloor: 1,
+        idle:    AnimationSpec(imageName: "Gravedigger-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Gravedigger-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Gravedigger-Attack02", frameCount: 6)],
+        hurt:  AnimationSpec(imageName: "Gravedigger-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Gravedigger-Death", frameCount: 4)
+    )
+
+    /// Boss.
+    static let greatswordSkeleton = EnemyType(
+        id: "greatswordSkeleton", name: "Greatsword Skeleton",
+        hpBase: 10, hpPerFloor: 5, atkBase: 2, atkPerFloor: 1,
+        idle:    AnimationSpec(imageName: "Greatsword Skeleton-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Greatsword Skeleton-Attack01", frameCount: 9),
+                  AnimationSpec(imageName: "Greatsword Skeleton-Attack02", frameCount: 12),
+                  AnimationSpec(imageName: "Greatsword Skeleton-Attack03", frameCount: 8)],
+        hurt:  AnimationSpec(imageName: "Greatsword Skeleton-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Greatsword Skeleton-Death", frameCount: 4)
+    )
+
+    // MARK: Level 3: Orc Stronghold
+
     static let orc = EnemyType(
         id: "orc", name: "Orc",
         hpBase: 8, hpPerFloor: 4, atkBase: 2, atkPerFloor: 1,
@@ -358,43 +449,9 @@ extension EnemyType {
         death: AnimationSpec(imageName: "Orc rider-Death", frameCount: 4)
     )
 
-    // Zone 4: Sunken City
-    static let werebear = EnemyType(
-        id: "werebear", name: "Werebear",
-        hpBase: 20, hpPerFloor: 8, atkBase: 4, atkPerFloor: 2,
-        idle:    AnimationSpec(imageName: "Werebear-Idle",      frameCount: 6),
-        attacks: [AnimationSpec(imageName: "Werebear-Attack01", frameCount: 9),
-                  AnimationSpec(imageName: "Werebear-Attack02", frameCount: 13),
-                  AnimationSpec(imageName: "Werebear-Attack03", frameCount: 9)],
-        hurt:  AnimationSpec(imageName: "Werebear-Hurt",  frameCount: 4),
-        death: AnimationSpec(imageName: "Werebear-Death", frameCount: 4)
-    )
-
-    static let werewolf = EnemyType(
-        id: "werewolf", name: "Werewolf",
-        hpBase: 12, hpPerFloor: 5, atkBase: 3, atkPerFloor: 2,
-        idle:    AnimationSpec(imageName: "Werewolf-Idle",      frameCount: 6),
-        attacks: [AnimationSpec(imageName: "Werewolf-Attack01", frameCount: 9),
-                  AnimationSpec(imageName: "Werewolf-Attack02", frameCount: 13)],
-        hurt:  AnimationSpec(imageName: "Werewolf-Hurt",  frameCount: 4),
-        death: AnimationSpec(imageName: "Werewolf-Death", frameCount: 4)
-    )
-
-    // Zone 5: The Abyss
-    static let eliteOrc = EnemyType(
-        id: "eliteOrc", name: "Elite Orc",
-        hpBase: 15, hpPerFloor: 7, atkBase: 4, atkPerFloor: 2,
-        idle:    AnimationSpec(imageName: "Elite Orc-Idle",      frameCount: 6),
-        attacks: [AnimationSpec(imageName: "Elite Orc-Attack01", frameCount: 7),
-                  AnimationSpec(imageName: "Elite Orc-Attack02", frameCount: 11),
-                  AnimationSpec(imageName: "Elite Orc-Attack03", frameCount: 9)],
-        hurt:  AnimationSpec(imageName: "Elite Orc-Hurt",  frameCount: 4),
-        death: AnimationSpec(imageName: "Elite Orc-Death", frameCount: 4)
-    )
-
     static let armoredOrc = EnemyType(
         id: "armoredOrc", name: "Armored Orc",
-        hpBase: 25, hpPerFloor: 9, atkBase: 4, atkPerFloor: 2,
+        hpBase: 14, hpPerFloor: 6, atkBase: 2, atkPerFloor: 1,
         idle:    AnimationSpec(imageName: "Armored Orc-Idle",      frameCount: 6),
         attacks: [AnimationSpec(imageName: "Armored Orc-Attack01", frameCount: 7),
                   AnimationSpec(imageName: "Armored Orc-Attack02", frameCount: 8),
@@ -403,7 +460,136 @@ extension EnemyType {
         death: AnimationSpec(imageName: "Armored Orc-Death", frameCount: 4)
     )
 
-    // Zone 6: Iron Citadel
+    static let goblinBomber = EnemyType(
+        id: "goblinBomber", name: "Goblin Bomber",
+        hpBase: 9, hpPerFloor: 4, atkBase: 3, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Goblin Bomber-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Goblin Bomber-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Goblin Bomber-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Goblin Bomber-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Goblin Bomber-Death", frameCount: 4)
+    )
+
+    /// Boss.
+    static let eliteOrc = EnemyType(
+        id: "eliteOrc", name: "Elite Orc",
+        hpBase: 15, hpPerFloor: 6, atkBase: 3, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Elite Orc-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Elite Orc-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Elite Orc-Attack02", frameCount: 11),
+                  AnimationSpec(imageName: "Elite Orc-Attack03", frameCount: 9)],
+        hurt:  AnimationSpec(imageName: "Elite Orc-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Elite Orc-Death", frameCount: 4)
+    )
+
+    // MARK: Level 4: Sunken City
+
+    static let reefCrab = EnemyType(
+        id: "reefCrab", name: "Reef Crab",
+        hpBase: 20, hpPerFloor: 8, atkBase: 3, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Reef Crab-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Reef Crab-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Reef Crab-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Reef Crab-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Reef Crab-Death", frameCount: 4)
+    )
+
+    static let tidefolk = EnemyType(
+        id: "tidefolk", name: "Tidefolk",
+        hpBase: 15, hpPerFloor: 6, atkBase: 4, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Tidefolk-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Tidefolk-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Tidefolk-Attack02", frameCount: 6)],
+        hurt:  AnimationSpec(imageName: "Tidefolk-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Tidefolk-Death", frameCount: 4)
+    )
+
+    static let gloomJelly = EnemyType(
+        id: "gloomJelly", name: "Gloom Jelly",
+        hpBase: 12, hpPerFloor: 5, atkBase: 4, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Gloom Jelly-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Gloom Jelly-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Gloom Jelly-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Gloom Jelly-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Gloom Jelly-Death", frameCount: 4)
+    )
+
+    static let spinepuff = EnemyType(
+        id: "spinepuff", name: "Spinepuff",
+        hpBase: 17, hpPerFloor: 7, atkBase: 3, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Spinepuff-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Spinepuff-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Spinepuff-Attack02", frameCount: 6)],
+        hurt:  AnimationSpec(imageName: "Spinepuff-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Spinepuff-Death", frameCount: 4)
+    )
+
+    /// Boss.
+    static let anchorShark = EnemyType(
+        id: "anchorShark", name: "Anchor Shark",
+        hpBase: 20, hpPerFloor: 8, atkBase: 4, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Anchor Shark-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Anchor Shark-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Anchor Shark-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Anchor Shark-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Anchor Shark-Death", frameCount: 4)
+    )
+
+    // MARK: Level 5: The Abyss
+
+    static let riftling = EnemyType(
+        id: "riftling", name: "Riftling",
+        hpBase: 16, hpPerFloor: 7, atkBase: 4, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Riftling-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Riftling-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Riftling-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Riftling-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Riftling-Death", frameCount: 4)
+    )
+
+    static let voidEye = EnemyType(
+        id: "voidEye", name: "Void Eye",
+        hpBase: 17, hpPerFloor: 7, atkBase: 5, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Void Eye-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Void Eye-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Void Eye-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Void Eye-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Void Eye-Death", frameCount: 4)
+    )
+
+    static let voidAcolyte = EnemyType(
+        id: "voidAcolyte", name: "Void Acolyte",
+        hpBase: 19, hpPerFloor: 8, atkBase: 4, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Void Acolyte-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Void Acolyte-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Void Acolyte-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Void Acolyte-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Void Acolyte-Death", frameCount: 4)
+    )
+
+    static let shardSentinel = EnemyType(
+        id: "shardSentinel", name: "Shard Sentinel",
+        hpBase: 28, hpPerFloor: 10, atkBase: 3, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Shard Sentinel-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Shard Sentinel-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Shard Sentinel-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Shard Sentinel-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Shard Sentinel-Death", frameCount: 4)
+    )
+
+    /// Boss.
+    static let starEater = EnemyType(
+        id: "starEater", name: "Star Eater",
+        hpBase: 25, hpPerFloor: 9, atkBase: 4, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Star Eater-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Star Eater-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Star Eater-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Star Eater-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Star Eater-Death", frameCount: 4)
+    )
+
+    // MARK: Level 6: Iron Citadel
+
     static let armoredAxeman = EnemyType(
         id: "armoredAxeman", name: "Armored Axeman",
         hpBase: 20, hpPerFloor: 8, atkBase: 5, atkPerFloor: 2,
@@ -415,14 +601,97 @@ extension EnemyType {
         death: AnimationSpec(imageName: "Armored Axeman-Death", frameCount: 4)
     )
 
-    static let greatswordSkeleton = EnemyType(
-        id: "greatswordSkeleton", name: "Greatsword Skeleton",
+    static let clockworkSpider = EnemyType(
+        id: "clockworkSpider", name: "Clockwork Spider",
         hpBase: 18, hpPerFloor: 7, atkBase: 5, atkPerFloor: 2,
-        idle:    AnimationSpec(imageName: "Greatsword Skeleton-Idle",      frameCount: 6),
-        attacks: [AnimationSpec(imageName: "Greatsword Skeleton-Attack01", frameCount: 9),
-                  AnimationSpec(imageName: "Greatsword Skeleton-Attack02", frameCount: 12),
-                  AnimationSpec(imageName: "Greatsword Skeleton-Attack03", frameCount: 8)],
-        hurt:  AnimationSpec(imageName: "Greatsword Skeleton-Hurt",  frameCount: 4),
-        death: AnimationSpec(imageName: "Greatsword Skeleton-Death", frameCount: 4)
+        idle:    AnimationSpec(imageName: "Clockwork Spider-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Clockwork Spider-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Clockwork Spider-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Clockwork Spider-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Clockwork Spider-Death", frameCount: 4)
+    )
+
+    static let cogDrone = EnemyType(
+        id: "cogDrone", name: "Cog Drone",
+        hpBase: 16, hpPerFloor: 7, atkBase: 5, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Cog Drone-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Cog Drone-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Cog Drone-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Cog Drone-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Cog Drone-Death", frameCount: 4)
+    )
+
+    static let foundryWelder = EnemyType(
+        id: "foundryWelder", name: "Foundry Welder",
+        hpBase: 22, hpPerFloor: 8, atkBase: 5, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Foundry Welder-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Foundry Welder-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Foundry Welder-Attack02", frameCount: 6)],
+        hurt:  AnimationSpec(imageName: "Foundry Welder-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Foundry Welder-Death", frameCount: 4)
+    )
+
+    /// Boss.
+    static let furnaceGolem = EnemyType(
+        id: "furnaceGolem", name: "Furnace Golem",
+        hpBase: 18, hpPerFloor: 7, atkBase: 5, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Furnace Golem-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Furnace Golem-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Furnace Golem-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Furnace Golem-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Furnace Golem-Death", frameCount: 4)
+    )
+
+    // MARK: Level 7: Hell's Gate
+
+    static let magmaCrawler = EnemyType(
+        id: "magmaCrawler", name: "Magma Crawler",
+        hpBase: 24, hpPerFloor: 9, atkBase: 3, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Magma Crawler-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Magma Crawler-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Magma Crawler-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Magma Crawler-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Magma Crawler-Death", frameCount: 4)
+    )
+
+    static let imp = EnemyType(
+        id: "imp", name: "Imp",
+        hpBase: 14, hpPerFloor: 6, atkBase: 5, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Imp-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Imp-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Imp-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Imp-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Imp-Death", frameCount: 4)
+    )
+
+    static let cinderHound = EnemyType(
+        id: "cinderHound", name: "Cinder Hound",
+        hpBase: 17, hpPerFloor: 7, atkBase: 5, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Cinder Hound-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Cinder Hound-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Cinder Hound-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Cinder Hound-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Cinder Hound-Death", frameCount: 4)
+    )
+
+    static let ashKnight = EnemyType(
+        id: "ashKnight", name: "Ash Knight",
+        hpBase: 22, hpPerFloor: 9, atkBase: 4, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Ash Knight-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Ash Knight-Attack01", frameCount: 6),
+                  AnimationSpec(imageName: "Ash Knight-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Ash Knight-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Ash Knight-Death", frameCount: 4)
+    )
+
+    /// Boss.
+    static let pitLord = EnemyType(
+        id: "pitLord", name: "Pit Lord",
+        hpBase: 18, hpPerFloor: 7, atkBase: 5, atkPerFloor: 2,
+        idle:    AnimationSpec(imageName: "Pit Lord-Idle",      frameCount: 6),
+        attacks: [AnimationSpec(imageName: "Pit Lord-Attack01", frameCount: 7),
+                  AnimationSpec(imageName: "Pit Lord-Attack02", frameCount: 7)],
+        hurt:  AnimationSpec(imageName: "Pit Lord-Hurt",  frameCount: 4),
+        death: AnimationSpec(imageName: "Pit Lord-Death", frameCount: 4)
     )
 }

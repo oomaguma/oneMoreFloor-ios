@@ -1,6 +1,6 @@
 // TitleScreenView.swift
-// The title screen: pixel-art backdrop, floating logo, rising embers,
-// and the Continue / New Hero buttons.
+// The title screen: a Knight on a cliff with the clouds racing past, the
+// floating logo, and one button (Continue, or New Hero when there's no save).
 
 import SwiftUI
 
@@ -8,100 +8,64 @@ import SwiftUI
 
 struct TitleScreenView: View {
     let hasSave: Bool
-    /// A brand-new player: no save, never started the tutorial. They get one
-    /// big PLAY button (straight into a fight as the Soldier) instead of a
-    /// trip through an 8-hero picker before they've struck a single enemy.
-    /// Choosing a hero is still one tap away, just not in the way.
-    var isFirstLaunch = false
-    var onPlay: () -> Void = {}
     let onContinue: () -> Void
     let onNewHero: () -> Void
 
-    @State private var pulse  = false
-    @State private var bob    = false
-    @State private var bgZoom = false
+    @State private var bob = false
+    /// Settings > Accessibility > Motion > Reduce Motion: the scenery holds still.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
                 // Pixel-art backdrop (crisp, no smoothing) filling the screen.
-                TitleBackdrop(size: geo.size)
-                    .scaleEffect(bgZoom ? 1.06 : 1.0)   // slow Ken Burns drift
-                    .frame(width: geo.size.width, height: geo.size.height)
+                TitleBackdrop(size: geo.size, still: reduceMotion)
                     .clipped()
 
                 // Darken the bottom so the buttons stay legible.
-                LinearGradient(colors: [.clear, .black.opacity(0.6)],
+                LinearGradient(colors: [.clear, .black.opacity(0.45)],
                                startPoint: .center, endPoint: .bottom)
                     .ignoresSafeArea()
-
-                // Ambient embers rising over the backdrop (purely decorative).
-                EmberFieldView(size: geo.size)
 
                 VStack(spacing: 0) {
                     Image("title_logo")
                         .resizable()
                         .interpolation(.none)
                         .scaledToFit()
-                        // Sized to the painting, not the screen: on iPad the
-                        // screen is much wider than the art, and a logo sized
-                        // to the screen grew tall enough to cover the hero.
-                        .frame(maxWidth: min(geo.size.width, geo.size.height * TitleBackdrop.artAspect) * 0.82)
+                        // Sized from the screen's height, like the scenery, so one
+                        // logo pixel is exactly one scenery pixel on every device.
+                        // The width cap is for a very narrow window on iPad.
+                        .frame(maxWidth: min(geo.size.width * 0.92,
+                                             geo.size.height * TitleBackdrop.logoWidth))
+                        // Before the float below, so the fire moves with the logo.
+                        .background { LogoFire(still: reduceMotion) }
                         .offset(y: bob ? -6 : 6)   // gentle float
-                        .shadow(color: .black.opacity(0.55), radius: 0, x: 0, y: 3)
-                        .padding(.top, max(48, geo.size.height * 0.09))
-                        .background(
-                            // Warm glow that gently breathes behind the logo/hero.
-                            Circle()
-                                .fill(Color(red: 1.0, green: 0.55, blue: 0.2))
-                                .frame(width: 220, height: 220)
-                                .blur(radius: 80)
-                                .opacity(pulse ? 0.28 : 0.15)
-                                .offset(y: geo.size.height * 0.10)
-                        )
+                        .padding(.top, max(48, geo.size.height * 0.075))
 
                     Spacer()
 
-                    VStack(spacing: 14) {
-                        if isFirstLaunch {
-                            titleButton("PLAY", primary: true, action: onPlay)
-                            // Quiet text link, not a second big button: the
-                            // choice exists without competing with PLAY.
-                            Button {
-                                Haptics.impact(.light)
-                                onNewHero()
-                            } label: {
-                                Text("or choose your hero")
-                                    .font(Theme.Fonts.label(15))
-                                    .foregroundStyle(Theme.Palette.parchment.opacity(0.8))
-                                    .underline()
-                                    .gameShadow()
-                                    .frame(height: 36)
-                            }
+                    // One button, never two. With a saved run it's CONTINUE. NEW HERO
+                    // shows only when there's no save, because it starts everything
+                    // over, and nobody should be able to do that with a stray tap.
+                    Group {
+                        if hasSave {
+                            titleButton("CONTINUE", action: onContinue)
                         } else {
-                            if hasSave {
-                                titleButton("CONTINUE", primary: true, action: onContinue)
-                            }
-                            // With no save, New Hero is the only path in, so it gets the gold treatment.
-                            titleButton("NEW HERO", primary: !hasSave, action: onNewHero)
+                            titleButton("NEW HERO", action: onNewHero)
                         }
                     }
                     // Phone-width buttons even in the wider iPad column, so
                     // the 22pt label doesn't look lost in a long gold bar.
                     .frame(maxWidth: 420)
                     .padding(.horizontal, 32)
-                    .padding(.bottom, max(80, geo.size.height * 0.18))
+                    // Low enough to leave the scenery in view, but clear of the
+                    // swipe bar at the very bottom of the screen.
+                    .padding(.bottom, max(44, geo.size.height * 0.06))
                 }
             }
             .onAppear {
-                withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
-                    pulse = true
-                }
                 withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: true)) {
                     bob = true
-                }
-                withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) {
-                    bgZoom = true
                 }
             }
         }
@@ -109,8 +73,8 @@ struct TitleScreenView: View {
     .ignoresSafeArea()
     }
 
-    /// A chunky 3D button. `primary` is the gold "go" button; the other is stone.
-    private func titleButton(_ label: String, primary: Bool, action: @escaping () -> Void) -> some View {
+    /// The chunky, gold 3D "go" button.
+    private func titleButton(_ label: String, action: @escaping () -> Void) -> some View {
         Button {
             Haptics.impact(.medium)
             action()
@@ -118,15 +82,14 @@ struct TitleScreenView: View {
             Text(label)
                 .font(Theme.Fonts.display(22))
                 .tracking(1.5)
-                .foregroundStyle(primary ? Color.black.opacity(0.8) : Theme.Palette.parchment)
-                .shadow(color: primary ? .white.opacity(0.35) : .black.opacity(0.85), radius: 0, y: primary ? 1 : 2)
+                .foregroundStyle(Color.black.opacity(0.8))
+                .shadow(color: .white.opacity(0.35), radius: 0, y: 1)
         }
-        .buttonStyle(ChunkyButtonStyle(face: primary ? Theme.Palette.gold : Theme.Palette.stoneHi,
-                                       lip: primary ? Theme.Palette.goldDeep : .black,
+        .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.gold, lip: Theme.Palette.goldDeep,
                                        cornerRadius: 16, depth: 6))
         .frame(height: 64)
         // Paint the whole button into one flat picture before it reaches the
-        // screen. On a real iPhone Duo, the straight part of NEW HERO's black
+        // screen. On a real iPhone Duo, the straight part of an old stone button's black
         // bottom edge showed up as a solid white bar. Screenshots drew it
         // black, as it should be, so our colors were right and the likely
         // culprit is how iOS puts the button's separate layers on the display.
@@ -134,112 +97,203 @@ struct TitleScreenView: View {
         // This has to come before the glow, which spills outside the button
         // and would be cut off at the picture's edges.
         .drawingGroup()
-        .shadow(color: primary ? Theme.Palette.flame.opacity(0.45) : .clear, radius: 18)
+        .shadow(color: Theme.Palette.flame.opacity(0.45), radius: 18)
     }
 }
 
 // MARK: - Title Backdrop
 //
-// The title painting (title_bg) is 360×720, a tall 1:2 portrait made for a
-// phone. On a phone, "fill the screen" barely crops it.
+// A Knight stands on a cliff. The land around him never moves; the sky does.
 //
-// An iPad is much wider (3:4). Filling it zoomed the painting about 2.9×,
-// cropped off the arch and the glowing doorway, and pushed the hero up under
-// the logo. So on wide screens it's built differently:
+// It borrows a trick from the first Sonic games: the clouds are sliced into bands,
+// twelve of them, stacked from the top of the screen down to the horizon. The top
+// band is overhead, so its clouds are big and race by at 120 art pixels a second.
+// Each band below is farther away, so its clouds are smaller and slower, down to 8.
+// Your eye reads that difference as a huge sky.
 //
-//   [ wall tiles ][      the whole painting, full height      ][ wall tiles ]
+// Every picture is 360 art pixels tall and always fills the screen's height, so
+// a phone sees the middle and an iPad or an unfolded iPhone Duo sees more to
+// each side. The clouds repeat every 600 pixels and the widest screen shows
+// about 512, so nobody ever sees the same cloud twice at once.
 //
-// The painting is fitted to the screen height, untouched, and its brick
-// walls carry on to both edges with strips cut from the painting's own walls
-// (title_wall_left / title_wall_right, 72px wide = exactly three bricks, so
-// tiles meet each other and the painting's edges with no visible seam).
+// The art is painted by Tools/backdrops/title_scene.py.
 
 struct TitleBackdrop: View {
     let size: CGSize
+    /// Reduce Motion: the scenery stops and the cape hangs in one frame.
+    let still: Bool
 
-    /// Width ÷ height of the painting (360 / 720).
-    static let artAspect: CGFloat = 0.5
-    /// The painting's height and a wall tile's width, in art pixels.
-    private static let artPixelsHigh: CGFloat = 720
-    private static let tilePixelsWide: CGFloat = 72
+    /// The logo's width as a share of the screen's height: 149 of 360 art pixels.
+    static let logoWidth: CGFloat = 149.0 / 360
+    /// One full picture, in art pixels.
+    private static let artSize = CGSize(width: 600, height: 360)
+
+    /// Back to front: a picture and its speed in art pixels per second.
+    /// Speed 0 means it never moves: the moon and all of the land. The mist in the
+    /// valley drifts slowly between the towers and the trees.
+    private static let behindKnight: [(name: String, speed: Double)] =
+        [("sky", 0), ("stars", 1), ("moon", 0)]
+        + cloudBands
+        + [("far_peaks", 0), ("peaks", 0), ("far_clouds", 3), ("towers", 0),
+           ("mid_clouds", 5), ("hills", 0), ("pines", 0), ("low_clouds", 8),
+           ("near_pines", 0), ("cliff", 0)]
+
+    /// The twelve bands of cloud, top to bottom. Each is about three quarters the
+    /// speed of the one above it: 120, 94, 73, 57, and so on down to 8.
+    private static let cloudBands: [(name: String, speed: Double)] = (0..<12).map { band in
+        (String(format: "band%02d", band), 120 * pow(8.0 / 120, Double(band) / 11))
+    }
 
     var body: some View {
-        if size.width / size.height <= Self.artAspect {
-            // A phone: fill the screen, cropping a sliver at most.
-            Image("title_bg")
+        // Points per art pixel.
+        let scale = size.height / Self.artSize.height
+
+        ZStack {
+            ForEach(Self.behindKnight, id: \.name) { layer in
+                picture(layer.name, speed: layer.speed, scale: scale)
+            }
+            knight(scale: scale)
+            // A few leaves on the breeze, the only thing that passes in front of the Knight.
+            picture("wind", speed: 46, scale: scale)
+        }
+        .frame(width: size.width, height: size.height)
+        // Folding or unfolding an iPhone Duo changes the scale. The scrolling
+        // animations were set up for the old one, so start them over.
+        .id(size.height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)   // pure decoration
+    }
+
+    @ViewBuilder
+    private func picture(_ name: String, speed: Double, scale: CGFloat) -> some View {
+        if speed > 0 {
+            ScrollingLayer(image: "title_\(name)", loopWidth: Self.artSize.width * scale,
+                           height: size.height, seconds: Self.artSize.width / speed, still: still)
+        } else {
+            Image("title_\(name)")
                 .resizable()
                 .interpolation(.none)
-                .scaledToFill()
-                .frame(width: size.width, height: size.height)
-        } else {
-            // Wider than the painting (iPad): painting in the middle at full
-            // height, walls tiled out to the edges.
-            // Widths are rounded to whole points: an edge that lands between
-            // pixels gets blended, which showed up as faint vertical lines
-            // wherever two tiles (or a tile and the painting) met.
-            let artWidth  = (size.height * Self.artAspect).rounded()
-            let sideWidth = (size.width - artWidth) / 2
-            let tileWidth = (size.height / Self.artPixelsHigh * Self.tilePixelsWide).rounded()
-            let tileCount = Int((sideWidth / tileWidth).rounded(.up)) + 1
-            // One art pixel, in points. The painting's outermost pixel
-            // columns are a shade darker (a frame line), which showed as
-            // thin vertical stripes once walls were placed beside it. The
-            // walls overlap the painting by this much to cover them; the
-            // tiles were cut one pixel in (columns 1–72 and 287–358) so the
-            // brick pattern still lines up exactly.
-            let artPixel = size.height / Self.artPixelsHigh
-
-            ZStack {
-                Image("title_bg")
-                    .resizable()
-                    .interpolation(.none)
-                    .frame(width: artWidth, height: size.height)
-
-                HStack(spacing: 0) {
-                    // Each side is a row of tiles, pinned to the painting's
-                    // edge (trailing on the left, leading on the right) and
-                    // clipped where it runs off the screen.
-                    wall("title_wall_left", count: tileCount, tileWidth: tileWidth)
-                        .frame(width: sideWidth + artPixel, alignment: .trailing)
-                        .clipped()
-                    Spacer(minLength: 0)
-                    wall("title_wall_right", count: tileCount, tileWidth: tileWidth)
-                        .frame(width: sideWidth + artPixel, alignment: .leading)
-                        .clipped()
-                }
-            }
-            .frame(width: size.width, height: size.height)
-            // Shade the outer walls a little, so the eye stays on the doorway
-            // and the repeating bricks don't draw attention.
-            .overlay(
-                LinearGradient(stops: [
-                    .init(color: .black.opacity(0.55), location: 0),
-                    .init(color: .clear, location: 0.3),
-                    .init(color: .clear, location: 0.7),
-                    .init(color: .black.opacity(0.55), location: 1),
-                ], startPoint: .leading, endPoint: .trailing)
-            )
+                .frame(width: Self.artSize.width * scale, height: size.height)
         }
     }
 
-    /// `count` copies of a wall tile side by side, each scaled to match the
-    /// painting's on-screen pixel size.
-    private func wall(_ name: String, count: Int, tileWidth: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            ForEach(0..<count, id: \.self) { _ in
-                Image(name)
-                    .resizable()
-                    .interpolation(.none)
-                    .frame(width: tileWidth, height: size.height)
-            }
+    // MARK: The Knight
+
+    /// One frame, in art pixels. Each sprite pixel covers 4×4 of them, which keeps
+    /// the Knight as chunky as the heroes in battle.
+    private static let knightSize   = CGSize(width: 42 * 4, height: 27 * 4)
+    /// Where the middle of the Knight's picture sits, in art pixels from the
+    /// middle of the scene. This plants the boots on the cliff's edge.
+    private static let knightOffset = CGSize(width: -10, height: -23)
+
+    /// The loop is 48 frames: four breaths while the cape flaps and light runs
+    /// up the sword.
+    private func knight(scale: CGFloat) -> some View {
+        SpriteSheet(image: "title_knight", columns: 8, rows: 6,
+                    frameSize: CGSize(width: Self.knightSize.width * scale,
+                                      height: Self.knightSize.height * scale),
+                    secondsPerFrame: 0.09, still: still)
+            .offset(x: Self.knightOffset.width * scale, y: Self.knightOffset.height * scale)
+    }
+}
+
+/// The fire that burns behind the logo.
+///
+/// The flames are drawn to fit the lettering, so the picture has to line up with
+/// it exactly. Each frame is 184×132 art pixels, and the 149-pixel-wide logo sits
+/// 17 in from the left and 36 down, which leaves room for flames above, beside
+/// and curling underneath.
+private struct LogoFire: View {
+    let still: Bool
+
+    var body: some View {
+        GeometryReader { logo in
+            // Points per art pixel, worked out from the logo's size on screen.
+            let scale = logo.size.width / 149
+            SpriteSheet(image: "title_fire", columns: 8, rows: 4,
+                        frameSize: CGSize(width: 184 * scale, height: 132 * scale),
+                        secondsPerFrame: 0.07, still: still)
+                .offset(x: -17 * scale, y: -36 * scale)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)   // pure decoration
+    }
+}
+
+/// Plays a looping animation from one picture that holds every frame in a grid,
+/// read left to right, then top to bottom. It works by sliding the whole sheet
+/// behind a window one frame in size.
+private struct SpriteSheet: View {
+    let image: String
+    let columns: Int
+    let rows: Int
+    /// One frame's size on screen, in points.
+    let frameSize: CGSize
+    let secondsPerFrame: Double
+    /// Reduce Motion: hold the first frame.
+    let still: Bool
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: secondsPerFrame)) { time in
+            let tick  = Int(time.date.timeIntervalSinceReferenceDate / secondsPerFrame)
+            let frame = still ? 0 : tick % (columns * rows)
+
+            Image(image)
+                .resizable()
+                .interpolation(.none)
+                .frame(width: frameSize.width * CGFloat(columns),
+                       height: frameSize.height * CGFloat(rows))
+                .offset(x: -frameSize.width * CGFloat(frame % columns),
+                        y: -frameSize.height * CGFloat(frame / columns))
+                .frame(width: frameSize.width, height: frameSize.height, alignment: .topLeading)
+                .clipped()
+                // Frames must swap at once, never slide or blend.
+                .transaction { $0.animation = nil }
         }
     }
 }
 
-// MARK: - Title Embers
+/// One layer of scenery sliding left forever.
+///
+/// The picture holds the same scenery twice, side by side. It slides left by
+/// exactly one copy and jumps back to the start. The two copies are identical,
+/// so the jump can't be seen. (One double-width picture, rather than two images
+/// next to each other, means there's no join that could show as a thin line.)
+///
+/// It's a plain repeating animation, so iOS moves the picture on its own and
+/// none of our code runs for each frame.
+private struct ScrollingLayer: View {
+    let image: String
+    /// Width of one copy, in points.
+    let loopWidth: CGFloat
+    let height: CGFloat
+    /// How long one copy takes to go past.
+    let seconds: Double
+    let still: Bool
 
-/// Ambient embers drifting up the title screen. Purely decorative — it never
-/// intercepts touches, so the menu buttons underneath stay tappable.
+    @State private var slid = false
+
+    var body: some View {
+        Image(image)
+            .resizable()
+            .interpolation(.none)
+            .frame(width: loopWidth * 2, height: height)
+            // Centered, the double picture's join is mid-screen. Half a copy to
+            // the right puts the first copy there, the same spot the still layers use.
+            .offset(x: loopWidth / 2 - (slid ? loopWidth : 0))
+            .onAppear {
+                guard !still else { return }
+                withAnimation(.linear(duration: seconds).repeatForever(autoreverses: false)) {
+                    slid = true
+                }
+            }
+    }
+}
+
+// MARK: - Embers
+
+/// Ambient embers drifting up behind a battle overlay. Purely decorative: it
+/// never intercepts touches, so buttons underneath stay tappable.
 struct EmberFieldView: View {
     let size: CGSize
 

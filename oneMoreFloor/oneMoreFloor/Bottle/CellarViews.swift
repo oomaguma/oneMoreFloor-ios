@@ -1,12 +1,12 @@
 // CellarViews.swift
 // The cellar on screen: shelves of corked bottles, one bottle up close (still
 // alive to tilts and taps), and the picture players share. It works on every
-// iPhone; only the bottle beside the fight needs a Duo.
+// iPhone and iPad.
 
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Shelves (Prestige tab, and the CELLAR button beside the bottle)
+// MARK: - Shelves (Prestige tab)
 
 struct CellarSection: View {
     let cellar: Cellar
@@ -79,26 +79,6 @@ struct CellarSection: View {
                 .foregroundStyle(Theme.Palette.dust)
         }
         .contentShape(Rectangle())
-    }
-}
-
-// MARK: - The CELLAR button's sheet
-
-struct CellarSheet: View {
-    let cellar: Cellar
-    let filling: SlainBottle
-
-    var body: some View {
-        ScrollView {
-            CellarSection(cellar: cellar, filling: filling)
-                .padding(16)
-                .padding(.top, 14)
-        }
-        .background(Theme.Palette.abyss)
-        .environment(\.colorScheme, .dark)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationSizing(.form)
     }
 }
 

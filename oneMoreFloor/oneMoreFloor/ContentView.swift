@@ -18,8 +18,8 @@ struct ContentView: View {
     // Set only when "Change Hero" is tapped mid-run (never for the title
     // screen's "New Hero"). Lets onSelect below tell the two flows apart:
     // a mid-run swap must preserve soul shards, prestige upgrades, deepest
-    // floor ever, etc. via DungeonGame.changeCharacter(to:); a deliberate
-    // "New Hero" from the title screen is the one place a full wipe is correct.
+    // floor ever, etc. via DungeonGame.changeCharacter(to:). "New Hero" only
+    // shows on the title screen when there's no save, so it never erases one.
     @State private var pendingHeroSwap: DungeonGame? = nil
 
     var body: some View {
@@ -31,36 +31,16 @@ struct ContentView: View {
             .modifier(DuoFoldedFit())
     }
 
-    /// No save and the tutorial has never started: the very first launch.
-    /// (Players who saw the old text intro count as returning.)
-    private var isFirstLaunch: Bool {
-        selectedCharacter == nil
-            && TutorialStep.current == .strike
-            && !UserDefaults.standard.bool(forKey: "com.oneMoreFloor.seenIntro")
-    }
-
     /// Which screen is up: title, game, or character select.
     @ViewBuilder private var router: some View {
         if showTitle {
             TitleScreenView(
                 hasSave: selectedCharacter != nil,
-                isFirstLaunch: isFirstLaunch,
-                onPlay: {
-                    // First launch: skip the picker and start as the Soldier,
-                    // the balanced, easy-to-read class. Nothing to clear.
-                    selectedCharacter = .soldier
-                    Analytics.characterSelected(characterID: CharacterClass.soldier.id)
-                    withAnimation(.easeInOut(duration: 0.35)) { showTitle = false }
-                },
                 onContinue: {
                     withAnimation(.easeInOut(duration: 0.35)) { showTitle = false }
                 },
                 onNewHero: {
-                    // Remember the saved hero (if any) so the player can cancel
-                    // back to it; the save is only cleared once a new hero is
-                    // actually chosen (handled in onSelect below).
-                    previousCharacter = selectedCharacter
-                    selectedCharacter = nil
+                    // Only offered when there's no save, so there's nothing to clear.
                     withAnimation(.easeInOut(duration: 0.35)) { showTitle = false }
                 }
             )
@@ -91,7 +71,8 @@ struct ContentView: View {
                     previousCharacter = nil
                     Analytics.characterSelected(characterID: newCharacter.id)
                 },
-                isDestructiveReset: pendingHeroSwap == nil
+                isDestructiveReset: pendingHeroSwap == nil,
+                currentHeroID: previousCharacter?.id
             )
         }
     }

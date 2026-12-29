@@ -15,7 +15,7 @@ enum DuoDevice {
     // until we've already unlocked rotation. The model ID always can.
     //
     // A future Duo will have a new ID. Until it's added here, it simply
-    // behaves like every other iPhone: portrait only, no bottle.
+    // behaves like every other iPhone: portrait only, no enemy waiting.
 
     private static let duoModels: Set<String> = ["iPhone19,4"]
 
@@ -39,11 +39,11 @@ enum DuoDevice {
         }
     }
 
-    // MARK: - When the bottle shows
+    // MARK: - When the next enemy watches the fight
 
     /// True for a Duo's inner screen held sideways (951 × 669 pt). The folded
     /// outer screen is only 678 pt on its long side, so it never qualifies.
-    static func showsBottle(in size: CGSize, isDuo: Bool = isCurrent) -> Bool {
+    static func showsNextEnemy(in size: CGSize, isDuo: Bool = isCurrent) -> Bool {
         isDuo && size.width > size.height && size.width >= 800
     }
 
@@ -55,37 +55,44 @@ enum DuoDevice {
         isDuo && size.width > size.height && size.width >= 500 && size.width < 800
     }
 
-    /// Every pose where a phone-sized HUD would cover the fighters: beside the
-    /// bottle, and the closed Duo either way up (it's 466 pt wide upright,
+    /// Every pose where a phone-sized HUD would cover the fighters: open and
+    /// sideways, and the closed Duo either way up (it's 466 pt wide upright,
     /// far narrower than any unfolded pose). Works for the whole game or just
     /// its arena, so the HUD and the scene always agree.
     static func needsCompactHUD(in size: CGSize, isDuo: Bool = isCurrent) -> Bool {
         guard isDuo else { return false }
         return size.width < 500
-            || showsBottle(in: size, isDuo: isDuo)
+            || showsNextEnemy(in: size, isDuo: isDuo)
             || isFoldedSideways(in: size, isDuo: isDuo)
     }
 
-    /// The part of a dungeon scene the fighters use. Beside the bottle that's
-    /// the right half: the backdrop still fills the whole scene, so both
-    /// halves are one room. Everywhere else it's the full scene.
+    /// The part of a dungeon scene the fighters use. Where the next enemy
+    /// watches, that's the left half; the watcher stands in the right one. The
+    /// backdrop still fills the whole scene, so both halves are one room.
+    /// Everywhere else it's the full scene.
     static func fightArea(in size: CGSize, isDuo: Bool = isCurrent) -> CGRect {
-        guard showsBottle(in: size, isDuo: isDuo) else { return CGRect(origin: .zero, size: size) }
-        return CGRect(x: size.width / 2, y: 0, width: size.width / 2, height: size.height)
+        guard showsNextEnemy(in: size, isDuo: isDuo) else { return CGRect(origin: .zero, size: size) }
+        return CGRect(x: 0, y: 0, width: size.width / 2, height: size.height)
     }
 }
 
 // MARK: - Compact HUD switch
 
 extension EnvironmentValues {
-    /// True on a Duo that's closed, or open with the bottle showing. Both are
+    /// True on a Duo that's closed, or open and held sideways. Both are
     /// much shorter than a phone, so the battle HUD reads this and shrinks to
     /// leave the fighters in plain view. GameView sets it
     /// (DuoDevice.needsCompactHUD).
     @Entry var isCompactHUD = false
 
     /// True only for the closed, sideways Duo. It has even less height than
-    /// the space beside the bottle, but more width, so a few rows sit next to
+    /// half of the open, sideways one, but more width, so a few rows sit next to
     /// each other and pop-up cards shrink (see overlayCardWidth).
     @Entry var isFoldedSideways = false
+
+    /// How wide the fight's own half is on an open, sideways Duo, and 0
+    /// everywhere else. That half is a *margin* on the left: the dungeon runs
+    /// under it, and only things that belong with the fighters (their health
+    /// bars, effects and vials) are put in it on purpose.
+    @Entry var fightMargin: CGFloat = 0
 }

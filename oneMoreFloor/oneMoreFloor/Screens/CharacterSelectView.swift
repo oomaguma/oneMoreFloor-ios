@@ -1,5 +1,7 @@
 // CharacterSelectView.swift
-// Character select: picking a class (and a dynasty heir) for a new run.
+// Character select: the heroes' camp, where you pick a class (or a dynasty heir)
+// for a new run. Tap a hero to meet them, then press the gold button to choose.
+// The camp itself is drawn by HeroCampScene.swift.
 
 import SwiftUI
 import SpriteKit
@@ -29,152 +31,327 @@ struct CharacterSelectView: View {
     // prestige upgrade, and deepest-floor record, so they get a reassuring
     // message instead of the data-loss warning.
     var isDestructiveReset: Bool = true
+    var currentHeroID: String? = nil
 
+    /// The hero being looked at. Nothing is chosen until the gold button.
+    @State private var hero: CharacterClass
+    @State private var scene = HeroCampScene()
+    /// The open space between the heading and the panel, measured on screen.
+    @State private var campArea: CGRect = .zero
+
+    /// `currentHeroID` is who the player has now, so the camp opens on them.
     init(onCancel: (() -> Void)? = nil,
          onSelect: @escaping (CharacterClass) -> Void,
          dynastyContext: DynastySelectContext? = nil,
-         isDestructiveReset: Bool = true) {
+         isDestructiveReset: Bool = true,
+         currentHeroID: String? = nil) {
         self.onCancel = onCancel
         self.onSelect = onSelect
         self.dynastyContext = dynastyContext
         self.isDestructiveReset = isDestructiveReset
+        self.currentHeroID = currentHeroID
+        let startID = currentHeroID ?? dynastyContext?.retiringCharacterID
+        _hero = State(initialValue: CharacterClass.all.first { $0.id == startID } ?? .soldier)
     }
+
+    private static let space = "camp screen"
 
     var body: some View {
         GeometryReader { geo in
-            // An unfolded, sideways iPhone Duo is wide but short. Two columns
-            // hid half the heroes below the edge there, so it gets four across
-            // and all eight fit at once. Everywhere else keeps the tall,
-            // two-column grid.
-            picker(isWide: geo.size.width > geo.size.height && geo.size.width >= 800)
+            // Tall screens put the panel under the camp. Wide ones (an iPhone
+            // Duo or iPad on its side) put it on the right, which leaves the
+            // camp about as square as it is on a phone.
+            let isWide = geo.size.width > geo.size.height
+            ZStack {
+                campPicture
+                if isWide {
+                    HStack(spacing: 0) {
+                        VStack(spacing: 0) { heading(isShort: geo.size.height < 500); camp }
+                        panel(isShort: geo.size.height < 700)
+                            .frame(width: geo.size.width >= 800 ? 320 : 256)
+                            .padding(.trailing, 16)
+                    }
+                    .padding(.vertical, 8)
+                } else {
+                    VStack(spacing: 0) {
+                        heading(isShort: false)
+                        camp
+                        panel(isShort: geo.size.height < 700)
+                            .frame(maxWidth: 520)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 8)
+                    }
+                }
+            }
+            .overlay(alignment: .topLeading) { backButton }
         }
+        .coordinateSpace(.named(Self.space))
+        // At prestige this is a sheet, and its grab handle needs room up top.
+        .safeAreaPadding(.top, dynastyContext != nil ? 12 : 0)
         .preferredColorScheme(.dark)
+        .onAppear { scene.select(hero, showOff: false) }
     }
 
-    private func picker(isWide: Bool) -> some View {
-        ZStack {
-            // Atmosphere: the entrance art, dimmed way down behind the grid.
-            Theme.Palette.abyss.ignoresSafeArea()
-            // Wrapped in an overlay on a Color so the fill-scaled image can't
-            // widen the ZStack (a scaledToFill image sizes its parent otherwise).
-            Color.clear
-                .overlay(
-                    Image("bg_entrance")
-                        .resizable()
-                        .interpolation(.none)
-                        .scaledToFill()
-                )
-                .clipped()
-                .ignoresSafeArea()
-                .opacity(0.25)
-            LinearGradient(colors: [Theme.Palette.abyss.opacity(0.3), Theme.Palette.abyss],
+    // MARK: The camp
+
+    /// The painting runs to every edge of the screen, behind everything else.
+    private var campPicture: some View {
+        GeometryReader { full in
+            // The camp area was measured inside the safe area. The picture
+            // starts at the screen's real corner, so shift one onto the other.
+            let corner = full.frame(in: .named(Self.space)).origin
+            SpriteView(scene: scene)
+                .onChange(of: campArea.offsetBy(dx: -corner.x, dy: -corner.y), initial: true) { _, area in
+                    scene.update(layout: CampLayout(area: area))
+                }
+        }
+        .overlay(alignment: .top) {
+            // Settles the bright mountains down behind the heading.
+            LinearGradient(colors: [Theme.Palette.abyss.opacity(0.6), .clear],
                            startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+                .frame(height: 190)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)   // the hero buttons speak for it
+    }
 
-            VStack(spacing: 0) {
-                Text(dynastyContext != nil ? "CHOOSE NEW CHAMPION" : "CHOOSE YOUR HERO")
-                    .font(Theme.Fonts.display(26))
-                    .foregroundStyle(Theme.Palette.parchment)
-                    .gameShadow(3)
-                    .padding(.top, isWide ? 6 : 52)
-                    .padding(.bottom, isWide ? 4 : 12)
-
-                if let ctx = dynastyContext {
-                    if let bonus = ctx.pendingLegacyBonus {
-                        HStack(spacing: 6) {
-                            Image(systemName: "crown.fill")
-                                .font(.system(size: 11))
-                            Text("Retiring \(ctx.retiringCharacterName): \(bonus.description)")
-                                .font(Theme.Fonts.label(12))
-                        }
-                        .foregroundStyle(Color(red: 1.00, green: 0.80, blue: 0.25))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 16)
-                    } else {
-                        Text("\(ctx.retiringCharacterName)'s legacy already claimed.")
-                            .font(Theme.Fonts.label(12))
-                            .foregroundStyle(Color.white.opacity(0.45))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 16)
-                    }
-                } else if onCancel != nil && isDestructiveReset {
-                    Text("Warning: starting a new hero resets all progress.")
-                        .font(Theme.Fonts.label(12))
-                        .foregroundStyle(Color(red: 1.00, green: 0.45, blue: 0.25))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 16)
-                } else if onCancel != nil {
-                    Text("Your soul shards and prestige upgrades carry over.")
-                        .font(Theme.Fonts.label(12))
-                        .foregroundStyle(Color.white.opacity(0.55))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 16)
-                } else {
-                    Spacer().frame(height: 8)
-                }
-
-                ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: isWide ? 4 : 2), spacing: 12) {
-                        ForEach(CharacterClass.all) { character in
-                            CharacterCardView(
-                                character: character,
-                                legacyBonusLabel: dynastyContext != nil ? character.legacyBonus.description : nil,
-                                isCompact: isWide
-                            ) {
-                                onSelect(character)
-                            }
+    /// The names and tap areas, laid over the heroes in the picture.
+    private var camp: some View {
+        Color.clear
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { campArea = $0 }
+            .overlay {
+                GeometryReader { geo in
+                    let layout = CampLayout(area: CGRect(origin: .zero, size: geo.size))
+                    ForEach(CharacterClass.all) { hero in
+                        if let spot = CampLayout.spots[hero.id] {
+                            heroButton(hero, spot: spot, layout: layout)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, isWide ? 0 : 32)
                 }
-                // Only scrolls (and bounces) when there's more to see.
-                .scrollBounceBehavior(.basedOnSize)
             }
+    }
 
-            if let onCancel {
-                VStack {
-                    HStack {
-                        Button(action: onCancel) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.60))
-                                .padding(16)
-                        }
-                        .accessibilityLabel("Back")
-                        Spacer()
-                    }
-                    Spacer()
-                }
+    @ViewBuilder
+    private func heroButton(_ hero: CharacterClass, spot: CampLayout.Spot, layout: CampLayout) -> some View {
+        let isSelected = hero.id == self.hero.id
+        let area = layout.tapArea(for: spot)
+        // Names grow with the heroes on an iPad, but not as fast.
+        let nameSize = (isSelected ? 15.5 : 12) * max(1, min(1.7, layout.scale / 1.6))
+        // The chosen hero's name drops a little, to clear the ring at their feet.
+        let namePoint = layout.point(spot.feet.x, spot.feet.y + (isSelected ? 9 : 5))
+
+        Button { look(at: hero) } label: { Color.clear.contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .frame(width: area.width, height: area.height)
+            .position(x: area.midX, y: area.midY)
+            .accessibilityLabel("\(hero.name), \(hero.role)")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+
+        Text(hero.name)
+            .font(Theme.Fonts.display(nameSize))
+            .foregroundStyle(isSelected ? Theme.Palette.gold : Theme.Palette.parchment)
+            .gameShadow()
+            .fixedSize()
+            .position(x: namePoint.x, y: namePoint.y + nameSize * 0.6)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func look(at newHero: CharacterClass) {
+        Haptics.impact(.light)
+        hero = newHero
+        scene.select(newHero, showOff: true)
+    }
+
+    // MARK: Heading
+
+    private func heading(isShort: Bool) -> some View {
+        VStack(spacing: 5) {
+            Text(dynastyContext != nil ? "CHOOSE NEW CHAMPION" : "CHOOSE YOUR HERO")
+                .font(Theme.Fonts.display(isShort ? 21 : 26))
+                .foregroundStyle(Theme.Palette.parchment)
+                .gameShadow(3)
+            if let note {
+                Text(note.text)
+                    .font(Theme.Fonts.label(12))
+                    .foregroundStyle(note.color)
+                    .shadow(color: .black, radius: 2, y: 1)
             }
         }
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 48)      // clear of the back button
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+    }
+
+    /// What choosing a hero will cost, or give. A first-time player has nothing
+    /// to lose, so they see no note at all.
+    private var note: (text: String, color: Color)? {
+        if let ctx = dynastyContext {
+            if let bonus = ctx.pendingLegacyBonus {
+                return ("Retiring \(ctx.retiringCharacterName): \(bonus.description)", Theme.Palette.gold)
+            }
+            return ("\(ctx.retiringCharacterName)'s legacy already claimed.", Color.white.opacity(0.7))
+        }
+        guard onCancel != nil else { return nil }
+        return isDestructiveReset
+            ? ("Warning: starting a new hero resets all progress.", Color(red: 1.00, green: 0.54, blue: 0.36))
+            : ("You'll restart at floor 1. Shards and prestige upgrades stay.", Color.white.opacity(0.85))
+    }
+
+    @ViewBuilder private var backButton: some View {
+        if let onCancel {
+            Button(action: onCancel) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.Palette.parchment)
+                    .gameShadow()
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Back")
+            .padding(.leading, 6)
+        }
+    }
+
+    // MARK: Panel
+
+    /// The chosen hero's panel. Every hero's panel is laid out, invisibly, in the
+    /// same place, so it's always as tall as the tallest one. Otherwise the camp
+    /// would shift up and down as descriptions wrap to different lengths.
+    private func panel(isShort: Bool) -> some View {
+        ZStack(alignment: .top) {
+            ForEach(CharacterClass.all) { HeroPanel(hero: $0, legacy: legacy(of: $0), isShort: isShort) }
+                .hidden()
+            HeroPanel(hero: hero, legacy: legacy(of: hero), isShort: isShort)
+        }
+        .padding(.bottom, 8)
+        .overlay(alignment: .bottom) { chooseButton(isShort: isShort) }
+        .padding(14)
+        .gamePanel(tint: hero.roleColor, cornerRadius: 16)
+    }
+
+    private func legacy(of hero: CharacterClass) -> String? {
+        dynastyContext != nil ? hero.legacyBonus.description : nil
+    }
+
+    /// Change Hero, but looking at the hero the player already has. Switching
+    /// restarts the run at floor 1, which would be a nasty surprise for someone
+    /// who changed nothing, so the gold button simply goes back to the game.
+    private var isStaying: Bool {
+        onCancel != nil && !isDestructiveReset && hero.id == currentHeroID
+    }
+
+    private var chooseLabel: String {
+        let verb = dynastyContext != nil ? "PRESTIGE AS"
+            : isStaying ? "STAY AS"
+            : (onCancel != nil && !isDestructiveReset) ? "SWITCH TO" : "START AS"
+        return "\(verb) \(hero.name.uppercased())"
+    }
+
+    private func chooseButton(isShort: Bool) -> some View {
+        Button {
+            Haptics.impact(.medium)
+            if isStaying { onCancel?() } else { onSelect(hero) }
+        } label: {
+            Text(chooseLabel)
+                .font(Theme.Fonts.display(20))
+                .tracking(1)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.horizontal, 12)
+                .foregroundStyle(Color.black.opacity(0.8))
+        }
+        .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.gold, lip: Theme.Palette.goldDeep,
+                                       cornerRadius: 14, depth: 5))
+        .frame(height: HeroPanel.buttonHeight(isShort: isShort))
     }
 }
 
-struct CharacterCardView: View {
-    let character: CharacterClass
-    let onTap: () -> Void
-    var legacyBonusLabel: String? = nil
-    /// A shorter card, for where the whole grid has to fit on screen.
-    var isCompact = false
+// MARK: - Hero Panel
 
-    @State private var previewScene: IdlePreviewScene
+/// Who a hero is and what they do. It leaves an empty strip at the bottom for
+/// the gold button, which stays put while the words above it change.
+private struct HeroPanel: View {
+    let hero: CharacterClass
+    let legacy: String?
+    let isShort: Bool
 
-    init(character: CharacterClass, legacyBonusLabel: String? = nil, isCompact: Bool = false,
-         onTap: @escaping () -> Void) {
-        self.character = character
-        self.legacyBonusLabel = legacyBonusLabel
-        self.isCompact = isCompact
-        self.onTap = onTap
-        _previewScene = State(initialValue: IdlePreviewScene(idleSpec: character.idle))
+    static func buttonHeight(isShort: Bool) -> CGFloat { isShort ? 48 : 58 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: isShort ? 6 : 9) {
+            HStack {
+                Text(hero.name)
+                    .font(Theme.Fonts.display(22))
+                    .foregroundStyle(Theme.Palette.parchment)
+                    .gameShadow()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Spacer(minLength: 8)
+                Text(hero.role)
+                    .font(Theme.Fonts.label(12))
+                    .foregroundStyle(hero.roleColor)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(hero.roleColor.opacity(0.18), in: Capsule())
+            }
+
+            Text(hero.description)
+                .font(Theme.Fonts.body(13))
+                .foregroundStyle(Color.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("\(Text(hero.signatureAbility.name + ":").foregroundStyle(Theme.Palette.parchment).bold()) \(hero.signatureAbility.blurb)")
+                .font(Theme.Fonts.body(13))
+                .foregroundStyle(Color.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 6) {
+                stat("HP", hero.baseHP, Theme.Palette.life)
+                stat("ATK", hero.baseATK, Theme.Palette.flame)
+                stat("DEF", hero.baseDEF, Theme.Palette.frost)
+                if hero.baseRegen > 0 { stat("RGN", hero.baseRegen, Theme.Palette.gold) }
+            }
+
+            if let legacy {
+                Label("Legacy when retired: \(legacy)", systemImage: "crown.fill")
+                    .font(Theme.Fonts.label(12))
+                    .foregroundStyle(Theme.Palette.gold)
+            }
+
+            Spacer(minLength: 0)
+                .frame(height: Self.buttonHeight(isShort: isShort))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var roleColor: Color {
-        switch character.role {
+    private func stat(_ label: String, _ value: Int, _ color: Color) -> some View {
+        VStack(spacing: 0) {
+            Text(label)
+                .font(Theme.Fonts.label(10))
+                .foregroundStyle(Color.white.opacity(0.6))
+            Text("\(value)")
+                .font(Theme.Fonts.number(17))
+                .foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 3)
+        .background(Color.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Role colors
+
+extension CharacterClass {
+    /// Tints the ring at the hero's feet and their panel.
+    var roleColor: Color {
+        switch role {
         case "Tank", "Paladin": return Color(red: 0.35, green: 0.60, blue: 1.00)
         case "Warrior", "Duelist", "Skirmisher": return Color(red: 1.00, green: 0.45, blue: 0.25)
         case "Ranger": return Color(red: 0.30, green: 0.85, blue: 0.45)
@@ -182,84 +359,5 @@ struct CharacterCardView: View {
         case "Healer": return Color(red: 0.95, green: 0.82, blue: 0.30)
         default: return .white
         }
-    }
-
-    var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 8) {
-                // The hero on a glowing pedestal in its role color.
-                ZStack {
-                    RadialGradient(colors: [roleColor.opacity(0.35), .clear],
-                                   center: .center, startRadius: 4, endRadius: isCompact ? 62 : 80)
-                    Ellipse()
-                        .fill(Color.black.opacity(0.45))
-                        .frame(width: 90, height: 14)
-                        .offset(y: 26)
-                    SpriteView(scene: previewScene, options: [.allowsTransparency])
-                }
-                .frame(height: isCompact ? 124 : 150)
-                .frame(maxWidth: .infinity)
-                .clipped()
-
-                HStack(alignment: .firstTextBaseline) {
-                    Text(character.name)
-                        .font(Theme.Fonts.label(15))
-                        .foregroundStyle(Theme.Palette.parchment)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Spacer()
-                    Text(character.role)
-                        .font(Theme.Fonts.label(10))
-                        .foregroundStyle(roleColor)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(roleColor.opacity(0.15))
-                        .clipShape(Capsule())
-                }
-
-                // A fixed number of lines, so every card in the grid is the same height.
-                Text(character.description)
-                    .font(Theme.Fonts.body(11))
-                    .foregroundStyle(Color.white.opacity(0.60))
-                    .lineLimit(isCompact ? 2 : 3, reservesSpace: true)
-
-                Divider().background(Color.white.opacity(0.10))
-
-                HStack(spacing: 0) {
-                    statPill("HP", "\(character.baseHP)", Theme.Palette.life)
-                    statPill("ATK", "\(character.baseATK)", Theme.Palette.flame)
-                    statPill("DEF", "\(character.baseDEF)", Theme.Palette.frost)
-                    if character.baseRegen > 0 {
-                        statPill("RGN", "\(character.baseRegen)", Color(red: 0.95, green: 0.82, blue: 0.30))
-                    }
-                }
-
-                if let bonus = legacyBonusLabel {
-                    HStack(spacing: 4) {
-                        Image(systemName: "crown.fill")
-                            .font(.system(size: 9))
-                        Text(bonus)
-                            .font(Theme.Fonts.label(10))
-                    }
-                    .foregroundStyle(Color(red: 1.00, green: 0.75, blue: 0.15))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .padding(14)
-            .gamePanel(tint: roleColor.opacity(0.55), cornerRadius: 16)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func statPill(_ label: String, _ value: String, _ color: Color) -> some View {
-        VStack(spacing: 2) {
-            Text(label)
-                .font(Theme.Fonts.label(8))
-                .foregroundStyle(Color.white.opacity(0.50))
-            Text(value)
-                .font(Theme.Fonts.label(12))
-                .foregroundStyle(color)
-        }
-        .frame(maxWidth: .infinity)
     }
 }

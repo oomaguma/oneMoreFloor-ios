@@ -63,7 +63,9 @@ The captions carry the store page; lead with the hook, not features.
 Apple takes a separate set for each of the Duo's screens, up to 10 images each, with no transparency.
 Adding them puts a "made for iPhone Duo" badge on the product page. They become required in April 2027
 for apps built with the iOS 27.1 SDK or later.
-- **Inner screen** (2853 × 2007, unfolded and sideways): the bottle leads, because no other iPhone shows it beside the fight.
+- **Inner screen** (2853 × 2007, unfolded and sideways): the next enemy should lead, because no other iPhone shows it.
+  **Retake before uploading:** the current "Keep the Slain" shot shows the bottle that used to stand beside the fight, and the
+  other captures have the fight on the right. It's on the left now, with the next enemy on the right.
   Order: Keep the Slain, Line the Shelves, Push Your Luck, Raid for Glory, Grow Stronger, Descend the Dungeon.
 - **Outer screen** (1398 × 2034, closed and upright): Battles on Auto, Push Your Luck, Raid for Glory, Hunt for Loot, One More Floor?
 - Upload the captioned files in `AppStore/Marketing/iPhone-Duo-inner` and `iPhone-Duo-outer`. The raw captures in
