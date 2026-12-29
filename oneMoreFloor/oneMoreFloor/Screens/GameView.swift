@@ -75,7 +75,7 @@ struct GameView: View {
         let initialEnemy = g.currentEnemyType ?? EnemyType.slime
         _game = State(initialValue: g)
         _combatScene = State(initialValue: CombatScene(hero: character.wearing(g.heroLook), initialEnemy: initialEnemy, initialZoneID: g.currentZone.id,
-                                                               initialFloor: g.currentFloor))
+                                                               initialFloor: g.sceneryFloor))
     }
 
     /// The game, fitted to the screen. Only the iPhone Duo needs any fitting.
@@ -215,7 +215,7 @@ struct GameView: View {
             // minute that decides whether a new player sticks around. (No-op if a
             // fight is already in progress.)
             game.immediateSpawn()
-            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
+            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.sceneryFloor)
             if let enemy = game.currentEnemyType { showFighters(enemy) }
             combatScene.playHeroIdle()
 
@@ -260,12 +260,12 @@ struct GameView: View {
             game.onMonsterSpawn  = { enemy in
                 showFighters(enemy)
                 // A boss walking in gets a bass hit, so the moment lands.
-                if DungeonGame.isBoss(floor: game.currentFightFloor) { SoundManager.shared.play("boss_arrives") }
+                if game.isBossFloor(game.currentFightFloor) { SoundManager.shared.play("boss_arrives") }
             }
             game.onMonsterHurt   = { combatScene.playEnemyHurt() }
             game.onMonsterAttack = { combatScene.playEnemyAttack() }
             game.onMonsterDeath  = {
-                if DungeonGame.isBoss(floor: game.currentFightFloor) { startBossFall() } else { combatScene.playEnemyDeath() }
+                if game.isBossFloor(game.currentFightFloor) { startBossFall() } else { combatScene.playEnemyDeath() }
             }
 
             game.onHeroDamageTaken    = { dmg  in combatScene.showHeroDamage(dmg) }
@@ -314,7 +314,7 @@ struct GameView: View {
                     offlineSummary = summary
                 }
             }
-            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
+            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.sceneryFloor)
             if let enemy = game.currentEnemyType { showFighters(enemy) }
             combatScene.playHeroIdle()
         }
@@ -398,7 +398,7 @@ struct GameView: View {
                 // on AUTO the hero climbed from floor 36 to 41 behind it,
                 // boss included, and could just as easily have died there.
                 let waitingOnPlayer = game.pendingFloorEvent != nil || adManager.isShowingAd
-                    || offlineSummary != nil
+                    || offlineSummary != nil || game.farewell != nil
                 if !isFading && !game.pendingRestSite && !game.isHordeInTheWay && !menuOpen && !waitingOnPlayer {
                     game.tick()
                 }
@@ -412,7 +412,7 @@ struct GameView: View {
         Task {
             try? await Task.sleep(for: .milliseconds(600))
             game.immediateSpawn()
-            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
+            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.sceneryFloor)
             combatScene.playHeroIdle()
             withAnimation(.easeIn(duration: 0.45)) { spriteOpacity = 1 }
             try? await Task.sleep(for: .milliseconds(450))
@@ -433,7 +433,8 @@ struct GameView: View {
         // Asked directly: this runs from a callback made when the screen first
         // appeared, so the @Environment value in it could be out of date.
         let calm = UIAccessibility.isReduceMotionEnabled
-        let timing = combatScene.playBossDeath(calm: calm)
+        // The Keeper has just fallen: this one gets its own way of leaving.
+        let timing = combatScene.playBossDeath(calm: calm, farewell: game.isEndingPending ? .release : nil)
         bossFall = Task {
             try? await Task.sleep(for: .seconds(timing.impact))
             guard !Task.isCancelled else { return }
@@ -456,7 +457,18 @@ struct GameView: View {
         combatScene.endBossDeath()
         isBossFalling = false
         celebrateBoss()
+        // After the Keeper there's no next floor to fade to, only the ending.
+        guard !game.isEndingPending else { return }
         if game.pendingDrop != nil { announceDrop() }
+        fadeToNextFloor()
+    }
+
+    /// ONE MORE FLOOR: past the ending and on into Endless. The floor number
+    /// stays the same (it only stops being the last), so the usual "new floor"
+    /// fade doesn't run by itself.
+    private func descendIntoEndless() {
+        isFading = true
+        game.continueIntoEndless()
         fadeToNextFloor()
     }
 
@@ -551,6 +563,16 @@ struct GameView: View {
                 .accessibilityLabel("The boss falls")
                 .accessibilityHint("Skips to your rewards")
                 .accessibilityAddTraits(.isButton)
+        } else if game.isEndingPending {
+            EndingOverlay(hero: game.character.wearing(game.heroLook),
+                          finishedIDs: game.journeyRecord.finishedHeroIDs,
+                          looks: game.journeyRecord.looks,
+                          falls: game.knownFalls,
+                          shards: game.prestigeShardValue(),
+                          onNextHero: { onChangeCharacter(game) },
+                          onEndless: descendIntoEndless)
+        } else if let leaving = game.farewell {
+            FarewellOverlay(leaving: leaving) { game.farewell = nil }
         } else if let victory = game.pendingBossVictory {
             BossVictoryOverlay(victory: victory) { game.dismissBossVictory() }
         } else if let zone = game.pendingZoneUnlock {
@@ -720,13 +742,15 @@ struct GameView: View {
         let menuOpen = selectedTab != .battle || showStore || showSettings
         let isResting = menuOpen || game.pendingRestSite || game.isGameOver
             || game.hordeOutcome != nil || offlineSummary != nil
+            || game.isEndingPending || game.farewell != nil
         // A falling boss keeps its tune, turned down. The game has already moved on
         // by then: the next floor is set and the camp is waiting behind the scenes.
         return RunMusic.cue(zoneID: game.currentZone.id,
-                            isBossFloor: isBossFalling || DungeonGame.isBoss(floor: game.currentFloor),
+                            isBossFloor: isBossFalling || game.isBossFloor(game.currentFloor),
                             isStampede: game.horde != nil,
                             isResting: isResting && !isBossFalling,
-                            isBigMoment: isBossFalling || game.pendingBossVictory != nil,
+                            isBigMoment: isBossFalling || game.pendingBossVictory != nil
+                                || game.isEndingPending || game.farewell != nil,
                             isAdPlaying: adManager.isShowingAd)
     }
 
@@ -778,7 +802,7 @@ struct GameView: View {
             canAffordUpgrade: game.canAffordAnyUpgrade,
             hasBoughtUpgrade: game.hasBoughtAnyUpgrade,
             abilityReady: game.canUseAbility,
-            hasFallenBefore: !game.fallenHeroes.isEmpty)
+            hasFallenBefore: game.hasFallenBefore)
     }
 
     private func hintSeen(_ hint: GameHint) -> Bool {
@@ -831,24 +855,32 @@ struct GameView: View {
     /// Schedule at most one local notification for this trip to the background:
     ///   • the hero is predicted to die while away → "fell in the dungeon"
     ///     (skipped for Remove Ads buyers: they get a free revive offline)
+    ///   • they'll reach THE LAST FLOOR → "the last door", where they wait
     ///   • otherwise → the "camp report" when the offline window runs out.
     /// Never scheduled on the game-over screen (nothing is happening offline)
     /// or when notifications are switched off in Settings.
     private func scheduleAwayNotification() {
         guard notificationsEnabled, !game.isGameOver else { return }
         let name = game.character.name
-        if let seconds = game.estimatedSecondsUntilFirstDeath() {
+        switch game.awayForecast() {
+        case .falls(let seconds):
             if !StoreManager.shared.hasPurchasedRemoveAds {
                 NotificationManager.shared.scheduleDeathNotification(in: seconds, characterName: name)
             }
-        } else {
+        case .reachesLastDoor(let seconds):
+            NotificationManager.shared.scheduleLastDoor(in: seconds, characterName: name)
+        case .keepsClimbing:
             NotificationManager.shared.scheduleCampReport(in: DungeonGame.offlineCapSeconds, characterName: name)
+        case nil:
+            break   // nothing is happening out there
         }
     }
 
     // True whenever any full-screen overlay is displayed, so the item drop banner stays hidden
     private var isAnyFullScreenOverlayActive: Bool {
         isBossFalling ||
+        game.isEndingPending ||
+        game.farewell != nil ||
         game.pendingBossVictory != nil ||
         game.pendingZoneUnlock != nil ||
         game.isGameOver ||
@@ -871,7 +903,9 @@ struct GameView: View {
         case .hero:
             HeroTabView(game: game)
         case .prestige:
-            PrestigeTabView(game: game, combatScene: combatScene, onChangeCharacter: { onChangeCharacter(game) })
+            PrestigeTabView(game: game, combatScene: combatScene,
+                            onChangeCharacter: { onChangeCharacter(game) },
+                            onRetired: { selectedTab = .battle })   // the goodbye is on the battle screen
         case .quests:
             QuestsTabView(game: game)
         case .battle:

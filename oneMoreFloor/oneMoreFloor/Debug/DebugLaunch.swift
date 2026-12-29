@@ -81,7 +81,11 @@ extension DungeonGame {
         }
 
         // -debugEnemy <id>: meet one particular enemy.
-        if let id = args.string(forKey: "debugEnemy") { debugMeet(id) }
+        // "keeper" goes to THE LAST FLOOR; with -debugWeak YES, one strike
+        // from the ending.
+        if let id = args.string(forKey: "debugEnemy") {
+            if id == "keeper" { debugMeetKeeper(weak: args.bool(forKey: "debugWeak")) } else { debugMeet(id) }
+        }
 
         // -debugHorde <floor>: straight to the stand or hide card. With
         // -debugDrums YES, one floor of drums first, and the horde on the next.

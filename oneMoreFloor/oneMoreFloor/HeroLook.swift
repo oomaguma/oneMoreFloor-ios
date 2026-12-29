@@ -15,7 +15,7 @@
 
 import Foundation
 
-struct HeroLook: Hashable {
+struct HeroLook: Hashable, Codable {
     var armor:  ItemRarity = .common
     var weapon: ItemRarity = .common
 

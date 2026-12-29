@@ -75,7 +75,7 @@ struct SlainBottleTests {
         #expect(game.cellar.bottles.first?.bossSlots.count == 5)
         game.save()
 
-        DungeonGame.clearSave(in: defaults)   // what New Hero does
+        DungeonGame.clearSave(in: defaults)   // what ERASE PROGRESS does
         let next = DungeonGame(character: CharacterClass.all[1], defaults: defaults)
         #expect(next.cellar == game.cellar)
         #expect(next.slainBottle.enemyIDs.isEmpty)

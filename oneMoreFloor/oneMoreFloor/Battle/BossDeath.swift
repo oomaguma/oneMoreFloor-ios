@@ -68,6 +68,9 @@ struct MashGuard {
 /// The way a boss's pieces leave the room.
 enum BossFarewell: CaseIterable {
     case leaves, bones, dust, bubbles, implosion, explosion, embers
+    /// The Keeper, at the end of a journey. It borrows an ordinary monster's body,
+    /// so no enemy id leads here: GameView asks for this one by name.
+    case release
 
     init(enemyID: String) {
         switch enemyID {
@@ -96,6 +99,7 @@ enum BossFarewell: CaseIterable {
         case .implosion: return UIColor(red: 0.72, green: 0.45, blue: 1.0, alpha: 1)
         case .explosion: return UIColor(Theme.Palette.flame)
         case .embers:    return UIColor(Theme.Palette.ember)
+        case .release:   return UIColor(Theme.Palette.gold)
         }
     }
 
@@ -119,7 +123,13 @@ enum BossFarewell: CaseIterable {
         // Pieces don't all let go at once. Most bodies come apart in a random
         // patter; the Pit Lord catches fire at the feet and burns upward.
         let height = min(1, max(0, (start.y - floor) / 70))
-        let wait: CGFloat = self == .embers ? height * 0.35 + a * 0.15 : a * 0.3
+        // The Keeper goes the other way: head first, like a weight coming off.
+        let wait: CGFloat
+        switch self {
+        case .embers:  wait = height * 0.35 + a * 0.15
+        case .release: wait = (1 - height) * 0.35 + a * 0.15
+        default:       wait = a * 0.3
+        }
         let t = min(1, max(0, (time - wait) / (1 - wait)))
 
         // The room has depth, so what lands is spread over the floor, front to
@@ -166,6 +176,12 @@ enum BossFarewell: CaseIterable {
             at.y += t * t * (35 + 55 * b)
             alpha = 1 - t * t
             tint = min(1, t * 4)
+        case .release:
+            // Gold, and straight up. Free to go at last.
+            at.x += sin(t * 4 + a * 6.28) * 3 * t
+            at.y += t * t * (90 + 70 * b)
+            alpha = 1 - t * t
+            tint = min(1, t * 3)
         }
         return Pose(position: at, alpha: alpha, tint: tint)
     }

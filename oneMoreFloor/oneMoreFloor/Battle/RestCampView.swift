@@ -106,6 +106,7 @@ struct RestCampView: View {
                 .foregroundStyle(Theme.Palette.parchment)
                 .gameShadow(3)
             Text(banking.map { "+\($0.formatted()) gold banked, health full" }
+                 ?? (game.isOnLastFloor ? "The door only opens one way." : nil)
                  ?? CampLine.text(floor: game.currentFloor, hero: game.character.name,
                                   health: game.heroHp, maxHealth: game.heroMaxHp))
                 .font(Theme.Fonts.label(13))
@@ -302,7 +303,7 @@ enum CampLine {
         if health * 8 < maxHealth {
             return "\(health) health left when the boss dropped. The \(hero) has decided not to mention it."
         }
-        return byLevel[DungeonGame.zone(forFloor: floor - 1).id] ?? ""
+        return byLevel[Journey.zone(forFloor: floor - 1, mode: .endless).id] ?? ""
     }
 
     static let byLevel = [

@@ -327,7 +327,6 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **`RunMusic.cue` is the one place that picks a tune.** The music dips while a boss falls and for the victory card after it, and goes silent for ads. It shares the title's Music switch, which now works mid-run.
 - Tunes stream from disk, two laps ahead, because one unpacked is about 27 MB. All sixteen add about 17 MB to the app.
 - Tests: `RunMusicTests`.
-- [ ] When hero endings land: add them to `isBigMoment` in the same place.
 
 **3n. Hold to upgrade (2026-12-28)**
 - [x] **Hold a gold upgrade's buy button to keep buying** (`Theme/HoldToBuy.swift`). A tap still buys one level. After 0.4 s of holding, levels come one by one, each gap 10% shorter, from about 4 a second up to 20. It stops when the finger lifts or slides off, when the list scrolls, or when the gold runs out. Gold upgrades have no max level.
@@ -415,6 +414,232 @@ Started early (2026-06-22, by request — both rewarded, both reinforce the loop
 Still to do:
 - ~~Boss-victory double-gold~~ dropped (2026-12-18): boss gold joins the at-risk pot, and the rest card's double-the-pot ad comes up a second later and already doubles it. A second ad there would mostly move views from double-the-pot and stack two ad prompts every 10 floors.
 - Re-tune "Remove Ads" and "Night Watch" around the banking loop.
+
+### Phase 5 — Journeys, Endless and hero stories — 🚧 step 1 built, steps 2 on still to come
+
+Agreed with Josh on 2026-12-28, and step 1 ships in 2.1.0. **Decided:** 70 numbered floors, then THE LAST FLOOR. Endless opens after the first ending. The Keeper story is in.
+
+**Step 1 so far (2026-12-28), in `Journey/`:**
+- [x] Rules: `RunMode`, `Journey.zone(forFloor:mode:)`, `Journey.strength`. In code THE LAST FLOOR is floor 71 of a journey; anything shown to players goes through `DungeonGame.floorLabel`.
+- [x] The Keeper (a nameless one, in an Armored Skeleton's body with the Hell's Gate boss's strength), no REST once the last camp is behind you, and `finishJourney()`. Finishing banks the pot and earns the hero's legacy bonus.
+- [x] `JourneyRecord` (finished heroes, Endless unlocked) in its own storage. Save format v15, with old runs adopted by `adoptPreJourneyRun()`.
+- [x] Away progress stops at the last door. `awayForecast()` and `NotificationManager.scheduleLastDoor` are ready for it.
+- [x] The title screen shows only CONTINUE with a save, and only NEW HERO without one (Josh's call). Heroes change with CHANGE HERO in the Prestige tab. ERASE PROGRESS is in Settings. Retiring early no longer earns a legacy bonus.
+- [x] The JOURNEY / ENDLESS card in the Prestige tab, `EndingOverlay`, and draft endings (`HeroEnding.swift`, Josh to edit).
+- [x] Blazing pixel fire behind every ending (`Theme/PixelFire.swift`). It follows the title logo's fire: same colors, wind and speed, all set in `FireLook`, so change both together. Matched to the repainted fire of `9cedf88` (`Tools/backdrops/title_fire.py`); its curved underside isn't needed here, where the fire runs off the bottom of the screen. The 32 frames are worked out when the screen opens, off the main thread. Reduce Motion shows one still frame.
+- [x] Tests: `JourneyTests`. The offline-window tests in `SaveStateTests` now run in Endless, because a journey stops at the last door.
+- [x] **Every new hero starts with nothing** (Josh, 2026-12-28: "No shards, no money, no gear, nothing."). See "Starting with nothing" below. `usesCarriedPower` decides whether shards, shard upgrades and legacy bonuses count; every shard effect reads `shardUpgradeLevel(_:)`, so none slips through. Gold and gear wait in the `Vault`.
+- [x] **Battle screen:** `EndingOverlay` while `isEndingPending`, the hero picker from NEXT HERO, `floorLabel` in the header, no REST in front of the Keeper, Hell's Gate's boss room for THE LAST FLOOR (`sceneryFloor`), the last-door notification.
+- [x] **The finish:** the Keeper falls in slow motion and leaves as gold light (`BossFarewell.release`, built on the `boss-death` branch). Then the hero stands in front of the fire while the story appears line by line, then their falls, their legacy bonus, and their portrait lighting up among the eight. A tap shows the rest at once. Reduce Motion and VoiceOver get the whole page right away.
+- [x] **Turning back:** retiring early gets a short goodbye (`FarewellOverlay`) and a place in the Hall, but no ending and no legacy bonus.
+- [x] **Hero looks:** the ending, the goodbye and the eight portraits show heroes in their own gear. The outfit a hero finished in is saved in `JourneyRecord.looks`, ready for the Keeper in step 3.
+- [ ] Play-test the Keeper. Its strength has only been simulated.
+- To see the ending: `-debugEnemy keeper -debugWeak YES`, then strike once.
+
+#### The short answer
+
+Yes, it's a good trade, on one condition: endless opens after the **first** hero finishes, not after all eight. Today's game already is an endless mode, since Hell's Gate starts at floor 61 and never stops. So we aren't taking anything away. We're adding an ending in front of it.
+
+The design:
+
+* A hero's journey is **70 floors**, ending with the Hell's Gate boss, and then one more: **THE LAST FLOOR**. It has no number.
+* The first ending unlocks **Endless** for good, for every hero.
+* Each hero who finishes becomes the **Keeper** of the dungeon, and the next hero has to beat them on THE LAST FLOOR.
+* The game writes a short **tale** of every run from what really happened in it. The Keeper quotes your own tale back at you.
+* Finishing all eight reveals why the dungeon always has one more floor.
+
+#### The story: why finish with everyone
+
+##### The secret
+
+Whoever reaches the bottom can't leave. The dungeon makes them its Keeper and builds itself deeper out of their story. That's why there is always one more floor: every floor is someone who got there first.
+
+So you finish with the Knight and win. Then you start the Wizard, climb down 70 floors, take one more, and the Knight is standing there. It's *your* Knight, and he remembers how you played him.
+
+That gives four reasons to do the next hero:
+
+* **You left someone down there.** The final boss is your own last finisher, and beating them sets them free.
+* **Each ending answers a different question.** Every hero came down for their own reason, and each ending gives one piece of the secret.
+* **A permanent reward.** The hero's legacy bonus (already in the game) is earned by finishing.
+* **The eighth ending is different.** The last hero is offered the Keeper's place, with nobody left to come and free them.
+
+It's also cheap. Heroes and enemies use the same kind of animation data, so a hero can stand on the enemy side without new art. Your very first journey ends against a nameless Keeper, drawn with a monster the game already has.
+
+##### The eight heroes
+
+These are first drafts for you to edit. Each has a reason to go down and a piece of truth at the bottom.
+
+* **Soldier:** following the orders of a captain who never came back. *Truth: the orders were written after the captain was already the Keeper.*
+* **Knight:** sworn to seal the dungeon. *Truth: it can't be sealed from outside.*
+* **Knight Templar:** looking for a holy relic. *Truth: the relic is a Keeper's armor, and it fits.*
+* **Swordsman:** wants an opponent worth losing to. *Truth: the dungeon picks its Keepers. It has been watching him.*
+* **Lancer:** looking for a missing sister. *Truth: she made it to the bottom once. One of the floors is her.*
+* **Archer:** hunting the thing that took her village. *Truth: the monsters are running from the deep too.*
+* **Wizard:** wants to know how deep it goes. *Truth: exactly as deep as the number of people who asked.*
+* **Priest:** came to bury the dead properly. *Truth: nobody down here is dead. They're waiting to be relieved.*
+
+The heroes can finish in any order, so no ending may depend on another one. Only the eighth is special, whoever it turns out to be.
+
+**The last page (eighth ending, draft):**
+
+> Seven came before you, and you sent every one of them home.
+> The chair is empty. The dungeon is very quiet, and it is asking.
+> You sit down. Somewhere far above, a door opens, and someone says: *just one more floor.*
+
+##### The tale generator
+
+This is the "unlimited stories, little code" part. During a run the game notes **deeds**: small facts, not text.
+
+* The hero, the floor, and the zone
+* Your **nemesis**: the monster that has killed this hero the most
+* The closest call: the lowest health you survived on
+* The greediest moment: the biggest pot, and whether you banked it or lost it
+* Camps skipped, raids won or fled, altars gambled on, the best item found
+
+A tale is an opening, two deeds, and a closing. Each line says which facts it needs, and the game picks from the ones that fit, most unusual first, avoiding lines you saw recently.
+
+With only 10 openings, 24 deed lines and 10 closings, that's 27,600 combinations before your own numbers and names go in. To be straight with you, a heavy player will start to recognize lines after a few dozen tales. New lines are just more text in one file, so that's easy to keep topping up.
+
+Where tales appear, always short and always skippable:
+
+* **At camp:** one line.
+* **When you fall:** two sentences on the tombstone, which is already shareable.
+* **When you finish:** the full tale, then the hero's handwritten ending.
+* **On THE LAST FLOOR:** one line from the Keeper about the run that put them there.
+
+##### Sample tales
+
+The events here are made up, but the game would have every one of these facts.
+
+**A fall, on the tombstone**
+
+> The Wizard walked past two camps with 1,240 gold on his back. On floor 38 a Werebear explained why the camps are there.
+
+**A fall to a nemesis**
+
+> Skeleton Archers have now killed this Lancer six times. The seventh time, she got close enough to learn that they laugh.
+
+**A quiet line at camp**
+
+> Four health left when the Orc Rider dropped. The Priest calls it faith. His hands are still shaking.
+
+**A finished journey**
+
+> The Knight went down to seal the dungeon. It took nineteen lives and one Ancient Plate Mail.
+> At the Iron Citadel he stood with nine health and did not rest. In the Abyss he gambled on a strange altar, and it cursed him, and he laughed.
+> On the last floor the door closed behind him. He had always meant to seal it. He had only been wrong about which side he'd be on.
+
+**That Knight, met later by your Wizard**
+
+> "Nineteen times I died getting here. You look like you'll need twenty."
+
+##### Why not AI-written stories
+
+I'd skip it for now.
+
+* **Apple's on-device AI** is free and works offline, but only on phones with Apple Intelligence. The game supports iOS 18.6, so some players' phones won't have it. We'd need the handwritten version anyway.
+* **Online AI** costs money for every story, fails without a connection, and sends play data to a server, which means changing the privacy policy.
+* Either one can write something off, wrong, or bland, and nobody checks it before a player reads it.
+
+The deeds would also be the right input for AI later, so this choice closes no doors.
+
+#### The journey
+
+##### Why 70 floors and then one more
+
+Seventy is the whole map: seven zones of 10 floors, so every zone gets its boss and all seven new backgrounds get seen. As a bare number it looks random, though, so the ending isn't a number. After the Hell's Gate boss the floor counter just says **THE LAST FLOOR**, and the Keeper is waiting. It's the game's title paying off.
+
+A hundred was the other option. It would need three more zones, or a Hell's Gate 40 floors long, so 100 stays a milestone in Endless.
+
+THE LAST FLOOR should feel like its own place. Step 1 can use the Hell's Gate boss room until it has its own art.
+
+ I simulated journeys using the game's real combat numbers:
+
+* **First hero to floor 50:** about 1.5 to 3 hours of active play
+* **First hero to floor 70:** about 2 to 5 hours
+* **First hero to floor 100:** about 3 to 7 hours
+
+Going to 70 adds up to about two hours over stopping at 50, and lands on a real climax. The simulation is simplified (no floor events or raids), so trust the comparisons more than the exact hours. For the later heroes below, I assumed half of each finish's shards get spent.
+
+##### Problem 1: later heroes would be a walkover (solved: start with nothing)
+
+Gear and soul shards used to carry over. Josh retired a maxed hero on floor 192 and said restarting "felt like cheating". The simulation agrees: a maxed player reaches the ending in about three minutes, and stronger enemies don't fix it. At double strength it's still three minutes, and at four times it's five hours, because it depends entirely on what you own.
+
+**Starting with nothing.** A new hero's journey starts with no gold, gear, shards, shard upgrades or legacy bonuses.
+
+* **Nothing is lost.** Gold and gear wait in the vault. Shards, shard upgrades and legacy bonuses stay owned and simply don't count. It all comes back in Endless, whether that's a new run or carrying on after an ending.
+* **Falling isn't starting over.** RESTART keeps the gold, upgrades and gear this journey has earned.
+* **No PRESTIGE button on a journey**, only RETIRE. It would take your gear and give back shards you can't use yet.
+* **Shards earned on a journey** can be spent any time, and count in Endless. The Prestige tab says so.
+* **The daily crate** is sized by this journey's own depth. One sized for floor 190 would pay for all the early upgrades on day one.
+* **Things bought with real money** (Remove Ads, Night Watch) work everywhere. Neither gives power.
+
+**No strength increase per ending.** The earlier plan had +15%. Without carried power it isn't needed: from zero, each hero takes roughly 2 to 4 hours by themselves, about 21 hours for all eight. Even +3% per hero makes that 28 hours, and +5% makes it 36.
+
+Those hours are for a player who rarely uses REST mid-fight. One who rests before a killing blow needs about an hour to an hour and a half per hero.
+
+**Shrines fit too** (checked 2026-12-28 with the depth-based prices). A hero from zero can pay for about half the shrines they meet if they spend everything on upgrades, and over 90% if they keep one shrine's price back. On floors 61 to 70 that's about 730 gold for +21 ATK on a hero with about 70. In the simulation shrines shorten a journey by roughly a fifth. The price follows this journey's own gold bonus, because Gold Rush doesn't count here.
+
+##### Problem 2: REST would spoil the final fight
+
+REST works at any moment, even in the middle of a fight, and heals you to full. That would take all the danger out of the Keeper. So on THE LAST FLOOR there's **no resting**. The camp after the Hell's Gate boss is your last one, and says so: "The door only opens one way."
+
+##### Problem 3: the hero could finish while you're asleep
+
+Heroes keep climbing while the app is closed. On a journey they'd stop outside THE LAST FLOOR and wait: "Your Knight has reached the last door." That's also a much better notification than "your camp report is ready".
+
+#### Endless
+
+* It's today's game: start at floor 1, no last floor, greed and all.
+* It has no Keeper and no LAST FLOOR. After floor 70 the seven zones repeat, so you see all the backgrounds again instead of Hell's Gate forever. Enemies keep getting stronger by floor, as they do now. The monsters repeat too, but past floor 70 they fight with Hell's Gate strength (`Journey.strength`). With their own numbers, a floor 71 Slime has less than half the strength of a floor 70 enemy, and Endless would get easier as it began.
+* It unlocks with your first ending. After that you choose JOURNEY or ENDLESS when you start a run.
+* Right after an ending, that hero can also keep going down into Endless from floor 71 with everything they have.
+* The existing "deepest floor" leaderboard and the floor 100 achievement keep working, and now they belong to Endless.
+
+#### Players who already have the game
+
+The rule: nobody loses anything, and nobody has to re-earn anything.
+
+* **Everything carries over:** shards, upgrades, gear, codex, cellar, Hall of the Fallen, and legacy bonuses already claimed.
+* **In the middle of a run, on floors 1 to 70:** that run becomes the hero's journey, on the same floor, with all its gear, gold and power. Only the next hero starts with nothing.
+* **In the middle of a run, on floor 71:** the hero is at THE LAST FLOOR.
+* **In the middle of a run, deeper than 71:** it becomes an Endless run, on the same floor, and the hero gets their ending.
+* **Already beaten floor 70 with any hero:** Endless is open from the start.
+* **Credit for past heroes:** the save only stores one "deepest floor" for the whole account, not one per hero. We can credit the current hero from this run, and others from the Hall of the Fallen, which remembers the last 50 falls. Older finishes can't be traced to a hero, so those players keep Endless but not that ending.
+
+Two things in today's game work against an eight-hero goal and should change with this:
+
+* **NEW HERO on the title screen erases shards, upgrades and gear.** Someone who just finished the Soldier could easily tap it and lose everything. It should switch heroes and keep progress, with a full erase moved to Settings.
+* **Legacy bonuses can be claimed by retiring at floor 5.** New ones should come from finishing. Bonuses already claimed stay.
+
+Finished heroes and tales get their own storage, like the codex, so no reset can wipe them.
+
+#### Build order
+
+Each step can ship by itself.
+
+1. **Journey and Endless.** The last floor, mode choice, save changes, waiting at the door, no rest on THE LAST FLOOR, NEW HERO fix. The ending is a simple screen with the hero's handwritten text.
+2. **Tales.** Deeds, the line picker, camp lines, tombstone text, the full tale at the end.
+3. **Keepers.** Your finished hero as the boss of THE LAST FLOOR, the Keeper's line, the last page.
+
+Step 1 alone doesn't give people a strong reason to finish all eight. I'd build in this order but announce it as one big update once step 3 is in.
+
+**Staying out of the way:** several pieces of work change the battle screen, so step 1 goes last: scrolling backgrounds and boss rooms, then new enemies per level, then the Duo-only layout, then this.
+
+**Building on the Duo layout:** it will pick each enemy one floor ahead and save it, instead of choosing at random on spawn. So:
+
+* The pick after floor 70 is the Keeper on a journey, and a normal enemy in Endless.
+* Which hero is the Keeper gets saved with that pick, so a relaunch can't change it.
+* Switching hero or mode, restarting, or prestiging picks again. Offline play and old saves with no saved pick need to be covered too.
+
+**Tests:**
+
+* New: the journey goes from floor 70 to THE LAST FLOOR and ends there, offline play stops at the door, each kind of old save loads correctly, no tale ever has a blank in it.
+* Need updating: `SaveStateTests`, `NextBossTests` and `HallOfTheFallenTests`.
+
+**How we'll know it worked:** count journeys finished, which hero is started after an ending, and Endless runs. The number that matters is how many people who finish one hero start a second. Tales stay on the phone and are never sent.
+
+**A good first piece for you:** the line picker in step 2. It's a small function with no screens involved: facts in, sentence out. With your QA background, write the tests first, like "a line that needs a nemesis is never picked when there isn't one."
 
 ---
 

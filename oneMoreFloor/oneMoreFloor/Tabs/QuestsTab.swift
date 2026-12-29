@@ -60,7 +60,7 @@ struct QuestsTabView: View {
                 let removedAds = StoreManager.shared.hasPurchasedRemoveAds
                 SupplyCrateView(
                     available: game.canClaimSupplyCrate,
-                    gold: DungeonGame.supplyCrateGold(deepestFloorEver: game.deepestFloorEver),
+                    gold: DungeonGame.supplyCrateGold(deepestFloorEver: game.supplyCrateFloor),
                     autoDoubled: removedAds,
                     doubleOffer: (game.canDoubleSupplyCrate && !removedAds)
                         ? .init(bonusGold: game.supplyCrateBonusGold, adReady: adManager.isReady(.crate))

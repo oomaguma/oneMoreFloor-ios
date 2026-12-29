@@ -32,11 +32,11 @@ struct FallenCardView: View {
 
             // The headline number: how deep they got.
             VStack(spacing: 0) {
-                Text("FLOOR")
+                Text(fall.onLastFloor == true ? "THE LAST" : "FLOOR")
                     .font(Theme.Fonts.label(11))
                     .tracking(2)
                     .foregroundStyle(Theme.Palette.dust)
-                Text("\(fall.floor)")
+                Text(fall.onLastFloor == true ? "FLOOR" : "\(fall.floor)")
                     .font(Theme.Fonts.number(56))
                     .foregroundStyle(Theme.Palette.blood)
                     .gameShadow(4)
@@ -115,7 +115,7 @@ struct FallenShareButton<Label: View>: View {
     var body: some View {
         ShareLink(item: FallenCardImage(fall: fall),
                   message: Text(verbatim: fall.shareMessage),
-                  preview: SharePreview("\(fall.heroName) fell on floor \(fall.floor)")) {
+                  preview: SharePreview("\(fall.heroName) \(fall.placeLine)")) {
             label()
         }
         // ShareLink has no "did share" callback, so count the tap that opens
@@ -186,7 +186,7 @@ struct HallOfTheFallenSection: View {
 
     private func row(_ fall: FallenHero, isDeepest: Bool) -> some View {
         HStack(spacing: 12) {
-            Text("\(fall.floor)")
+            Text(fall.onLastFloor == true ? "LAST" : "\(fall.floor)")
                 .font(Theme.Fonts.number(20))
                 .foregroundStyle(isDeepest ? Theme.Palette.gold : Theme.Palette.blood)
                 .frame(width: 44)

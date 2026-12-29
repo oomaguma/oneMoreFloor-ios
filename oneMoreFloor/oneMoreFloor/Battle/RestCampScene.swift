@@ -117,7 +117,7 @@ final class RestCampScene: SKScene {
     /// comes before any boss, and gets the plain hall.
     static func room(forCampOn floor: Int) -> String {
         guard DungeonGame.isBoss(floor: floor - 1) else { return "camp_rest_hall" }
-        return "camp_rest_\(DungeonGame.zone(forFloor: floor - 1).id)"
+        return "camp_rest_\(Journey.zone(forFloor: floor - 1, mode: .endless).id)"
     }
 
     override func didMove(to view: SKView) {

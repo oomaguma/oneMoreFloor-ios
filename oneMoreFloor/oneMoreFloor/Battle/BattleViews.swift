@@ -478,12 +478,15 @@ struct BattleHeaderView: View {
 
     private var floorNumber: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("FLOOR")
-                .font(Theme.Fonts.label(compact ? 10 : 11))
-                .tracking(compact ? 1 : 2)
-                .foregroundStyle(Theme.Palette.dust)
-            Text("\(game.currentFloor)")
-                .font(Theme.Fonts.number(compact ? 24 : 34))
+            // THE LAST FLOOR has no number, so its name is all there is.
+            if !game.isOnLastFloor {
+                Text("FLOOR")
+                    .font(Theme.Fonts.label(compact ? 10 : 11))
+                    .tracking(compact ? 1 : 2)
+                    .foregroundStyle(Theme.Palette.dust)
+            }
+            Text(game.floorLabel)
+                .font(Theme.Fonts.number(game.isOnLastFloor ? (compact ? 18 : 26) : (compact ? 24 : 34)))
                 .foregroundStyle(Theme.Palette.parchment)
                 .gameShadow(compact ? 2 : 3)
                 .contentTransition(.numericText())
@@ -540,7 +543,16 @@ struct BattleHeaderView: View {
     /// player isn't shown "NEW BEST" on every single floor.
     @ViewBuilder private var bestMarker: some View {
         let best = game.deepestFloorEver
-        if best >= 5 {
+        if game.isOnLastFloor {
+            EmptyView()   // nothing left to count down to
+        } else if game.runMode == .journey && best > Journey.numberedFloors {
+            // A record from Endless can't be beaten on a journey, so this one
+            // counts down to the end instead.
+            Label("\(Journey.lastFloor - game.currentFloor) to \(Journey.lastFloorName)", systemImage: "flag.checkered")
+                .font(Theme.Fonts.label(11))
+                .foregroundStyle(Theme.Palette.dust.opacity(0.85))
+                .gameShadow(1)
+        } else if best >= 5 {
             if game.currentFloor >= best {
                 Label("NEW BEST", systemImage: "crown.fill")
                     .font(Theme.Fonts.label(11))
@@ -664,21 +676,23 @@ struct GreedGaugeView: View {
                 }
             }
 
-            // REST — bank the pot, heal, reset greed.
-            Button(action: onRest) {
-                // Icon over text normally, side by side in the slim version.
-                let layout = compact ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 1))
-                layout {
-                    Image(systemName: "tent.fill").font(.system(size: compact ? 12 : 15, weight: .bold))
-                    Text("REST").font(Theme.Fonts.label(10))
+            // REST — bank the pot, heal, reset greed. Not in front of the Keeper.
+            if game.canRest {
+                Button(action: onRest) {
+                    // Icon over text normally, side by side in the slim version.
+                    let layout = compact ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 1))
+                    layout {
+                        Image(systemName: "tent.fill").font(.system(size: compact ? 12 : 15, weight: .bold))
+                        Text("REST").font(Theme.Fonts.label(10))
+                    }
+                    .foregroundStyle(restEnabled ? .white : Theme.Palette.ash)
                 }
-                .foregroundStyle(restEnabled ? .white : Theme.Palette.ash)
+                .buttonStyle(ChunkyButtonStyle(face: restEnabled ? Theme.Palette.life.mix(with: .black, by: 0.25) : Theme.Palette.stoneHi,
+                                               lip: restEnabled ? Theme.Palette.lifeDeep.mix(with: .black, by: 0.4) : .black,
+                                               cornerRadius: 11, depth: 3))
+                .frame(width: compact ? 66 : 56, height: compact ? 34 : 50)
+                .disabled(!restEnabled)
             }
-            .buttonStyle(ChunkyButtonStyle(face: restEnabled ? Theme.Palette.life.mix(with: .black, by: 0.25) : Theme.Palette.stoneHi,
-                                           lip: restEnabled ? Theme.Palette.lifeDeep.mix(with: .black, by: 0.4) : .black,
-                                           cornerRadius: 11, depth: 3))
-            .frame(width: compact ? 66 : 56, height: compact ? 34 : 50)
-            .disabled(!restEnabled)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, compact ? 5 : 10)

@@ -106,6 +106,7 @@ struct PrestigeTabView: View {
     let game: DungeonGame
     let combatScene: CombatScene
     let onChangeCharacter: () -> Void
+    var onRetired: () -> Void = {}
     @State private var showStore = false
     @State private var showDynastySelect = false
 
@@ -114,12 +115,26 @@ struct PrestigeTabView: View {
             VStack(spacing: 10) {
                 PrestigeRowView(game: game, onRetireHero: { showDynastySelect = true })
 
+                // Appears with the first ending.
+                if game.isEndlessUnlocked { RunModeCard(game: game) }
+
                 Text("PERMANENT UPGRADES")
                     .font(Theme.Fonts.label(10))
                     .foregroundStyle(Color.white.opacity(0.75))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
                     .padding(.top, 8)
+
+                // Shards can be spent any time, but on a journey they do nothing.
+                // Say so before someone spends them expecting help right now.
+                if !game.usesCarriedPower {
+                    Label("These count in Endless. On a journey, every hero starts with nothing.",
+                          systemImage: "lock.fill")
+                        .font(Theme.Fonts.body(13))
+                        .foregroundStyle(Theme.Palette.parchment.opacity(0.85))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                }
 
                 ForEach(game.prestigeUpgrades) { upgrade in
                     PrestigeUpgradeRowView(
@@ -191,6 +206,7 @@ struct PrestigeTabView: View {
                     combatScene.updateHero(newChar.wearing(game.heroLook))
                     combatScene.playHeroIdle()
                     showDynastySelect = false
+                    onRetired()
                 },
                 dynastyContext: DynastySelectContext(
                     retiringCharacterID: game.characterID,
@@ -444,7 +460,7 @@ struct PrestigeRowView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("PRESTIGE")
+                    Text(game.runMode == .journey ? "RETIRE" : "PRESTIGE")
                         .font(Theme.Fonts.display(22))
                         .foregroundStyle(game.canPrestige() ? Color(red: 0.72, green: 0.52, blue: 1.00) : Theme.Palette.parchment)
                         .gameShadow()
@@ -458,6 +474,9 @@ struct PrestigeRowView: View {
             if game.canPrestige() {
                 HStack(spacing: 10) {
                     // Prestige: reset the run, cash the climb in for soul shards.
+                    // Endless only. On a journey it would take all your gear and
+                    // give back shards you can't use yet: a trap, not a choice.
+                    if game.runMode == .endless {
                     Button {
                         showPrestigeConfirm = true
                     } label: {
@@ -470,6 +489,7 @@ struct PrestigeRowView: View {
                                                    lip: Color(red: 0.22, green: 0.12, blue: 0.40),
                                                    cornerRadius: 12, depth: 4))
                     .accessibilityLabel("Prestige for \(game.prestigeShardValue()) soul shards")
+                    }
 
                     Button {
                         showRetireConfirm = true
@@ -480,7 +500,7 @@ struct PrestigeRowView: View {
                     }
                     .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.stoneHi, lip: .black,
                                                    cornerRadius: 12, depth: 4))
-                    .frame(width: 112)
+                    .frame(maxWidth: game.runMode == .endless ? 112 : .infinity)
                 }
                 .frame(height: 50)
             }
@@ -499,13 +519,18 @@ struct PrestigeRowView: View {
             Button("Retire", role: .destructive) { onRetireHero() }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Pass on your hero's legacy and choose a new champion.")
+            Text(game.runMode == .journey && !game.journeyRecord.hasFinished(game.characterID)
+                 ? "They turn back before the end: \(game.prestigeShardValue()) soul shards for Endless, but no ending and no legacy bonus. The next hero starts with nothing."
+                 : "Take your \(game.prestigeShardValue()) soul shards and choose a new hero. They start with nothing. Everything you have waits for you in Endless.")
         }
     }
 
     private var subtitle: String {
         if game.canPrestige() {
-            return "Best floor \(game.deepestFloor) — reset for \(game.prestigeShardValue()) shards"
+            // A journey's floor 71 is THE LAST FLOOR, which has no number.
+            let best = game.runMode == .journey && game.deepestFloor == Journey.lastFloor
+                ? "Reached \(Journey.lastFloorName)" : "Best floor \(game.deepestFloor)"
+            return "\(best) — reset for \(game.prestigeShardValue()) shards"
         }
         let threshold = game.prestigeThreshold
         return game.deepestFloor > 0

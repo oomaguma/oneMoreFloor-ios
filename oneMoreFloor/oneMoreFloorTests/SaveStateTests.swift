@@ -55,6 +55,7 @@ struct SaveStateTests {
     private func setLevel(_ level: Int, of id: String, in game: DungeonGame) throws {
         let index = try #require(game.prestigeUpgrades.firstIndex { $0.id == id })
         game.prestigeUpgrades[index].level = level
+        game.usesCarriedPower = true   // shard upgrades do nothing on a journey
     }
 
     /// A hero who just died on floor 27 with 500 gold unbanked.
@@ -196,7 +197,12 @@ struct SaveStateTests {
     /// the most work a catch-up can ever be, so it prints how long that took.
     private func floorsClimbed(nightWatch: Bool, awayHours: Double, defaults: UserDefaults) throws -> Int {
         defaults.set(nightWatch, forKey: "com.oneMoreFloor.nightWatch")
+        // In Endless, because a journey would stop at the last door (JourneyTests).
+        var record = JourneyRecord()
+        record.unlockEndless()
+        record.save(to: defaults)
         let game = freshGame(defaults)
+        game.startRun(.endless)
         game.heroMaxHp = 1_000_000_000_000
         game.heroHp    = 1_000_000_000_000
         game.heroAtk   = 1_000_000_000_000

@@ -108,6 +108,22 @@ enum SpriteFrames {
         return image
     }
 
+    private static var loops: [String: [UIImage]] = [:]
+
+    /// Every frame, all trimmed to the same box so the figure doesn't jump about.
+    static func allFrames(of spec: AnimationSpec) -> [UIImage] {
+        // The outfit is part of the name, or every Knight would wear the first one's.
+        let key = "\(spec.imageName) \(spec.look?.armorRow ?? -1) \(spec.look?.weaponRow ?? -1)"
+        if let hit = loops[key] { return hit }
+        let frames = buildFrames(spec).map { $0.cgImage() }
+        let boxes  = frames.compactMap(visibleBox)
+        guard let first = boxes.first else { return [] }
+        let box = boxes.dropFirst().reduce(first) { $0.union($1) }
+        let images = frames.compactMap { $0.cropping(to: box).map(UIImage.init(cgImage:)) }
+        loops[key] = images
+        return images
+    }
+
     /// The box that holds every visible pixel, counted from the top left: what's
     /// left once the fully transparent rows and columns around the drawing go.
     /// Redraws the image into a known RGBA layout to read each pixel's alpha.

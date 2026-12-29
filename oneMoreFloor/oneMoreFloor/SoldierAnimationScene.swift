@@ -126,6 +126,7 @@ class CombatScene: SKScene {
     private var remains: BossRemains?
     /// The boss's gold, held back until the body is out of the way.
     private var bossGold: Int?
+    private var bossFarewell = BossFarewell.dust
     private var isBossDying: Bool { action(forKey: "bossDeath") != nil }
     /// How far to lift a number off a dying boss. In slow motion it hangs there
     /// long enough to hide the very thing everyone is watching.
@@ -574,7 +575,9 @@ class CombatScene: SKScene {
     ///
     /// The beats are timed on the scene itself, which always runs at full speed.
     /// Only `world`, where the fighters and the damage numbers live, slows down.
-    func playBossDeath(calm: Bool) -> BossDeathTiming {
+    /// `farewell` is how the pieces leave: normally the boss's own way.
+    func playBossDeath(calm: Bool, farewell: BossFarewell? = nil) -> BossDeathTiming {
+        bossFarewell = farewell ?? BossFarewell(enemyID: currentEnemy.id)
         let timing = BossDeathTiming(hitDelay: heroHitDelay, frameCount: enemyDeathFrames.count, calm: calm)
         guard isReady else { return timing }
         isEnemyDeathPlaying = true
@@ -623,7 +626,7 @@ class CombatScene: SKScene {
         // Stop on the frame that comes apart. The Star Eater's isn't its last, and
         // playing on would shrink it to crumbs and then bring it back.
         let last = calm ? enemyDeathFrames.count - 1
-                        : BossFarewell(enemyID: currentEnemy.id).crumblingFrame(of: enemyDeathFrames.count)
+                        : bossFarewell.crumblingFrame(of: enemyDeathFrames.count)
         enemyNode.run(.animate(with: Array(enemyDeathFrames.prefix(last + 1)),
                                timePerFrame: BossDeathTiming.frameTime * Double(speed)), withKey: "anim")
     }
@@ -638,7 +641,7 @@ class CombatScene: SKScene {
             enemyNode.run(.fadeOut(withDuration: 0.4), withKey: "leave")
             return
         }
-        let farewell = BossFarewell(enemyID: currentEnemy.id)
+        let farewell = bossFarewell
         let frame = enemyDeathFrames[farewell.crumblingFrame(of: enemyDeathFrames.count)]
         // (24 design points is the gap most sprites leave under their feet.)
         let pieces = BossRemains(frame: frame, scale: CGPoint(x: enemyNode.xScale, y: enemyNode.yScale),

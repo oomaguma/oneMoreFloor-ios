@@ -6,8 +6,8 @@
 // 1,240 gold at ×3.4 greed") and gives players something to look back on and
 // share (engagement chart: identity + investment, and social for the card).
 //
-// Stored under its own UserDefaults key, NOT inside the run save: "New Hero"
-// wipes the run save, and a memorial that disappears when you start over
+// Stored under its own UserDefaults key, NOT inside the run save: erasing
+// progress (Settings) wipes the run save, and a memorial that disappears when you start over
 // would defeat the point.
 
 import Foundation
@@ -26,9 +26,23 @@ struct FallenHero: Codable, Identifiable, Equatable {
     /// The enemy that landed the final blow; nil when it happened while away.
     let slainBy: String?
     let date: Date
+    /// Fell to the Keeper on THE LAST FLOOR, which has no number to show.
+    /// Missing (nil) on every fall from before journeys existed.
+    var onLastFloor: Bool? = nil
+    /// Retired before the end of their story, alive and well.
+    var turnedBack: Bool? = nil
+    /// What they were wearing when they turned back, for the goodbye.
+    var look: HeroLook? = nil
+
+    /// "fell on floor 23" / "fell on THE LAST FLOOR".
+    var placeLine: String {
+        (turnedBack == true ? "turned back on " : "fell on ")
+            + (onLastFloor == true ? Journey.lastFloorName : "floor \(floor)")
+    }
 
     /// "slain by a Skeleton" / "fell while you were away".
     var causeLine: String {
+        if turnedBack == true { return "turned back and lived" }
         if let slainBy, !slainBy.isEmpty { return "slain by \(slainBy)" }
         return "fell while you were away"
     }
@@ -41,7 +55,7 @@ struct FallenHero: Codable, Identifiable, Equatable {
     /// The text that travels with the shared card. Without the link, a friend
     /// who liked the picture had no way to get to the game.
     var shareMessage: String {
-        "My \(heroName) fell on floor \(floor). Think you can get deeper? \(Self.appStoreLink)"
+        "My \(heroName) \(placeLine). Think you can get deeper? \(Self.appStoreLink)"
     }
 }
 

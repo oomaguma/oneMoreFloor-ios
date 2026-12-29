@@ -48,6 +48,25 @@ enum Analytics {
         ])
     }
 
+    // Journeys. Only which hero and how many: the story itself stays on the phone.
+
+    static func journeyFinished(heroID: String, finished: Int, isFirstTime: Bool) {
+        capture("journey_finished", properties: [
+            "hero": heroID,
+            "heroes_finished": finished,
+            "is_first_time": isFirstTime
+        ])
+    }
+
+    /// The number that matters: does finishing one hero make people start another?
+    static func heroStartedAfterEnding(heroID: String, finished: Int) {
+        capture("hero_started_after_ending", properties: ["hero": heroID, "heroes_finished": finished])
+    }
+
+    static func runStarted(mode: RunMode, heroID: String, floor: Int) {
+        capture("run_started", properties: ["mode": mode.rawValue, "hero": heroID, "floor": floor])
+    }
+
     static func prestigeCompleted(shardsEarned: Int, totalShards: Int, deepestFloor: Int) {
         capture("prestige", properties: [
             "shards_earned": shardsEarned,

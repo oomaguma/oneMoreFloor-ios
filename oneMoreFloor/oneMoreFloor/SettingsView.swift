@@ -7,6 +7,12 @@ private let privacyPolicyURL = URL(string: "https://github.com/oomaguma/oneMoreF
 private let pixelCombatURL = URL(string: "https://heltonyan.itch.io/pixelcombat")!
 private let ccBy4URL       = URL(string: "https://creativecommons.org/licenses/by/4.0/")!
 
+extension Notification.Name {
+    /// The player confirmed ERASE PROGRESS. ContentView does the erasing,
+    /// because it owns the running game.
+    static let eraseProgress = Notification.Name("com.oneMoreFloor.eraseProgress")
+}
+
 // MARK: - Settings View
 
 /// Preferences, Game Center, legal, and credits. Styled like the rest of the
@@ -20,6 +26,7 @@ struct SettingsView: View {
     @AppStorage("com.oneMoreFloor.autoEquipEnabled")     private var autoEquipEnabled     = true
 
     @State private var gcManager = GameCenterManager.shared
+    @State private var showEraseConfirm = false
 
     var body: some View {
         ScrollView {
@@ -107,6 +114,31 @@ struct SettingsView: View {
                     adCreditRow()
                 }
                 .gamePanel(cornerRadius: 14)
+
+                // MARK: Erase
+                // Down at the bottom, and behind a question, on purpose.
+                sectionHeader("DANGER")
+                Button { showEraseConfirm = true } label: {
+                    HStack(spacing: 14) {
+                        rowIcon("trash.fill", color: Theme.Palette.blood)
+                        Text("Erase Progress")
+                            .font(Theme.Fonts.label(14))
+                            .foregroundStyle(Theme.Palette.blood)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .gamePanel(cornerRadius: 14)
+                }
+                .buttonStyle(.plain)
+                .alert("Erase your progress?", isPresented: $showEraseConfirm) {
+                    Button("Erase", role: .destructive) {
+                        NotificationCenter.default.post(name: .eraseProgress, object: nil)
+                    }
+                    Button("Cancel", role: .cancel) { }
+                } message: {
+                    Text("Your run, gold, soul shards, upgrades, legacy bonuses and gear will be gone for good. Finished journeys, the codex, the cellar and the Hall of the Fallen stay.")
+                }
 
                 // MARK: Version footer
                 VStack(spacing: 3) {

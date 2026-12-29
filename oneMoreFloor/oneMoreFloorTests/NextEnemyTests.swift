@@ -34,10 +34,19 @@ struct NextEnemyTests {
 
     @Test("Whoever was waiting is who you fight next, bosses included")
     func theOneWaitingIsTheOneYouMeet() {
-        let game = strongGame()
         // All seven levels and then some, so every kind of floor comes up.
-        while game.currentFloor <= 75 {
-            let floor = game.currentFloor
+        // In Endless, because a journey stops at THE LAST FLOOR. And counting, not
+        // waiting for a floor: if the hero ever gets stuck, the test ends anyway.
+        let defaults = scratchDefaults()
+        var record = JourneyRecord()
+        record.unlockEndless()
+        record.save(to: defaults)
+        let game = strongGame(defaults: defaults)
+        game.startRun(.endless)
+        game.heroAtk = 1_000_000
+        game.immediateSpawn()
+        for floor in 1...75 {
+            guard game.currentFloor == floor else { return }   // already reported below
             let waiting = game.nextEnemyType
             #expect((waiting == nil) == DungeonGame.isBoss(floor: floor), "floor \(floor)")
             #expect(game.nextEnemyIsBoss == (floor % 10 == 9), "floor \(floor)")

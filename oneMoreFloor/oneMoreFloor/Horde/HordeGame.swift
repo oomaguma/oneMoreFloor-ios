@@ -118,8 +118,10 @@ extension DungeonGame {
     /// The fight, set up with this hero and this floor's enemies.
     func makeHordeFight() -> HordeFight {
         let floor = currentFloor
-        func kind(_ type: EnemyType) -> HordeFoeKind {
-            HordeFoeKind(id: type.id, hp: type.hp(floor: floor), atk: type.atk(floor: floor))
+        func kind(_ type: EnemyType, isBoss: Bool = false) -> HordeFoeKind {
+            // Past floor 70 enemies borrow deeper numbers, here as everywhere.
+            let strength = Journey.strength(of: type, floor: floor, isBoss: isBoss)
+            return HordeFoeKind(id: type.id, hp: strength.hp(floor: floor), atk: strength.atk(floor: floor))
         }
         let pool = DungeonGame.zoneEnemyPools[currentZone.id] ?? [.skeleton]
         let ability = character.signatureAbility
@@ -128,8 +130,8 @@ extension DungeonGame {
                             ability: ability.effect, abilityCooldown: ability.cooldown * abilityCooldownScale,
                             splash: splashFraction, thorns: thornsFraction, killHeal: killHealFraction),
             heroHp: horde?.heroHp ?? heroHp,
-            pool: pool.map(kind),
-            boss: kind(DungeonGame.zoneBossEnemies[currentZone.id] ?? pool[0]))
+            pool: pool.map { kind($0) },
+            boss: kind(DungeonGame.zoneBossEnemies[currentZone.id] ?? pool[0], isBoss: true))
     }
 
     // MARK: While it runs
