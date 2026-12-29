@@ -40,21 +40,46 @@ struct TitlePrologueTests {
         }
     }
 
-    // MARK: - First time and every time after
+    // MARK: - How it opens
 
-    @MainActor @Test func firstTimeStartsInTheDark() {
-        let show = TitleShow(seenBefore: false)
+    @MainActor @Test func everyLaunchStartsInTheDark() {
+        let show = TitleShow(skipsPrologue: false)
         #expect(show.clock == 0)
         #expect(show.isPrologue)
         #expect(!show.showsButton)
     }
 
-    @MainActor @Test func afterThatItOpensOnTheSlam() {
-        let show = TitleShow(seenBefore: true)
+    @MainActor @Test func skippingItOpensOnTheSlam() {
+        let show = TitleShow(skipsPrologue: true)
         #expect(!show.isPrologue)
         #expect(!show.hasSlammed)
         // All the land is already in place, waiting for the logo.
         #expect(Prologue.arrivals.values.allSatisfy { $0 <= show.clock })
+    }
+
+    // MARK: - Playing it again
+
+    @Test func itComesBackAfterFifteenQuietSeconds() {
+        var count = IdleCount(), seconds = 0.0
+        repeat { seconds += IdleCount.step } while !count.isUp(busy: false)
+        #expect(seconds == 15)
+    }
+
+    /// Closing a pop-up mustn't start the prologue half a second later.
+    @Test func aPopUpStartsTheWaitOver() {
+        var count = IdleCount()
+        // The answer after each half second: 29 quiet ones, a pop-up, then 30 more.
+        var answers = (1...29).map { _ in count.isUp(busy: false) }
+        answers.append(count.isUp(busy: true))
+        answers += (1...30).map { _ in count.isUp(busy: false) }
+        #expect(answers.firstIndex(of: true) == answers.count - 1)
+    }
+
+    @MainActor @Test func startingOverGoesBackToTheDark() {
+        let show = TitleShow(skipsPrologue: true)
+        show.rewind()
+        #expect(show.isPrologue && show.clock == 0)
+        #expect(!show.showsButton, "A touch must skip, not press CONTINUE")
     }
 
     // MARK: - Music

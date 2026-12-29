@@ -5,16 +5,16 @@
 // The music runs at 240 beats a minute, so one bar lasts exactly one second. Every
 // time below is in seconds, and is also a bar number in the music.
 //
-// The full prologue plays once. After that the title opens right on the slam.
-// To see it again, launch with:  -com.oneMoreFloor.prologueSeen NO
+// It plays every time the game starts, and a tap skips it. It comes back if nobody
+// touches the title for a while, the way an arcade machine starts its demo.
+// Tests and recordings that need the button up and staying put can launch with:
+//   -debugSkipPrologue YES
 
 import SwiftUI
 
 // MARK: - The script
 
 nonisolated enum Prologue {
-    static let seenKey = "com.oneMoreFloor.prologueSeen"
-
     struct Line {
         let start: Double, end: Double
         let text: String
@@ -42,13 +42,18 @@ nonisolated enum Prologue {
     static let logoFalls = slam - 0.125
     static let slam = 16.0
 
-    /// First time round, the logo gets two bars alone before the button. Someone
-    /// who only wants to get back to their run doesn't have to wait.
+    /// After the whole prologue, the logo gets two bars alone before the button.
+    /// Someone who skipped wants to get going, so for them it's nearly at once.
     static let buttonAppears = 18.0
     static let buttonAppearsAgain = 16.25
 
     /// Big crashes in the loop come every eight bars.
     static let crashEvery = 8.0
+
+    /// How long the title sits untouched before the prologue plays again.
+    static let idleSeconds = 15.0
+    /// How long the title takes to go dark first, music and all.
+    static let dimming = 0.8
 
     /// Every moment something changes, in order.
     static let cues: [Double] = Set(lines.flatMap { [$0.start, $0.end] }
@@ -66,8 +71,14 @@ final class TitleShow {
     /// Counts the loop's big crashes, each of which lights the sky a little.
     private(set) var crashes = 0
     /// True when the scenery should simply be there, with no slow fade-ins:
-    /// the player has seen the prologue before, or just skipped it.
+    /// the player just skipped the prologue, or came back to the app.
     private(set) var isShort: Bool
+
+    /// Going dark before the prologue plays again.
+    private(set) var isDimming = false
+    /// Goes up each time the prologue starts over. The scene is built fresh for it,
+    /// so nothing from the last showing is still fading or falling.
+    private(set) var showing = 0
 
     var hasSlammed: Bool { clock >= Prologue.slam }
     var isPrologue: Bool { clock < Prologue.logoFalls && !isShort }
@@ -78,10 +89,12 @@ final class TitleShow {
 
     @ObservationIgnored private var hasBegun = false
     @ObservationIgnored private var walk: Task<Void, Never>?
+    /// Counts the quiet seconds while the button is up.
+    @ObservationIgnored private var idle: Task<Void, Never>?
 
-    init(seenBefore: Bool = UserDefaults.standard.bool(forKey: Prologue.seenKey)) {
-        isShort = seenBefore
-        clock = seenBefore ? Self.shortStart : 0
+    init(skipsPrologue: Bool = TitleShow.staysPut) {
+        isShort = skipsPrologue
+        clock = skipsPrologue ? Self.shortStart : 0
     }
 
     /// The title is on screen. Safe to call again: only the first call counts.
@@ -102,6 +115,7 @@ final class TitleShow {
     func leaveApp() {
         guard hasBegun else { return }
         walk?.cancel()
+        stopCounting()
         MusicPlayer.shared.stop()
     }
 
@@ -116,12 +130,88 @@ final class TitleShow {
     /// The player pressed the button and is off to the dungeon.
     func finish() {
         walk?.cancel()
+        stopCounting()
         MusicPlayer.shared.fadeOut()
     }
 
     private func jumpToSlam() {
         isShort = true
         clock = Self.shortStart
+    }
+
+    // MARK: Playing it again
+
+    /// A finger went down on the title, or came back up. Down stops the count, and
+    /// brings the lights back if they were going out. Up starts it from zero.
+    func touch(isDown: Bool) {
+        guard idle != nil || !isDown else { return }
+        if isDown {
+            let wasDimming = isDimming
+            stopCounting()
+            if wasDimming { start(.loop) }
+        } else if showsButton {
+            startCounting()
+        }
+    }
+
+    private func startCounting() {
+        guard idle == nil, !Self.staysPut else { return }
+        idle = Task { [weak self] in
+            var count = IdleCount()
+            repeat {
+                try? await Task.sleep(for: .seconds(IdleCount.step))
+                guard !Task.isCancelled else { return }
+            } while !count.isUp(busy: Self.playerIsBusy)
+            await self?.replay()
+        }
+    }
+
+    private func stopCounting() {
+        idle?.cancel()
+        idle = nil
+        isDimming = false
+    }
+
+    private func replay() async {
+        walk?.cancel()
+        isDimming = true
+        MusicPlayer.shared.fadeOut(over: Prologue.dimming)
+        // A little extra, so the fade is over before the first note.
+        try? await Task.sleep(for: .seconds(Prologue.dimming + 0.1))
+        guard !Task.isCancelled else { return }   // touched, or the app was left
+        idle = nil
+        rewind()
+        start(.prologue)
+    }
+
+    /// Back to the dark, as if the game had just started.
+    func rewind() {
+        isShort = false
+        isDimming = false
+        clock = 0
+        crashes = 0
+        showing += 1
+    }
+
+    /// Something is on top of the title (the tracking question, the ad consent form),
+    /// or the player listens to the screen instead of looking at it. VoiceOver and
+    /// Switch Control need time to find the button, so it must not disappear.
+    private static var playerIsBusy: Bool {
+        let app = UIApplication.shared
+        let hasPopup = app.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).contains { $0.rootViewController?.presentedViewController != nil }
+        return hasPopup || app.applicationState != .active
+            || UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+    }
+
+    /// For UI tests and filming: no prologue at all, so the button is there at once
+    /// and stays there.
+    static var staysPut: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "debugSkipPrologue")
+        #else
+        return false
+        #endif
     }
 
     // MARK: Keeping time
@@ -160,8 +250,9 @@ final class TitleShow {
         for cue in Prologue.cues where cue > clock {
             guard await wait(until: zero.addingTimeInterval(cue)) else { return }
             clock = cue
-            if cue == Prologue.slam { UserDefaults.standard.set(true, forKey: Prologue.seenKey) }
+            if showsButton { startCounting() }
         }
+        startCounting()   // back from the background, every cue is already behind us
         // From here on it's only the crashes, and those make no sense in silence.
         guard hasMusic else { return }
         var next = Prologue.slam + Prologue.crashEvery
@@ -176,6 +267,21 @@ final class TitleShow {
         let left = date.timeIntervalSinceNow
         if left > 0 { try? await Task.sleep(for: .seconds(left), tolerance: .zero) }
         return !Task.isCancelled
+    }
+}
+
+// MARK: - Counting quiet seconds
+
+/// Adds up the time nobody has touched the title. Anything that keeps the player
+/// busy puts it back to zero, so they get the full wait again afterwards.
+nonisolated struct IdleCount {
+    static let step = 0.5
+    private var quiet = 0.0
+
+    /// Call once per step. True once it has been quiet for long enough.
+    mutating func isUp(busy: Bool) -> Bool {
+        quiet = busy ? 0 : quiet + Self.step
+        return quiet >= Prologue.idleSeconds
     }
 }
 

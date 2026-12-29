@@ -25,6 +25,7 @@ final class HoldToBuyUITests: XCTestCase {
     private func openUpgrades() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-debugShowcase", "YES",
+                               "-debugSkipPrologue", "YES",   // straight to the button
                                "-com.oneMoreFloor.tutorialStep", "99",
                                "-com.oneMoreFloor.heroTabPage", "UPGRADES",
                                "-com.oneMoreFloor.autoBattleEnabled", "NO"]

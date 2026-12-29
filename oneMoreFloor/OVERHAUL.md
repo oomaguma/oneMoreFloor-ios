@@ -318,11 +318,12 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 **3m. Title music and prologue (2026-12-28)**
 - [x] **A theme for the title: "The Lone Knight".** Original, composed in code with Genesis-style FM synthesis (`Tools/title_music/theme.c`, run `build.sh`). 240 beats a minute, because Josh likes them fast, so one bar lasts exactly one second. That's what makes the pictures easy to keep in time.
 - [x] **A 16-second prologue** (`Screens/TitlePrologue.swift`). The land comes out of the dark a piece at a time while four lines set up the Keeper story without giving it away. "just / one / more / floor." gets a drum hit per word, then the logo slams down as the loop starts. A tap skips to the slam.
-- [x] **The full prologue plays once.** After that the title opens on the slam, with the button up a moment later. It counts as seen when the logo lands, whether watched or skipped.
+- [x] **It plays every time the game starts** (Josh, 2026-12-29; at first it played only once). A tap skips to the slam, with the button up a moment later. Coming back from the background opens on the slam.
+- [x] **It comes back when the title sits idle** (Josh's idea). After 15 seconds without a touch the title goes dark and the prologue plays, like an arcade demo, for as long as nobody touches it. A touch goes back to the title without pressing the button. The count waits for pop-ups, and never runs with VoiceOver or Switch Control, whose users need the button to stay put.
 - [x] **Reduce Motion:** the same story with fades. No flashes, shaking or falling logo.
 - [x] **Good manners** (`MusicPlayer.swift`): its own Music switch in Settings, obeys the silent switch, stays quiet if the player's own music or podcast is on, fades when leaving the title. The pictures follow the moment the sound is really heard, Bluetooth delay included. If the music can't start, the prologue plays without it.
 - The Knight is only tinted dark before the slam, so new Knight art works here with no second picture.
-- QA: `-com.oneMoreFloor.prologueSeen NO` plays the prologue again, `YES` skips it. Tests: `TitlePrologueTests`.
+- QA: `-debugSkipPrologue YES` opens on the slam and keeps the prologue from coming back (debug builds). UI tests, filming and simulator checks need it. Tests: `TitlePrologueTests`.
 
 **3r. Music for the run (2026-12-28)**
 - [x] **A tune for every level, one for bosses, one for hordes.** All original, on the title theme's homemade synth (`Tools/run_music`, run `build.sh`). 180 to 240 beats a minute. The horde runs at 200: at 240 Josh found it rushed. Hell's Gate brings back the title theme's chorus in a darker key, because whoever gets that far has nearly reached the Keeper.

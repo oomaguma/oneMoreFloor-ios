@@ -15,6 +15,8 @@ struct TitleScreenView: View {
     @State private var bob = false
     /// Runs the prologue and keeps the pictures with the music.
     @State private var show = TitleShow()
+    /// True while a finger is on the screen, even if the system takes the touch away.
+    @GestureState private var isTouched = false
     /// Settings > Accessibility > Motion > Reduce Motion: the scenery holds still.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -101,12 +103,27 @@ struct TitleScreenView: View {
                     LinearKeyframe(0, duration: 0.05)
                 }
             }
+            .id(show.showing)          // a fresh scene each time the prologue plays
             .background(Color.black)   // what the shake uncovers at the edges
+            // Lights out before the prologue plays again. It opens in the dark too,
+            // so this can simply vanish once the scene behind it has changed.
+            .overlay {
+                Color.black
+                    .opacity(show.isDimming ? 1 : 0)
+                    .animation(show.isDimming ? .easeIn(duration: Prologue.dimming) : nil, value: show.isDimming)
+                    .allowsHitTesting(false)
+            }
+            // Alongside the button, not instead of it: this only notices touches.
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isTouched) { _, touched, _ in
+                touched = true
+            })
+            .onChange(of: isTouched) { _, down in show.touch(isDown: down) }
             .onAppear { show.begin() }
             // The float starts once the logo has landed. Up takes four bars of
             // the music, and so does down.
             .onChange(of: show.hasSlammed, initial: true) { _, slammed in
-                guard slammed, !reduceMotion else { return }
+                guard !reduceMotion else { return }
+                guard slammed else { bob = false; return }   // the prologue plays again
                 withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) {
                     bob = true
                 }
