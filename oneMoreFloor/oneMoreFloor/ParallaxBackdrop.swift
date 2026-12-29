@@ -72,6 +72,8 @@ final class ParallaxBackdrop: SKNode {
     private(set) var artScale: CGFloat = 1
     /// The level whose boss room pictures are loaded, if any.
     private var loadedRoom: String?
+    /// Which of those pictures are still waiting their turn (see loadRoomIfNear).
+    private var roomLayersToLoad: [Int] = []
 
     /// `brightness` below 1 dims the scenery so the fighters stand out.
     init(zoneID: String, floor: Int, brightness: CGFloat) {
@@ -106,6 +108,7 @@ final class ParallaxBackdrop: SKNode {
         guard zoneID != self.zoneID || floor != self.floor else { return }
         if zoneID != self.zoneID { loadTextures(into: hall, named: zoneID) }
         removeAction(forKey: "walk")
+        finishLoadingRoom()
         self.zoneID = zoneID
         self.floor  = floor
         camera = CGFloat(Self.stop(forFloor: floor)) * Self.bay
@@ -115,22 +118,50 @@ final class ParallaxBackdrop: SKNode {
 
     /// The room's pictures are only needed at the end of a level, so they load
     /// one floor early: ready before the walk, and no memory spent before that.
-    private func loadRoomIfNear() {
+    ///
+    /// `gently` loads them one at a time while the fight goes on, because all nine
+    /// at once is enough work to miss a frame. Then it hands them to the graphics
+    /// chip, which otherwise wouldn't see them until they appear mid-walk.
+    private func loadRoomIfNear(gently: Bool = false) {
         guard Self.stop(forFloor: floor) >= 9, loadedRoom != zoneID else { return }
         loadedRoom = zoneID
-        loadTextures(into: room, named: "\(zoneID)_boss")
+        roomLayersToLoad = Array(room.indices)
+        guard gently else { return finishLoadingRoom() }
+
+        let oneByOne = SKAction.sequence([.run { [weak self] in self?.loadNextRoomLayer() },
+                                          .wait(forDuration: 0.05)])
+        let upload = SKAction.run { [weak self] in
+            SKTexture.preload(self?.room.compactMap(\.texture) ?? []) {}
+        }
+        run(.sequence([.repeat(oneByOne, count: room.count), upload]), withKey: "room")
+    }
+
+    private func loadNextRoomLayer() {
+        guard let zone = loadedRoom, !roomLayersToLoad.isEmpty else { return }
+        let index = roomLayersToLoad.removeFirst()
+        loadTexture(into: room[index], named: "\(zone)_boss_\(Self.layers[index].name)")
+    }
+
+    /// Loads whatever is left right away, for when the room is needed now.
+    private func finishLoadingRoom() {
+        removeAction(forKey: "room")
+        while !roomLayersToLoad.isEmpty { loadNextRoomLayer() }
     }
 
     private func loadTextures(into sprites: [SKSpriteNode], named prefix: String) {
         for (sprite, layer) in zip(sprites, Self.layers) {
-            // Going through UIImage gives each picture a texture of its own.
-            // SKTexture(imageNamed:) may hand back a corner of a shared sheet,
-            // and then the shader's wrap-around would show its neighbours.
-            guard let image = UIImage(named: "\(prefix)_\(layer.name)") else { continue }
-            let texture = SKTexture(image: image)
-            texture.filteringMode = .nearest   // crisp pixels, no smoothing
-            sprite.texture = texture
+            loadTexture(into: sprite, named: "\(prefix)_\(layer.name)")
         }
+    }
+
+    private func loadTexture(into sprite: SKSpriteNode, named name: String) {
+        // Going through UIImage gives each picture a texture of its own.
+        // SKTexture(imageNamed:) may hand back a corner of a shared sheet,
+        // and then the shader's wrap-around would show its neighbours.
+        guard let image = UIImage(named: name) else { return }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .nearest   // crisp pixels, no smoothing
+        sprite.texture = texture
     }
 
     // MARK: - Layout
@@ -215,6 +246,7 @@ final class ParallaxBackdrop: SKNode {
         let distance = CGFloat(Self.stop(forFloor: next)) * Self.bay - start
         let duration = Self.walkDuration(toFloor: next)
         floor = next
+        finishLoadingRoom()   // usually long done, but a very quick fight can beat it
         let scroll = SKAction.customAction(withDuration: duration) { [weak self] _, elapsed in
             guard let self else { return }
             let t = min(1, elapsed / CGFloat(duration))
@@ -223,7 +255,7 @@ final class ParallaxBackdrop: SKNode {
             slideLayers()
             onStep(eased)
         }
-        run(.sequence([scroll, .run { [weak self] in self?.loadRoomIfNear() }]), withKey: "walk")
+        run(.sequence([scroll, .run { [weak self] in self?.loadRoomIfNear(gently: true) }]), withKey: "walk")
     }
 
     /// How far the ground under something standing at `height` points above the

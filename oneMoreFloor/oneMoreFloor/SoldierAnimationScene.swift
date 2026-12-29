@@ -22,6 +22,17 @@ func buildFrames(_ spec: AnimationSpec) -> [SKTexture] {
     return frames
 }
 
+/// True once a sheet has been built, so asking for it costs nothing.
+func framesAreReady(_ spec: AnimationSpec) -> Bool {
+    _frameCache[FrameKey(sheet: spec.imageName, frameCount: spec.frameCount, look: spec.look)] != nil
+}
+
+/// The whole sheet, straight from its atlas.
+private func rawSheet(_ spec: AnimationSpec) -> SKTexture {
+    // Compiled .atlasc stores texture names with %20 for spaces; encode before lookup.
+    SKTexture(imageNamed: spec.imageName.replacingOccurrences(of: " ", with: "%20"))
+}
+
 /// Forgets the frames of every outfit but this one. A hero changes gear all
 /// through a run and there are 25 outfits, so keeping them all would pile up
 /// memory for pictures that may never be needed again.
@@ -32,9 +43,7 @@ func forgetOutfits(except look: HeroLook?) {
 /// The uncached work: render the atlas-backed sheet into a plain texture and
 /// slice it into `frameCount` equal frames.
 private func renderFrames(_ spec: AnimationSpec) -> [SKTexture] {
-    // Compiled .atlasc stores texture names with %20 for spaces; encode before lookup.
-    let lookupName = spec.imageName.replacingOccurrences(of: " ", with: "%20")
-    let raw = SKTexture(imageNamed: lookupName)
+    let raw = rawSheet(spec)
     raw.filteringMode = .nearest
 
     // Rasterize to a plain (non-atlas) texture so SKTexture(rect:in:) works correctly.
@@ -316,6 +325,35 @@ class CombatScene: SKScene {
     func updateNextEnemy(_ enemy: EnemyType?, label: String, isBoss: Bool) {
         nextEnemy = (enemy, label, isBoss)
         if isReady, showsNextEnemy { showNextEnemy() }
+        if let enemy { prepareFrames(for: enemy) }
+    }
+
+    /// Gets the next enemy's art ready while this fight is still going on.
+    ///
+    /// An enemy has five or six sheets. Building them all as the hero set off froze
+    /// the game for several frames, which showed most on the long walk to a boss.
+    /// So once the current walk is over, it's done in small steps, one sheet at a
+    /// time: open the picture, then a moment later cut it up. Each step is quick
+    /// enough to fit inside a frame. If a fight ends before that's done, whatever is
+    /// left is built on the spot, as before.
+    ///
+    /// Tempting, but don't: another thread, or `SKTexture.preload`, would be smoother
+    /// still, but both can crash. SpriteKit looks sheets up by name in a list that the
+    /// main thread may be changing at that moment.
+    private func prepareFrames(for enemy: EnemyType) {
+        removeAction(forKey: "prepare")
+        let shots  = enemy.projectile.map { [AnimationSpec(imageName: $0, frameCount: 1)] } ?? []
+        let sheets = ([enemy.idle] + enemy.attacks + [enemy.hurt, enemy.death] + shots)
+            .filter { !framesAreReady($0) }
+        guard !sheets.isEmpty else { return }
+
+        let steps = sheets.flatMap { sheet in
+            let raw = rawSheet(sheet)
+            return [SKAction.run { _ = raw.size() },         .wait(forDuration: 0.06),   // asking the size opens it
+                    SKAction.run { _ = buildFrames(sheet) }, .wait(forDuration: 0.06)]
+        }
+        let walk = ParallaxBackdrop.walkDuration(toFloor: currentFloor)
+        run(.sequence([.wait(forDuration: walk + 0.1)] + steps), withKey: "prepare")
     }
 
     private func showNextEnemy() {
