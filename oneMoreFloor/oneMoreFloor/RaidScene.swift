@@ -267,7 +267,7 @@ class RaidScene: SKScene {
 
     // MARK: - Sprite nodes
 
-    private var bgNode:   SKSpriteNode!
+    private var backdrop:   ParallaxBackdrop?
     private var heroNode: SKSpriteNode!
     private var heroIsDeathPlaying = false
 
@@ -328,15 +328,13 @@ class RaidScene: SKScene {
     override func didMove(to view: SKView) {
         view.backgroundColor = .clear
 
-        // Zone background — same texture key and dimming as CombatScene.
-        let bgTex = SKTexture(imageNamed: "bg_\(zoneID)")
-        bgTex.filteringMode = .nearest
-        bgNode = SKSpriteNode(texture: bgTex)
-        bgNode.anchorPoint      = CGPoint(x: 0.5, y: 0)   // sized in layoutForSize()
-        bgNode.zPosition        = -10
-        bgNode.color            = .black
-        bgNode.colorBlendFactor = 0.45
-        addChild(bgNode)
+        // The zone's scenery, a touch darker than in CombatScene because a raid
+        // puts more sprites in front of it. Sized in layoutForSize().
+        // Raids happen in the level's ordinary hall; the boss room is for its boss.
+        let backdrop = ParallaxBackdrop(zoneID: zoneID, floor: 1, brightness: 0.55)
+        self.backdrop = backdrop
+        backdrop.zPosition = -10
+        addChild(backdrop)
         addChild(world)
         world.addChild(focusRing)
 
@@ -379,22 +377,19 @@ class RaidScene: SKScene {
         layoutForSize()
     }
 
-    /// Fit the design space to the view: backdrop aspect-fills (anchored at the
-    /// bottom), `world` spans the width (capped on short/wide views), and the
+    /// Fit the design space to the view: the backdrop fills it, `world` spans the width (capped on short/wide views), and the
     /// fighters' feet stand inside the backdrop's floor band.
     private func layoutForSize() {
-        guard let bgNode, size.width > 0, size.height > 0 else { return }
-        let bgHeight = max(size.height, size.width * 270.0 / 480.0)
-        bgNode.size     = CGSize(width: bgHeight * 480.0 / 270.0, height: bgHeight)
-        bgNode.position = CGPoint(x: size.width / 2, y: 0)
+        guard let backdrop, size.width > 0, size.height > 0 else { return }
 
         // Capped like the battle scene, so raid sprites don't turn into
         // giants on iPad (see CombatScene.maxWorldScale).
         // Beside the bottle (iPhone Duo) the fight uses only the right half.
         let fight = DuoDevice.fightArea(in: size)
+        backdrop.layout(size: size, centerX: fight.midX)
         let k = min(fight.width / Self.designWidth, size.height / 130, Self.maxWorldScale)
         world.setScale(k)
-        let feetY = bgHeight * Self.floorBand * 0.45
+        let feetY = size.height * Self.floorBand * 0.45
         world.position = CGPoint(x: fight.midX - Self.designWidth * k / 2,
                                  y: feetY - Self.designFeetY * k)
     }

@@ -14,6 +14,8 @@ struct GameView: View {
 
     @State private var game: DungeonGame
     @State private var combatScene: CombatScene
+    /// Settings > Accessibility > Motion: fade between floors instead of walking.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spriteOpacity    = 1.0
     @State private var isFading         = false
     @State private var offlineSummary: OfflineSummary?
@@ -68,7 +70,8 @@ struct GameView: View {
         let g = DungeonGame(character: character)
         let initialEnemy = g.currentEnemyType ?? EnemyType.slime
         _game = State(initialValue: g)
-        _combatScene = State(initialValue: CombatScene(hero: character, initialEnemy: initialEnemy, initialZoneID: g.currentZone.id))
+        _combatScene = State(initialValue: CombatScene(hero: character, initialEnemy: initialEnemy, initialZoneID: g.currentZone.id,
+                                                               initialFloor: g.currentFloor))
     }
 
     /// The game, plus the bottle of slain enemies beside it on an unfolded,
@@ -224,7 +227,7 @@ struct GameView: View {
             // minute that decides whether a new player sticks around. (No-op if a
             // fight is already in progress.)
             game.immediateSpawn()
-            combatScene.updateZoneBackground(game.currentZone.id)
+            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
             if let enemy = game.currentEnemyType {
                 combatScene.updateEnemy(enemy)
                 combatScene.playEnemyIdle()
@@ -327,7 +330,7 @@ struct GameView: View {
                     offlineSummary = summary
                 }
             }
-            combatScene.updateZoneBackground(game.currentZone.id)
+            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
             if let enemy = game.currentEnemyType {
                 combatScene.updateEnemy(enemy)
                 combatScene.playEnemyIdle()
@@ -372,11 +375,26 @@ struct GameView: View {
             // had its say too, so the save never catches a half-finished floor.
             game.save()
             isFading = true
+            // One floor deeper in the same zone, the hero simply walks on. A new zone
+            // is a different place and a camp is a stop, so both still fade out
+            // and back in. So does Reduce Motion: a scrolling screen is exactly
+            // the kind of movement that setting is there to avoid.
+            if game.currentZone.id == combatScene.currentZoneID, floor == combatScene.currentFloor + 1,
+               !game.pendingRestSite, !reduceMotion {
+                Task {
+                    // Let the killing blow land and the enemy fall first.
+                    try? await Task.sleep(for: .seconds(combatScene.killSettleTime))
+                    let walk = combatScene.walkToNextEnemy(floor: floor) { game.immediateSpawn() }
+                    try? await Task.sleep(for: .seconds(walk))
+                    isFading = false
+                }
+                return
+            }
             withAnimation(.easeOut(duration: 0.45)) { spriteOpacity = 0 }
             Task {
                 try? await Task.sleep(for: .milliseconds(600))
                 game.immediateSpawn()
-                combatScene.updateZoneBackground(game.currentZone.id)
+                combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
                 combatScene.playHeroIdle()
                 withAnimation(.easeIn(duration: 0.45)) { spriteOpacity = 1 }
                 try? await Task.sleep(for: .milliseconds(450))

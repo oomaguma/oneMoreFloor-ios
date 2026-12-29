@@ -319,6 +319,14 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] VoiceOver names across the game: icon-only buttons (`iconButton` takes a `label`), health, gold, greed, raids, quests and upgrades. Decorative icons are hidden, and ◈ is spoken as "soul shards". `VoiceOverUITests` checks the battle buttons.
   - Behind a pop-up, the fight is out of VoiceOver's reach. Checked at camp by listing the app's accessibility elements. XCUITest and the simulator's element list also show hidden elements, so they can't check this.
 
+**3j. Scrolling levels and boss rooms (2026-12-28)**
+- [x] **New scenery for all seven levels.** `ParallaxBackdrop.swift` stacks nine layers per level; each slides by its own share of the walking distance, which is what gives it depth. It replaced the single flat picture in `CombatScene` and `RaidScene`.
+- [x] **It scrolls only between fights.** The hero walks one window to the next enemy. During a fight everything holds still (Josh's call after seeing it drift). A new level, a rest site, and Reduce Motion fade instead.
+- [x] **A boss room at the end of every level.** The far end of the same hall, with one huge opening and something gone wrong outside it. The hero walks three windows into it, and the view changes color on the way.
+- [x] **Pace:** a floor change now takes about 1.65 s with a sword and 2 s with an arrow (the old fade took 1.05 s), and about 3.3 s into a boss room.
+- [x] Placed by level and floor within the level, so levels can repeat. Art: `Tools/backdrops/build.py`. Tests: `ParallaxBackdropTests`.
+- [ ] Title screen in the same style (design drawn, not built in yet).
+
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.
 - [ ] New screenshots that show the greed tension (the new battle screen is the hero shot), keyword/title pass. (Partly outside the code.)

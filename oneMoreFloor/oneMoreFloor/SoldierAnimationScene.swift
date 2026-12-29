@@ -96,11 +96,13 @@ class CombatScene: SKScene {
     /// growing with the screen width.
     private static let maxWorldScale: CGFloat = 3.6
 
-    private var bgNode: SKSpriteNode!
+    private var backdrop: ParallaxBackdrop!
     private var heroNode: SKSpriteNode!
     private var enemyNode: SKSpriteNode!
 
-    private var currentZoneID: String
+    private(set) var currentZoneID: String
+    /// The floor the scenery is showing.
+    private(set) var currentFloor: Int
 
     private var isReady             = false
     private var isHeroDeathPlaying  = false
@@ -133,10 +135,11 @@ class CombatScene: SKScene {
     private var heroClass: CharacterClass
     private var currentEnemy: EnemyType
 
-    init(hero: CharacterClass, initialEnemy: EnemyType, initialZoneID: String = "entrance") {
+    init(hero: CharacterClass, initialEnemy: EnemyType, initialZoneID: String = "entrance", initialFloor: Int = 1) {
         heroClass     = hero
         currentEnemy  = initialEnemy
         currentZoneID = initialZoneID
+        currentFloor  = initialFloor
         super.init(size: CGSize(width: 200, height: 200))
         // resizeFill: the scene's size tracks the view's size in points, and
         // `layoutForSize()` places everything to match.
@@ -149,15 +152,11 @@ class CombatScene: SKScene {
     override func didMove(to view: SKView) {
         view.backgroundColor = .clear
 
-        // Zone background — fills the whole view behind the fight. Anchored at
-        // its bottom edge so the floor stays planted; sized in layoutForSize().
-        bgNode = SKSpriteNode(texture: backgroundTexture(for: currentZoneID))
-        bgNode.anchorPoint = CGPoint(x: 0.5, y: 0)
-        bgNode.zPosition   = -10
-        // Dim the backdrop so the character sprites stand out against it.
-        bgNode.color            = .black
-        bgNode.colorBlendFactor = 0.4
-        addChild(bgNode)
+        // The zone's scenery fills the whole view behind the fight, dimmed so
+        // the character sprites stand out against it. Sized in layoutForSize().
+        backdrop = ParallaxBackdrop(zoneID: currentZoneID, floor: currentFloor, brightness: 0.6)
+        backdrop.zPosition = -10
+        addChild(backdrop)
         addChild(world)
 
         loadHeroFrames()
@@ -189,7 +188,7 @@ class CombatScene: SKScene {
     }
 
     /// Fits the design space to the current view size:
-    ///  1. The backdrop aspect-fills the view (16:9 art, anchored at the bottom).
+    ///  1. The backdrop fills the view, with a window centered on the fight.
     ///  2. `world` scales so the 200-wide fight spans the screen width — capped
     ///     on short/wide views (iPad, landscape) so sprites never get huge.
     ///  3. `world` shifts vertically so sprite feet stand inside the
@@ -197,22 +196,19 @@ class CombatScene: SKScene {
     private func layoutForSize() {
         guard isReady, size.width > 0, size.height > 0 else { return }
 
-        // 1. Backdrop.
-        let bgHeight = max(size.height, size.width * 270.0 / 480.0)
-        bgNode.size     = CGSize(width: bgHeight * 480.0 / 270.0, height: bgHeight)
-        bgNode.position = CGPoint(x: size.width / 2, y: 0)
-
         // 2. World scale.
         // Capped by maxWorldScale too: a portrait iPad is tall, so the height
         // cap never kicks in there, and scaling to the width alone made the
         // sprites 5×+ — giants that dwarfed the HUD. An iPhone is ~2.2×.
         // Beside the bottle (iPhone Duo) the fight uses only the right half.
         let fight = DuoDevice.fightArea(in: size)
+        // 1. Backdrop. It repeats sideways, so any width is covered.
+        backdrop.layout(size: size, centerX: fight.midX)
         let k = min(fight.width / Self.designWidth, size.height / 170, Self.maxWorldScale)
         world.setScale(k)
 
         // 3. Feet a bit under halfway up the floor band.
-        let feetY = bgHeight * Self.floorBand * 0.45
+        let feetY = size.height * Self.floorBand * 0.45
         // Where the HUD is compact there's little height to spare, so the fighters
         // stand nearer the front of the floor, just above their health bars.
         // (24 design points is the gap most sprites leave under their feet.)
@@ -271,19 +267,62 @@ class CombatScene: SKScene {
 
     // MARK: - Zone background
 
-    private func backgroundTexture(for zoneID: String) -> SKTexture {
-        let tex = SKTexture(imageNamed: "bg_\(zoneID)")
-        tex.filteringMode = .nearest   // keep the pixel art crisp when scaled
-        return tex
-    }
-
     /// Swaps the zone backdrop. Safe to call every floor change — it only
     /// touches the texture when the zone actually changes. Call this while the
     /// SpriteView is faded out (during a floor transition) so the swap is hidden.
-    func updateZoneBackground(_ zoneID: String) {
-        guard zoneID != currentZoneID else { return }
+    func updateBackdrop(zoneID: String, floor: Int) {
         currentZoneID = zoneID
-        bgNode?.texture = backgroundTexture(for: zoneID)
+        currentFloor  = floor
+        backdrop?.show(zoneID: zoneID, floor: floor)
+    }
+
+    // MARK: - Walking to the next enemy
+
+    /// How long to wait after a kill before walking: the blow has to land (an
+    /// arrow takes longer than a sword) and the enemy has to start falling.
+    var killSettleTime: TimeInterval { heroHitDelay + 0.35 }
+
+    /// The hero walks on to the next floor (or into the boss room): the scenery scrolls, the fallen
+    /// enemy slides off to the left with the ground, and `spawnNext` puts the
+    /// next one just ahead, so it slides in and stops in its usual place.
+    /// Returns how long the walk takes, so GameView knows when to resume the fight.
+    func walkToNextEnemy(floor: Int, spawnNext: () -> Void) -> TimeInterval {
+        currentFloor = floor
+        guard isReady else { spawnNext(); return 0 }
+        let duration = ParallaxBackdrop.walkDuration(toFloor: floor)
+
+        // Leave a copy of the fallen enemy where it lies. The real enemy node is
+        // about to become the next enemy, and it can't be in two places at once.
+        let fallen = SKSpriteNode(texture: enemyNode.texture)
+        fallen.xScale   = enemyNode.xScale
+        fallen.yScale   = enemyNode.yScale
+        fallen.position = enemyNode.position
+        // Any death frames it hasn't shown yet play out on the copy.
+        if let shown = enemyDeathFrames.firstIndex(where: { $0 === enemyNode.texture }) {
+            fallen.run(.animate(with: Array(enemyDeathFrames[shown...]), timePerFrame: 0.15))
+        }
+        world.addChild(fallen)
+        spawnNext()
+
+        // The ground's travel, measured at the fighters' feet (sprites leave 24
+        // design points of empty space under them) and turned into world units.
+        let feet     = world.position.y + (Self.designFeetY + 24) * world.yScale
+        let distance = backdrop.walkDistance(toFloor: floor, atHeight: feet) / world.xScale
+        let homeX: CGFloat = 150
+        enemyNode.position.x = homeX + distance
+        backdrop.walk(toFloor: floor) { [weak self] walked in
+            self?.enemyNode.position.x = homeX + distance * (1 - walked)
+            fallen.position.x          = homeX - distance * walked
+        }
+        fallen.run(.sequence([.wait(forDuration: duration), .removeFromParent()]))
+
+        // There are no walking frames in the hero art, so small bobs stand in
+        // for footsteps, four a second, and keep the hero from gliding.
+        let bobs = Int((duration * 4).rounded())
+        let step = duration / Double(bobs * 2)
+        heroNode.run(.repeat(.sequence([.moveBy(x: 0, y: 3, duration: step),
+                                        .moveBy(x: 0, y: -3, duration: step)]), count: bobs))
+        return duration
     }
 
     // MARK: - Hero
