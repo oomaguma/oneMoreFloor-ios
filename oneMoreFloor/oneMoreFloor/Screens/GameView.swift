@@ -69,7 +69,7 @@ struct GameView: View {
         let g = DungeonGame(character: character)
         let initialEnemy = g.currentEnemyType ?? EnemyType.slime
         _game = State(initialValue: g)
-        _combatScene = State(initialValue: CombatScene(hero: character, initialEnemy: initialEnemy, initialZoneID: g.currentZone.id,
+        _combatScene = State(initialValue: CombatScene(hero: character.wearing(g.heroLook), initialEnemy: initialEnemy, initialZoneID: g.currentZone.id,
                                                                initialFloor: g.currentFloor))
     }
 
@@ -352,6 +352,8 @@ struct GameView: View {
             game.autoBattle = newValue   // keep the model's live flag in sync with the toggle
             if newValue { finishHint(.autoBattle, byAction: true) }
         }
+        // New weapon or armor: the hero puts it on right away.
+        .onChange(of: game.heroLook) { _, look in combatScene.dressHero(look) }
         .onChange(of: game.currentFloor) { _, floor in
             advanceTutorial(forFloor: floor)
             // Save every floor, so a crash costs one fight instead of the whole

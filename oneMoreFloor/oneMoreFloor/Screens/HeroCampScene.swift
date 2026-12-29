@@ -24,7 +24,9 @@ struct CampLayout {
     /// the middle of the fire: x to the right, y *down* (like SwiftUI).
     struct Spot {
         let feet: CGPoint
-        /// How big the hero looks, for the tap area and the arrow overhead.
+        /// How big the hero looks, for the tap area and the arrow overhead: the
+        /// body, without the weapon. Weapons reach toward the fire, and counting
+        /// them would make neighbors' tap areas overlap.
         let size: CGSize
 
         /// Everyone faces the fire. The art faces right, so the right half flips.
@@ -35,13 +37,13 @@ struct CampLayout {
     /// it, so these must match HEROES in Tools/backdrops/camp_scene.py.
     static let spots: [String: Spot] = [
         "lancer":        Spot(feet: CGPoint(x:  -84, y: -62), size: CGSize(width: 62, height: 74)),
-        "wizard":        Spot(feet: CGPoint(x:  -30, y: -84), size: CGSize(width: 40, height: 38)),
-        "priest":        Spot(feet: CGPoint(x:   30, y: -84), size: CGSize(width: 40, height: 40)),
-        "archer":        Spot(feet: CGPoint(x:   84, y: -60), size: CGSize(width: 48, height: 36)),
-        "knightTemplar": Spot(feet: CGPoint(x: -104, y:  14), size: CGSize(width: 52, height: 36)),
-        "swordsman":     Spot(feet: CGPoint(x:  104, y:  14), size: CGSize(width: 52, height: 38)),
-        "knight":        Spot(feet: CGPoint(x:  -66, y:  84), size: CGSize(width: 52, height: 38)),
-        "soldier":       Spot(feet: CGPoint(x:   66, y:  84), size: CGSize(width: 44, height: 38)),
+        "wizard":        Spot(feet: CGPoint(x:  -30, y: -84), size: CGSize(width: 40, height: 58)),
+        "priest":        Spot(feet: CGPoint(x:   30, y: -84), size: CGSize(width: 40, height: 54)),
+        "archer":        Spot(feet: CGPoint(x:   84, y: -60), size: CGSize(width: 48, height: 52)),
+        "knightTemplar": Spot(feet: CGPoint(x: -104, y:  14), size: CGSize(width: 52, height: 46)),
+        "swordsman":     Spot(feet: CGPoint(x:  104, y:  14), size: CGSize(width: 52, height: 44)),
+        "knight":        Spot(feet: CGPoint(x:  -66, y:  84), size: CGSize(width: 52, height: 50)),
+        "soldier":       Spot(feet: CGPoint(x:   66, y:  84), size: CGSize(width: 44, height: 44)),
     ]
 
     // MARK: Fitting the space

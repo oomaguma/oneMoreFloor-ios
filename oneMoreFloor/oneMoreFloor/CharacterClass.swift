@@ -3,6 +3,8 @@ import Foundation
 struct AnimationSpec {
     let imageName: String
     let frameCount: Int
+    /// Heroes only: which gear to draw them in (see HeroLook). Enemies have none.
+    var look: HeroLook? = nil
 }
 
 struct CharacterClass: Identifiable {
@@ -14,12 +16,13 @@ struct CharacterClass: Identifiable {
     let baseATK: Int
     let baseDEF: Int
     let baseRegen: Int
-    let idle: AnimationSpec
-    let attacks: [AnimationSpec]
-    let hurt: AnimationSpec
-    let death: AnimationSpec
-    let block: AnimationSpec?
-    let heal: AnimationSpec?
+    // These change only through `wearing(_:)`, which returns a dressed copy.
+    var idle: AnimationSpec
+    var attacks: [AnimationSpec]
+    var hurt: AnimationSpec
+    var death: AnimationSpec
+    var block: AnimationSpec?
+    var heal: AnimationSpec?
     let projectile: String?
     let critChance: Double
     let blockChance: Double
@@ -34,8 +37,11 @@ struct CharacterClass: Identifiable {
          critChance: Double = 0.08, blockChance: Double = 0.0, healChance: Double = 0.0) {
         self.id = id; self.name = name; self.role = role; self.description = description
         self.baseHP = baseHP; self.baseATK = baseATK; self.baseDEF = baseDEF; self.baseRegen = baseRegen
-        self.idle = idle; self.attacks = attacks; self.hurt = hurt; self.death = death
-        self.block = block; self.heal = heal; self.projectile = projectile
+        // Every hero sheet holds all the outfits, so everyone starts out in one.
+        self.idle = idle.wearing(.plain); self.attacks = attacks.map { $0.wearing(.plain) }
+        self.hurt = hurt.wearing(.plain); self.death = death.wearing(.plain)
+        self.block = block?.wearing(.plain); self.heal = heal?.wearing(.plain)
+        self.projectile = projectile
         self.critChance = critChance; self.blockChance = blockChance; self.healChance = healChance
     }
 }

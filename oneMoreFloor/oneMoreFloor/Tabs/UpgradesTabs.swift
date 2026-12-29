@@ -146,7 +146,7 @@ struct PrestigeTabView: View {
                 onCancel: { showDynastySelect = false },
                 onSelect: { newChar in
                     game.prestige(switchingTo: newChar)
-                    combatScene.updateHero(newChar)
+                    combatScene.updateHero(newChar.wearing(game.heroLook))
                     combatScene.playHeroIdle()
                     showDynastySelect = false
                 },

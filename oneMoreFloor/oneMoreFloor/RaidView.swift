@@ -50,7 +50,7 @@ struct RaidView: View {
         _heroHp    = State(initialValue: hp)
         _heroMaxHp = State(initialValue: maxHp)
         _raidScene = State(initialValue: RaidScene(
-            hero:     game.character,
+            hero:     game.character.wearing(game.heroLook),
             heroHp:   hp,
             heroMaxHp: maxHp,
             heroAtk:  game.heroAtk,

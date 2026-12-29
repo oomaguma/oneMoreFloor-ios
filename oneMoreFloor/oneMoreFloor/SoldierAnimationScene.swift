@@ -6,19 +6,27 @@ import SpriteKit
 // Internal (not private) so RaidScene.swift can share the same baker and helper.
 let _sheetBaker = SKView()
 
-/// Frames already built, keyed by sheet name + frame count. Building is the
+/// Frames already built, keyed by sheet name, frame count and outfit. Building is the
 /// expensive part (an offscreen render of the whole sheet), and profiling
 /// showed it running on every enemy spawn — every floor, and every raid
 /// enemy — for sheets that never change. Now each sheet is built once per
 /// launch and reused. Main thread only, like the scenes that call it.
-private var _frameCache: [String: [SKTexture]] = [:]
+private struct FrameKey: Hashable { let sheet: String; let frameCount: Int; let look: HeroLook? }
+private var _frameCache: [FrameKey: [SKTexture]] = [:]
 
 func buildFrames(_ spec: AnimationSpec) -> [SKTexture] {
-    let key = "\(spec.imageName)#\(spec.frameCount)"
+    let key = FrameKey(sheet: spec.imageName, frameCount: spec.frameCount, look: spec.look)
     if let cached = _frameCache[key] { return cached }
     let frames = renderFrames(spec)
     _frameCache[key] = frames
     return frames
+}
+
+/// Forgets the frames of every outfit but this one. A hero changes gear all
+/// through a run and there are 25 outfits, so keeping them all would pile up
+/// memory for pictures that may never be needed again.
+func forgetOutfits(except look: HeroLook?) {
+    _frameCache = _frameCache.filter { $0.key.look == nil || $0.key.look == look }
 }
 
 /// The uncached work: render the atlas-backed sheet into a plain texture and
@@ -30,10 +38,22 @@ private func renderFrames(_ spec: AnimationSpec) -> [SKTexture] {
     raw.filteringMode = .nearest
 
     // Rasterize to a plain (non-atlas) texture so SKTexture(rect:in:) works correctly.
-    let node = SKSpriteNode(texture: raw)
-    node.position = CGPoint(x: raw.size().width / 2, y: raw.size().height / 2)
-    _sheetBaker.frame = CGRect(origin: .zero, size: raw.size())
-    let sheet = _sheetBaker.texture(from: node, crop: CGRect(origin: .zero, size: raw.size())) ?? raw
+    // Enemy sheets are one row. A hero's has a row per outfit: it goes in twice,
+    // slid up or down so the armor's row and then the weapon's row line up with
+    // the strip we keep. The crop throws the other rows away.
+    let rows  = spec.look == nil ? 1 : HeroLook.rowCount
+    let strip = CGRect(x: 0, y: 0, width: raw.size().width, height: raw.size().height / CGFloat(rows))
+    let node  = SKNode()
+    for row in spec.look.map({ [$0.armorRow, $0.weaponRow] }) ?? [0] {
+        let layer = SKSpriteNode(texture: raw)
+        layer.anchorPoint = .zero
+        // Rows count from the top of the sheet, SpriteKit's y from the bottom.
+        layer.position = CGPoint(x: 0, y: -CGFloat(rows - 1 - row) * strip.height)
+        layer.zPosition = CGFloat(row)          // weapons are the later rows, so they go on top
+        node.addChild(layer)
+    }
+    _sheetBaker.frame = strip
+    let sheet = _sheetBaker.texture(from: node, crop: strip) ?? raw
     sheet.filteringMode = .nearest
 
     let w = 1.0 / CGFloat(spec.frameCount)
@@ -294,6 +314,17 @@ class CombatScene: SKScene {
         heroNode?.setScale(2.5)
     }
 
+    /// Puts new gear on the hero, mid-fight or not.
+    func dressHero(_ look: HeroLook) {
+        guard heroClass.idle.look != look else { return }
+        heroClass = heroClass.wearing(look)
+        forgetOutfits(except: look)
+        guard isReady else { return }       // didMove(to:) loads the frames later
+        loadHeroFrames()
+        // A fallen hero stays down. The new outfit shows when they get up.
+        if !isHeroDeathPlaying { playHeroIdle() }
+    }
+
     // MARK: - Zone background
 
     /// Swaps the zone backdrop. Safe to call every floor change — it only
@@ -548,9 +579,11 @@ class CombatScene: SKScene {
         arrow.yScale    = 1.5
         arrow.xScale    = fromHero ? 1.5 : -1.5
         arrow.zPosition = 10
-        arrow.position  = fromHero ? CGPoint(x: 65, y: 70) : CGPoint(x: 135, y: 70)
-        let destX: CGFloat = fromHero ? 145 : 55
-        arrow.run(.sequence([.moveTo(x: destX, duration: 0.28), .removeFromParent()]))
+        // The Archer's bow is taller than the Archer, so the arrow leaves it high
+        // and comes down a little, to hit short enemies too. Enemies shoot level.
+        arrow.position  = fromHero ? CGPoint(x: 85, y: 101) : CGPoint(x: 135, y: 70)
+        let target = fromHero ? CGPoint(x: 145, y: 82) : CGPoint(x: 55, y: 70)
+        arrow.run(.sequence([.move(to: target, duration: 0.28), .removeFromParent()]))
         world.addChild(arrow)
     }
 
