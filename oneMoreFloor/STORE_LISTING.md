@@ -115,6 +115,8 @@ for apps built with the iOS 27.1 SDK or later.
 > • With Auto on, the big STRIKE button gets out of the way.
 > • Open a free supply crate of gold every day. You can watch an ad to double it.
 > • Come across a Sealed Chest? Watch an ad for Rare or better loot, or just walk past.
+> • Want a nudge? Turn on Crate & Return Reminders in Settings. They're off unless you say yes.
+> • Players in Europe can change their ad choices any time in Settings.
 > • Shrine prices and rewards now grow with depth.
 > • Remove Ads owners: your pot now doubles by itself after every boss.
 > • A new title screen that sets up the story, a new app icon and pixel font, and better VoiceOver support.
