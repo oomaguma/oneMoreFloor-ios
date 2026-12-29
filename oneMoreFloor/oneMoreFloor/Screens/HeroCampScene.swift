@@ -133,11 +133,9 @@ final class HeroCampScene: SKScene {
         showSelection()
     }
 
-    /// The painting, with a pool of warm light on top of it. The light jumps
-    /// between brightnesses, which is the flicker. The uneven order keeps it
-    /// from looking like a blinking bulb.
+    /// The painting, with the fire's light on top of it.
     private func buildGround() {
-        let painting = texture("camp_ground")
+        let painting = CampArt.texture("camp_ground")
         // On a wide screen the camp sits left of center, and one painting can't
         // reach the far edge. A mirror image on each side carries the woods on,
         // and mirrored edges always line up.
@@ -150,33 +148,15 @@ final class HeroCampScene: SKScene {
             camp.addChild(ground)
         }
 
-        let glow = SKSpriteNode(texture: texture("camp_glow"))
-        glow.blendMode = .add       // brightens what's under it, like real light
-        glow.alpha     = 0.6
+        let glow = CampArt.glow(still: still)
         glow.zPosition = -900
         camp.addChild(glow)
-        guard !still else { return }
-        let steps = [0.55, 0.8, 0.6, 0.35, 0.65, 0.9, 0.7, 0.45, 0.6, 0.3, 0.55, 0.75, 0.5, 0.85, 0.6, 0.4]
-        glow.run(.repeatForever(.sequence(steps.map { .fadeAlpha(to: $0, duration: 0.13) })))
     }
 
-    /// 32 frames in one sheet, 8 across and 4 down.
     private func buildFire() {
-        let sheet  = texture("camp_fire")
-        let frames = (0..<32).map { i -> SKTexture in
-            // Texture coordinates run 0...1 and start at the *bottom*, so the
-            // sheet's first row is the highest one.
-            let frame = SKTexture(rect: CGRect(x: CGFloat(i % 8) / 8, y: CGFloat(3 - i / 8) / 4,
-                                               width: 1.0 / 8, height: 1.0 / 4), in: sheet)
-            frame.filteringMode = .nearest
-            return frame
-        }
-        let fire = SKSpriteNode(texture: frames[0], size: CGSize(width: 68, height: 92))
-        fire.position  = CGPoint(x: 0, y: 38)
+        let fire = CampArt.fire(still: still)
         fire.zPosition = 0      // heroes behind the fire are below 0, those in front above
         camp.addChild(fire)
-        guard !still else { return }
-        fire.run(.repeatForever(.animate(with: frames, timePerFrame: 0.07)))
     }
 
     private func buildHero(_ hero: CharacterClass) {
@@ -194,22 +174,16 @@ final class HeroCampScene: SKScene {
     }
 
     private func buildMarkers() {
-        ring.texture = texture("camp_ring")
+        ring.texture = CampArt.texture("camp_ring")
         ring.size    = CGSize(width: 54, height: 22)
         ring.colorBlendFactor = 1           // the ring is white, so this tints it fully
         ring.zPosition = -500               // on the ground, under every hero
         camp.addChild(ring)
 
-        arrow.texture = texture("camp_arrow")
+        arrow.texture = CampArt.texture("camp_arrow")
         arrow.size    = CGSize(width: 18, height: 14)
         arrow.zPosition = 500
         camp.addChild(arrow)
-    }
-
-    private func texture(_ name: String) -> SKTexture {
-        let texture = SKTexture(imageNamed: name)
-        texture.filteringMode = .nearest    // crisp squares, no smoothing
-        return texture
     }
 
     // MARK: Fitting the screen

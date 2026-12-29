@@ -373,6 +373,13 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **Nothing is at stake.** Gold, loot and camp are settled and saved at the kill; only the screens wait. Away progress never plays it. Raids don't use it.
 - QA: `-debugEnemy pitLord -debugWeak YES`, then strike once. Tests: `BossDeathTests`.
 
+**3p. Resting by the fire (2026-12-28)**
+- [x] **The rest stop is a place, not a card.** After a boss, your hero stands by a fire in the room the boss just lost, with the pot and the choices under it (`Battle/RestCampView.swift`, `Battle/RestCampScene.swift`). It replaced `RestSiteCardView`. A new player's first camp, on floor 5, is in the ordinary hall, so the boss room stays a surprise.
+- [x] **REST moves in on the hero.** The buttons fade, the camera comes in until the hero and the fire fill the screen, they sit down, and the gold is shown going into the bank. It lasts two seconds and a tap moves on sooner. The game banks the gold when the moment ends, so closing the app halfway loses nothing and counts nothing twice.
+- [x] Only looks. What Rest, Descend, Raid and the doubled pot do is unchanged. The greed bar's REST stays instant, with no scene.
+- [x] There's no sitting art: the log hides the hero's legs. The Lancer stays on the horse. The log on the right is empty on purpose, for heroes you've freed once journeys are in.
+- Art: `Tools/backdrops/rest_scene.py`, painted from the finished boss rooms. Tests: `RestCampTests`. QA: `-debugRaid 10` opens on the camp after floor 10.
+
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.
 - [ ] New screenshots that show the greed tension (the new battle screen is the hero shot), keyword/title pass. (Partly outside the code.)
