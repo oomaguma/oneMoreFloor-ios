@@ -34,6 +34,8 @@ struct BattleTabView: View {
     @Binding var autoBattle: Bool
     let onSettings: () -> Void
     let onStore: () -> Void
+    /// Opens the list of blessings and curses.
+    let onEffects: () -> Void
     // Bumped by GameView's combat callbacks; each bump plays one shake / flash.
     let shakeTrigger: Int
     let hurtTrigger: Int
@@ -177,8 +179,9 @@ struct BattleTabView: View {
         let layout = foldedSideways ? AnyLayout(HStackLayout(spacing: 0))
                                     : AnyLayout(VStackLayout(spacing: 0))
         return layout {
-            ActiveEffectsBarView(game: game)
-            ConsumablesBarView(game: game)
+            ActiveEffectsBarView(game: game, onOpen: onEffects)
+            // Where the two share a row, the vials get the width they need first.
+            ConsumablesBarView(game: game).layoutPriority(1)
         }
     }
 
@@ -194,8 +197,7 @@ struct BattleTabView: View {
                     .padding(.horizontal, 20)
                 statusRows
             }
-            // From just below the feet down to the tab bar. Opening the effects
-            // list needs more than that, and then it grows upward.
+            // From just below the feet down to the tab bar.
             .frame(minHeight: 106, alignment: .top)
             .frame(width: fightMargin)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -965,79 +967,110 @@ struct AbilityButtonView: View {
 
 // MARK: - Active Effects Bar
 
+/// One row of icons, and nothing more. The full list used to unfold right here,
+/// but this row sits under the arena, so every row it grew by was a row the
+/// dungeon lost. With nine blessings the hero's hat ended up behind the greed
+/// gauge, and it stayed that way until somebody closed the list again.
+/// Now the list slides up over the buttons, and the fight never moves.
 struct ActiveEffectsBarView: View {
     let game: DungeonGame
-    @State private var selectedEffect: ActiveEffect?
-    @State private var isExpanded = false
+    let onOpen: () -> Void
 
     var body: some View {
         if !game.activeEffects.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                // The header is always visible — one compact row showing a preview of
-                // the effect icons and a count, with a chevron to signal it's tappable.
-                // Collapsed by default so it never steals vertical space from the action buttons.
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        // Peek at the first few icons so the player knows what's in there
-                        // even when the list is collapsed.
-                        HStack(spacing: 2) {
-                            ForEach(game.activeEffects.prefix(5)) { effect in
-                                Text(effect.icon).font(.system(size: 13))
-                            }
-                            if game.activeEffects.count > 5 {
-                                Text("+\(game.activeEffects.count - 5)")
-                                    .font(Theme.Fonts.label(10))
-                                    .foregroundStyle(Color.white.opacity(0.40))
-                            }
-                        }
-                        Text("\(game.activeEffects.count) EFFECT\(game.activeEffects.count == 1 ? "" : "S")")
-                            .font(Theme.Fonts.label(10))
-                            .foregroundStyle(Color.white.opacity(0.40))
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.30))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
+            Button(action: onOpen) {
+                // Always one line, since a second one would push the fight up.
+                // Beside three vials on a sideways Duo there's less room, so
+                // fewer icons show there.
+                ViewThatFits(in: .horizontal) {
+                    label(icons: 5)
+                    label(icons: 3)
+                    label(icons: 1)
                 }
-                .buttonStyle(.plain)
-                // The effects' real names, instead of whatever their emoji are called.
-                .accessibilityLabel("Active effects: " + game.activeEffects.map(\.name).joined(separator: ", "))
-                .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // The effects' real names, instead of whatever their emoji are called.
+            .accessibilityLabel("Active effects: " + game.activeEffects.map(\.name).joined(separator: ", "))
+            .accessibilityHint("Opens the list")
+        }
+    }
 
-                // Full pill grid — only visible when the player taps the header.
-                // Rows of 3 so wide pill names don't get clipped.
-                if isExpanded {
-                    let rows = stride(from: 0, to: game.activeEffects.count, by: 3).map {
-                        Array(game.activeEffects[$0..<min($0 + 3, game.activeEffects.count)])
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                            HStack(spacing: 8) {
-                                ForEach(row) { effect in
-                                    effectPill(effect)
-                                        .onTapGesture { selectedEffect = effect }
-                                        .accessibilityElement(children: .ignore)
-                                        .accessibilityLabel(effect.name)
-                                        .accessibilityAddTraits(.isButton)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 6)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+    /// A peek at the first few icons, so the player knows what's in there
+    /// without opening the list, and how many there are in all.
+    private func label(icons: Int) -> some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 2) {
+                ForEach(game.activeEffects.prefix(icons)) { effect in
+                    Text(effect.icon).font(.system(size: 13))
+                }
+                if game.activeEffects.count > icons {
+                    Text("+\(game.activeEffects.count - icons)")
+                        .font(Theme.Fonts.label(10))
+                        .foregroundStyle(Color.white.opacity(0.40))
                 }
             }
-            .sheet(item: $selectedEffect) { effect in
-                EffectDetailView(effect: effect)
-                    .presentationDetents([.height(260)])
-                    .presentationDragIndicator(.visible)
-                    .presentationBackground(Theme.Palette.abyss)
+            Text("\(game.activeEffects.count) EFFECT\(game.activeEffects.count == 1 ? "" : "S")")
+                .font(Theme.Fonts.label(10))
+                .foregroundStyle(Color.white.opacity(0.40))
+            Image(systemName: "chevron.up")   // up, because that's where the list comes from
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.30))
+        }
+        .lineLimit(1)
+    }
+}
+
+/// How far the list comes up: just far enough to leave the fighters in plain
+/// view, feet and all, on a closed Duo. Held sideways that's not very far.
+struct EffectsListDetent: CustomPresentationDetent {
+    static func height(in context: Context) -> CGFloat? {
+        context.maxDetentValue < 500 ? 150 : 230
+    }
+}
+
+/// Every blessing and curse of the run. Tap one to read what it does.
+struct ActiveEffectsListView: View {
+    let effects: [ActiveEffect]
+    @State private var selectedEffect: ActiveEffect?
+
+    var body: some View {
+        // Rows of 3 so wide pill names don't get clipped.
+        let rows = stride(from: 0, to: effects.count, by: 3).map {
+            Array(effects[$0..<min($0 + 3, effects.count)])
+        }
+        // A deep run can collect more than fits, so the list scrolls.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(effects.count) EFFECT\(effects.count == 1 ? "" : "S")")
+                    .font(Theme.Fonts.label(12))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 8) {
+                        ForEach(row) { effect in
+                            effectPill(effect)
+                                .onTapGesture { selectedEffect = effect }
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(effect.name)
+                                .accessibilityAddTraits(.isButton)
+                        }
+                    }
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 26)   // clears the grab handle
+            .padding(.bottom, 12)
+        }
+        .sheet(item: $selectedEffect) { effect in
+            EffectDetailView(effect: effect)
+                .presentationDetents([.height(260)])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.Palette.abyss)
         }
     }
 
@@ -1050,6 +1083,8 @@ struct ActiveEffectsBarView: View {
                 .foregroundStyle(effect.isBlessing ? Color(red: 0.4, green: 0.95, blue: 0.55)
                                                    : Color(red: 1.0, green: 0.5, blue: 0.5))
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(
@@ -1068,42 +1103,55 @@ struct ActiveEffectsBarView: View {
 
 // MARK: - Consumables Bar
 
+/// Holy Vials, always in view and one tap away. Always a single row, too: a
+/// second line of text would push the fight up.
 struct ConsumablesBarView: View {
     let game: DungeonGame
 
     var body: some View {
         let vials = game.usableItems.filter { $0.kind == .fullHeal }
         if !vials.isEmpty {
-            HStack(spacing: 8) {
-                ForEach(vials) { vial in
-                    Button { game.useItem(vial) } label: {
-                        HStack(spacing: 5) {
-                            Text(vial.icon)
-                                .font(.system(size: 13))
-                            Text(vial.name)
-                                .font(Theme.Fonts.label(11))
-                                .foregroundStyle(.white)
-                            Text("USE")
-                                .font(Theme.Fonts.label(11))
-                                .foregroundStyle(Color(red: 0.4, green: 0.95, blue: 0.55))
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color(red: 0.05, green: 0.18, blue: 0.08))
-                                .overlay(RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(Color(red: 0.25, green: 0.65, blue: 0.3), lineWidth: 1))
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .opacity(game.isGameOver ? 0.35 : 1.0)
-                    .disabled(game.isGameOver)
-                }
+            // Three vials are a little too wide for the narrowest iPhones, so
+            // there they stand closer together.
+            ViewThatFits(in: .horizontal) {
+                row(vials, inset: 12)
+                row(vials, inset: 6)
             }
-            .padding(.horizontal, 16)
             .padding(.vertical, 6)
         }
+    }
+
+    private func row(_ vials: [UsableItem], inset: CGFloat) -> some View {
+        HStack(spacing: inset < 12 ? 6 : 8) {
+            ForEach(vials) { vial in
+                Button { game.useItem(vial) } label: {
+                    HStack(spacing: 5) {
+                        Text(vial.icon)
+                            .font(.system(size: 13))
+                        Text(vial.name)
+                            .font(Theme.Fonts.label(11))
+                            .foregroundStyle(.white)
+                        Text("USE")
+                            .font(Theme.Fonts.label(11))
+                            .foregroundStyle(Color(red: 0.4, green: 0.95, blue: 0.55))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, inset)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Color(red: 0.05, green: 0.18, blue: 0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(Color(red: 0.25, green: 0.65, blue: 0.3), lineWidth: 1))
+                    )
+                }
+                .buttonStyle(.plain)
+                .opacity(game.isGameOver ? 0.35 : 1.0)
+                .disabled(game.isGameOver)
+            }
+        }
+        .padding(.horizontal, inset < 12 ? 10 : 16)
     }
 }
 

@@ -32,6 +32,10 @@ struct GameView: View {
     @State private var didRunLaunchSetup = false
     @State private var showStore    = false
     @State private var showSettings = false
+    /// The list of blessings and curses, opened from the row under the fight.
+    /// The fight waits while it's open: it covers STRIKE and DODGE, and nobody
+    /// should take a heavy hit for reading up on a blessing.
+    @State private var showEffects  = false
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
     @AppStorage("com.oneMoreFloor.autoBattleEnabled")    private var autoBattle           = false
     // Players who saw the old text-wall intro have already learned the basics.
@@ -392,7 +396,7 @@ struct GameView: View {
                 // on AUTO the hero kept fighting behind event cards (one test run
                 // went from floor 1 to 11 with a Sealed Chest still on screen)
                 // and behind ad videos, where they could die mid-ad.
-                let menuOpen = selectedTab != .battle || showStore || showSettings
+                let menuOpen = selectedTab != .battle || showStore || showSettings || showEffects
                 //
                 // And while the "while you were away" card is up (2026-12-24):
                 // on AUTO the hero climbed from floor 36 to 41 behind it,
@@ -508,6 +512,7 @@ struct GameView: View {
                           autoBattle: $autoBattle,
                           onSettings: { showSettings = true },
                           onStore: { showStore = true },
+                          onEffects: { showEffects = true },
                           shakeTrigger: shakeTrigger,
                           hurtTrigger: hurtTrigger,
                           tutorialStepRaw: $tutorialStepRaw,
@@ -531,6 +536,13 @@ struct GameView: View {
             StoreSheetView()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .presentationSizing(.form)
+        }
+        .sheet(isPresented: $showEffects) {
+            ActiveEffectsListView(effects: game.activeEffects)
+                .presentationDetents([.custom(EffectsListDetent.self)])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.Palette.abyss)
                 .presentationSizing(.form)
         }
         .sheet(isPresented: $showSettings) {

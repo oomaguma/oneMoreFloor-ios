@@ -250,7 +250,14 @@ class CombatScene: SKScene {
         // Where the HUD is compact there's little height to spare, so the fighters
         // stand nearer the front of the floor, just above their health bars.
         // (24 design points is the gap most sprites leave under their feet.)
-        let lowered: CGFloat = DuoDevice.needsCompactHUD(in: size) ? 24 : 0
+        //
+        // An iPhone SE is short on height too, more so with a row of Holy Vials
+        // under the fight: the greed gauge and health bars came down over the
+        // hero's face. There the fighters step forward bit by bit as the arena
+        // gets shorter, so using up the last vial never makes them jump. Every
+        // taller phone's arena is over 500 points, where this is 0.
+        let short = min(1, max(0, (500 - size.height) / 70))
+        let lowered: CGFloat = DuoDevice.needsCompactHUD(in: size) ? 24 : 24 * short
         world.position = CGPoint(x: fight.midX - Self.designWidth * k / 2,
                                  y: feetY - (Self.designFeetY + lowered) * k)
     }

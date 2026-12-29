@@ -21,6 +21,8 @@
 //   -debugDrums YES       With -debugHorde: start with the drums, one floor earlier.
 //   -debugHordeTaps <n>   Play hordes by itself, tapping n times a second.
 //   -debugBlessings YES   With -debugCamp: also grant War Surge, Thorn Mantle, and Blood Rush.
+//   -debugFullBag YES     Nine blessings and three Holy Vials: the most that ever
+//                         has to fit under the fight.
 //   -debugEvent <name>    Show a floor event card now (a FloorEventTemplate case,
 //                         e.g. lifeVessel, cursedSigil, bloodRush, strangeAltar).
 //   -debugDrop <rarity>   Drop an item of that rarity now (common, uncommon,
@@ -64,6 +66,18 @@ extension DungeonGame {
            let template = FloorEventTemplate(rawValue: raw) {
             pendingFloorEvent = FloorEvent(template: template)
             log("🛠 DEBUG: summoned floor event \(raw)")
+        }
+
+        // -debugFullBag YES: the busiest the rows under the fight can get.
+        // (No stat changes: this is for looking at the layout.)
+        if args.bool(forKey: "debugFullBag") {
+            let blessings = [("War Surge", "💥"), ("Blood Pact", "🩸"), ("Blood Rush", "❤️‍🔥"),
+                             ("Iron Will", "🛡️"), ("Thorn Mantle", "🌿"), ("War God's Mark", "⚔️"),
+                             ("Rune Surge", "💀"), ("Blood Rush", "❤️‍🔥"), ("War God's Mark", "⚔️")]
+            activeEffects = blessings.map { ActiveEffect(name: $0.0, icon: $0.1, isBlessing: true) }
+            usableItems = (0..<DungeonGame.usableItemLimit).map { _ in
+                UsableItem(id: UUID(), name: "Holy Vial", icon: "⛩️", kind: .fullHeal)
+            }
         }
 
         // -debugDrop <rarity>: hand out one item of that rarity (loot reveal).
