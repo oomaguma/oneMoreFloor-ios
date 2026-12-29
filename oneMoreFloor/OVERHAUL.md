@@ -380,7 +380,8 @@ Raids felt tacked on: a third button at camp, the same nine enemies every time, 
 - **Balance:** Soldier on floor 16: nobody tapping holds 3 waves, casual tapping 5, busy tapping 7. Five times as strong, about 19. `HordeFightTests` plays 60 whole hordes for each of those and fails if a knob moves them.
 - QA: `-debugHorde 16` opens the stand or hide card on that floor. Add `-debugDrums YES` to start one floor earlier with the drums, or `-debugHordeTaps 3` to have it play itself. (`-debugRaid` is now `-debugCamp`.) Tests: `HordeFightTests`, `HordeGameTests`.
 - [ ] Unfolded Duo: the next wave gathering on the right (`HordeFight.upcoming` already knows who's in it).
-- [ ] The App Store text and screenshots still say "Raid for Glory".
+- [x] App Store text for 2.1.0 has hordes, endings and Endless (`STORE_LISTING.md`).
+- [ ] The App Store screenshots still say "Raid for Glory".
 
 **3s. Auto is earned, and STRIKE steps aside (2026-12-29)**
 
