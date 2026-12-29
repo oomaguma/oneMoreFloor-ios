@@ -356,6 +356,14 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - QA: `-com.oneMoreFloor.prologueSeen NO` plays the prologue again, `YES` skips it. Tests: `TitlePrologueTests`.
 - [ ] Music for camp and battle. Josh already has a CC0 pack that would do (Abstraction's Music Loop Bundle).
 
+**3n. Hold to upgrade (2026-12-28)**
+- [x] **Hold a gold upgrade's buy button to keep buying** (`Theme/HoldToBuy.swift`). A tap still buys one level. After 0.4 s of holding, levels come one by one, each gap 10% shorter, from about 4 a second up to 20. It stops when the finger lifts or slides off, when the list scrolls, or when the gold runs out. Gold upgrades have no max level.
+- [x] **Quiet while it runs.** Coin clinks and light haptics at most every 0.12 s, then one clang at the end.
+- [x] **One report per hold.** A hold sends a single `upgrade_purchased` event, now with `levels_bought`. To count levels sold in PostHog, sum that property; older events don't have it and count as 1. Buying never wrote the save by itself and still doesn't: `GameView` saves on floor changes and when the app goes inactive.
+- [x] **VoiceOver:** the button's Actions menu buys up to ten levels, or everything the gold covers, with the total price in the name.
+- [x] **Soul shard upgrades stay tap-only.** They have 1 to 5 levels, so a hold saves little and a slip costs shards.
+- Tests: `HoldToBuyTests`, `HoldToBuyUITests`.
+
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.
 - [ ] New screenshots that show the greed tension (the new battle screen is the hero shot), keyword/title pass. (Partly outside the code.)
