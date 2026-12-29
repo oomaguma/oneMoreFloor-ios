@@ -154,9 +154,9 @@ struct PrestigeTabView: View {
                 HallOfTheFallenSection(fallen: game.fallenHeroes)
                     .padding(.top, 8)
 
-                // Every bottle of slain enemies, corked and kept.
-                CellarSection(cellar: game.cellar, filling: game.slainBottle)
-                    .padding(.top, 8)
+                // The cellar (CellarSection) used to sit here. It's hidden since
+                // 2.1.0, because the bottles are gone from the game. Kills still
+                // fill them quietly in the save, so nothing about saves changed.
 
                 Button(action: onChangeCharacter) {
                     HStack {

@@ -1965,8 +1965,9 @@ class DungeonGame {
     /// One enemy into the bottle. If that fills it, off it goes to the cellar.
     func bottle(_ enemyID: String, isBoss: Bool, floor: Int) {
         guard let sealed = slainBottle.add(enemyID, isBoss: isBoss, floor: floor) else { return }
+        // Said nowhere on purpose: players can't see the cellar anymore
+        // (hidden since 2.1.0), so a "bottle full" line would only confuse them.
         cellar.store(sealed)
-        log("Bottle No. \(cellar.totalFilled) is full. It's in the cellar.")
     }
 
     func dismissBlessing() { pendingBlessing = nil }

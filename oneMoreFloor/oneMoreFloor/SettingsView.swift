@@ -137,7 +137,7 @@ struct SettingsView: View {
                     }
                     Button("Cancel", role: .cancel) { }
                 } message: {
-                    Text("Your run, gold, soul shards, upgrades, legacy bonuses and gear will be gone for good. Finished journeys, the codex, the cellar and the Hall of the Fallen stay.")
+                    Text("Your run, gold, soul shards, upgrades, legacy bonuses and gear will be gone for good. Finished journeys, the codex and the Hall of the Fallen stay.")
                 }
 
                 // MARK: Version footer
