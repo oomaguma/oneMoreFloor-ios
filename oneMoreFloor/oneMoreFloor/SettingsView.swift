@@ -2,6 +2,11 @@ import SwiftUI
 
 private let privacyPolicyURL = URL(string: "https://github.com/oomaguma/oneMoreFloor-ios/blob/main/PRIVACY_POLICY.md")!
 
+// Where the combat sounds came from, and the license that lets us use them.
+// CC BY 4.0 asks for both links, so they travel with the credit below.
+private let pixelCombatURL = URL(string: "https://heltonyan.itch.io/pixelcombat")!
+private let ccBy4URL       = URL(string: "https://creativecommons.org/licenses/by/4.0/")!
+
 // MARK: - Settings View
 
 /// Preferences, Game Center, legal, and credits. Styled like the rest of the
@@ -82,7 +87,8 @@ struct SettingsView: View {
                     rowDivider()
                     creditRow(label: "Sound Effects", value: "Chequered Ink")
                     rowDivider()
-                    creditRow(label: "Combat Sounds", value: "Helton Yan")
+                    // The one credit here with real homework attached: see below.
+                    combatSoundsCreditRow()
                     rowDivider()
                     // CC0, so credit isn't required, but it's good manners.
                     creditRow(label: "Interface Sounds", value: "ObsydianX")
@@ -186,6 +192,50 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 13)
+    }
+
+    /// Credit for the `hy_*` sounds, from the Pixel Combat pack.
+    ///
+    /// The pack is free even in a commercial game, but its license (CC BY 4.0)
+    /// has conditions: name the creators, link to the source and the license,
+    /// and say if the work was changed. Ours was: `Tools/process_sounds.py`
+    /// trims, levels and converts every file. So a bare name isn't enough, and
+    /// this row has to stay for as long as any `hy_*` file ships.
+    private func combatSoundsCreditRow() -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Combat Sounds")
+                .font(Theme.Fonts.label(13))
+                .foregroundStyle(Theme.Palette.dust)
+            Text("\"Pixel Combat\" by Helton Yan, with Beto Bezerra. Licensed under CC BY 4.0. Sounds edited for this game.")
+                .font(Theme.Fonts.body(11))
+                .foregroundStyle(Theme.Palette.parchment)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 24) {
+                creditLink("Sound Pack", url: pixelCombatURL)
+                creditLink("License", url: ccBy4URL)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 13)
+        // The links bring their own height, so the bottom needs less padding.
+        .padding(.bottom, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A small text link inside a credit. The words are small, but the area
+    /// that answers a tap is a full 44 points tall, so thumbs don't miss.
+    private func creditLink(_ title: String, url: URL) -> some View {
+        Link(destination: url) {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(Theme.Fonts.label(12))
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(Theme.Palette.frost)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
     }
 
     private func adCreditRow() -> some View {
