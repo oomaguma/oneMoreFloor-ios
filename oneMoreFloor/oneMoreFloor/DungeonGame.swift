@@ -288,6 +288,19 @@ class DungeonGame {
         floor == 10 && deepestFloorEver <= 10
     }
 
+    // MARK: - Unlocking Auto
+    //
+    // AUTO is earned: it opens when the first boss falls. Until then the player
+    // learns to strike, dodge and rest by hand, which is the game AUTO then
+    // plays for them.
+    static let autoUnlockBossFloor = 10
+
+    /// Worked out from the best floor ever, not saved as a flag of its own. That
+    /// way every older save already knows the answer, and a new hero, a prestige
+    /// or a fall can't take AUTO away again. Winning the fight while the app is
+    /// closed counts too. (Progress while away never looks at AUTO.)
+    var isAutoUnlocked: Bool { deepestFloorEver > DungeonGame.autoUnlockBossFloor }
+
     private(set) var characterID: String
     var character: CharacterClass {
         CharacterClass.all.first { $0.id == characterID } ?? .soldier

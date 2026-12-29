@@ -32,12 +32,13 @@ struct RetentionTests {
                       canAfford: Bool = false,
                       bought: Bool = false,
                       abilityReady: Bool = false,
-                      fallen: Bool = false) -> GameHint? {
+                      fallen: Bool = false,
+                      autoUnlocked: Bool = false) -> GameHint? {
         GameHint.current(tutorialDone: tutorialDone, seen: { seen.contains($0) },
                          incomingHeavy: incomingHeavy, canTap: canTap, autoBattle: autoBattle,
                          heroHpFraction: hp, canAffordUpgrade: canAfford,
                          hasBoughtUpgrade: bought, abilityReady: abilityReady,
-                         hasFallenBefore: fallen)
+                         hasFallenBefore: fallen, autoUnlocked: autoUnlocked)
     }
 
     @Test func noHintsDuringTheTutorialOrOnAuto() {
@@ -57,12 +58,16 @@ struct RetentionTests {
     }
 
     @Test func calmHintsComeInPriorityOrder() {
-        let all = pick(hp: 0.2, canAfford: true, abilityReady: true, fallen: true)
-        #expect(all == .lowHealth)
-        #expect(pick(seen: [.lowHealth], hp: 0.2, canAfford: true, abilityReady: true, fallen: true) == .spendGold)
-        #expect(pick(seen: [.lowHealth, .spendGold], canAfford: true, abilityReady: true, fallen: true) == .ability)
-        #expect(pick(seen: [.lowHealth, .spendGold, .ability], abilityReady: true, fallen: true) == .autoBattle)
-        #expect(pick(seen: Set(GameHint.allCases), hp: 0.1, canAfford: true, abilityReady: true, fallen: true) == nil)
+        // Every moment at once. Finishing the hint on screen brings up the next.
+        func next(seen: Set<GameHint>) -> GameHint? {
+            pick(seen: seen, hp: 0.2, canAfford: true, abilityReady: true, fallen: true, autoUnlocked: true)
+        }
+        #expect(next(seen: []) == .lowHealth)
+        #expect(next(seen: [.lowHealth]) == .spendGold)
+        #expect(next(seen: [.lowHealth, .spendGold]) == .ability)
+        #expect(next(seen: [.lowHealth, .spendGold, .ability]) == .autoBattle)
+        #expect(next(seen: [.lowHealth, .spendGold, .ability, .autoBattle]) == .awayClimb)
+        #expect(next(seen: Set(GameHint.allCases)) == nil)
     }
 
     @Test func lowHealthTriggersAtTheThreshold() {
@@ -75,9 +80,15 @@ struct RetentionTests {
         #expect(pick(canAfford: false) == nil)
     }
 
-    @Test func theAutoHintWaitsForAFirstDeath() {
+    @Test func theAutoHintWaitsUntilAutoIsUnlocked() {
+        // Falling isn't enough: it would point at a locked switch.
+        #expect(pick(fallen: true) != .autoBattle)
+        #expect(pick(autoUnlocked: true) == .autoBattle)
+    }
+
+    @Test func theAwayHintWaitsForAFirstDeath() {
         #expect(pick(fallen: false) == nil)
-        #expect(pick(fallen: true) == .autoBattle)
+        #expect(pick(fallen: true) == .awayClimb)
     }
 
     // MARK: - Hint helpers on the game

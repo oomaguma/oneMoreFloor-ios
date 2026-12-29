@@ -224,7 +224,8 @@ enum Analytics {
 
     /// One of our notification soft asks appeared. `source` says which:
     /// "offline_death" (the offline summary after a hero died while away) or
-    /// "auto_hint" (the AUTO coach bubble offering a camp-report ping).
+    /// "away_hint" (the coach bubble about climbing while away; before 2.1.0 it
+    /// was part of the AUTO hint and sent "auto_hint").
     static func notificationAskShown(source: String) {
         capture("notification_ask_shown", properties: ["source": source])
     }

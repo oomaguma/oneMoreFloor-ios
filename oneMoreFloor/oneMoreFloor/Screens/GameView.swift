@@ -50,6 +50,7 @@ struct GameView: View {
     @AppStorage(GameHint.spendGold.storageKey)  private var hintSpendGoldSeen  = false
     @AppStorage(GameHint.ability.storageKey)    private var hintAbilitySeen    = false
     @AppStorage(GameHint.autoBattle.storageKey) private var hintAutoSeen       = false
+    @AppStorage(GameHint.awayClimb.storageKey)  private var hintAwaySeen       = false
     /// The AUTO hint can offer NOTIFY ME while iOS has never asked.
     @State private var canOfferHintNotifications = false
     /// Hints that have been on screen this launch (for honest analytics).
@@ -191,7 +192,6 @@ struct GameView: View {
             // didBecomeActive handler below instead.
             if !didRunLaunchSetup {
                 didRunLaunchSetup = true
-                game.autoBattle = autoBattle
                 // Anyone who saw the old intro skips the new tutorial.
                 if seenIntro && tutorialStepRaw == TutorialStep.strike.rawValue {
                     tutorialStepRaw = TutorialStep.done.rawValue
@@ -208,6 +208,13 @@ struct GameView: View {
                     || UserDefaults.standard.string(forKey: "debugEnemy") != nil { offlineSummary = nil }
                 if let fake = DungeonGame.debugOfflineDeathSummary { offlineSummary = fake }
                 #endif
+                // Only now is the best floor known: the save is loaded and the
+                // time away has been played out. If AUTO isn't earned yet, the
+                // switch goes off for real, so it can't start by itself the
+                // moment it unlocks.
+                GameHint.splitOldAutoHint(autoUnlocked: game.isAutoUnlocked, autoBattle: autoBattle)
+                if !game.isAutoUnlocked { autoBattle = false }
+                game.autoBattle = autoBattle
                 game.log("You descend into the dungeon...")
                 game.log("Combat begins shortly.")
             }
@@ -732,12 +739,18 @@ struct GameView: View {
             }
             .onChange(of: currentHint) { _, hint in
                 if let hint { shownHints.insert(hint) }
-                // The AUTO hint may offer NOTIFY ME, but only while iOS's one-time
-                // dialog is still available (same rule as the offline-summary ask).
-                guard hint == .autoBattle else { return }
+                // AUTO just opened: a small fanfare to go with the bubble.
+                if hint == .autoBattle {
+                    SoundManager.shared.play("ui_confirm")
+                    Haptics.notify(.success)
+                }
+                // The hint about climbing while away may offer NOTIFY ME, but only
+                // while iOS's one-time dialog is still available (same rule as the
+                // offline-summary ask).
+                guard hint == .awayClimb else { return }
                 Task {
                     canOfferHintNotifications = await NotificationManager.shared.canAskForPermission()
-                    if canOfferHintNotifications { Analytics.notificationAskShown(source: "auto_hint") }
+                    if canOfferHintNotifications { Analytics.notificationAskShown(source: "away_hint") }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .gameCenterAuthenticated)) { _ in
@@ -814,7 +827,8 @@ struct GameView: View {
             canAffordUpgrade: game.canAffordAnyUpgrade,
             hasBoughtUpgrade: game.hasBoughtAnyUpgrade,
             abilityReady: game.canUseAbility,
-            hasFallenBefore: game.hasFallenBefore)
+            hasFallenBefore: game.hasFallenBefore,
+            autoUnlocked: game.isAutoUnlocked)
     }
 
     private func hintSeen(_ hint: GameHint) -> Bool {
@@ -824,6 +838,7 @@ struct GameView: View {
         case .spendGold:  return hintSpendGoldSeen
         case .ability:    return hintAbilitySeen
         case .autoBattle: return hintAutoSeen
+        case .awayClimb:  return hintAwaySeen
         }
     }
 
@@ -838,6 +853,7 @@ struct GameView: View {
         case .spendGold:  hintSpendGoldSeen = true
         case .ability:    hintAbilitySeen   = true
         case .autoBattle: hintAutoSeen      = true
+        case .awayClimb:  hintAwaySeen      = true
         }
     }
 
@@ -848,7 +864,7 @@ struct GameView: View {
             // Doesn't finish the hint: buying the upgrade does. If they back
             // out without buying, the bubble and HERO glow are still there.
             openHeroUpgrades()
-        case .autoBattle:
+        case .awayClimb:
             canOfferHintNotifications = false
             NotificationManager.shared.requestPermission()
         default:

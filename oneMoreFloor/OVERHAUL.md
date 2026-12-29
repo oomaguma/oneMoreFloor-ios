@@ -232,12 +232,13 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **A tutorial drop you feel.** The floor-3 drop is always a **Rare weapon** (`EquipmentDrop.tutorialWeapon`): about +6 to +10 ATK on a 9-ATK Soldier. It used to be a random Uncommon+ piece, which two times in three was a ring or armor you'd barely notice.
 - [x] **No heavies during the tutorial** (`DungeonGame.heaviesAllowed(tutorialStep:)`).
 - [x] **First-boss grace.** The first floor-10 boss a player ever meets has **×0.85 HP and no Enrage** (`firstBossHpScale`, `appliesFirstBossGrace`). This applies until it's beaten once (`deepestFloorEver` reaches 11), and only in live combat. The offline sim and death estimate stay full strength, which errs safe.
-- [x] **One-time hints after the tutorial** (`Onboarding/Hints.swift`). `GameHint` covers dodge, lowHealth, spendGold, ability and autoBattle. Each shows the first time its moment comes, one at a time, most urgent first (`GameHint.current`, a pure function), and never during the tutorial or on AUTO. A hint finishes when the player does the thing (dodges, rests, buys, uses the ability, turns on AUTO) or taps GOT IT. It's stored per install under `com.oneMoreFloor.hint.*`.
+- [x] **One-time hints after the tutorial** (`Onboarding/Hints.swift`). `GameHint` covers dodge, lowHealth, spendGold, ability, autoBattle and awayClimb. Each shows the first time its moment comes, one at a time, most urgent first (`GameHint.current`, a pure function), and never during the tutorial or on AUTO. A hint finishes when the player does the thing (dodges, rests, buys, uses the ability, turns on AUTO) or taps GOT IT. It's stored per install under `com.oneMoreFloor.hint.*`.
   - **HEAVY ATTACK!** shows on the first heavy and explains DODGE vs STRIKE-through.
   - **LOW HEALTH** shows at ≤35% HP and points at REST.
   - **SPEND YOUR GOLD** shows when banked gold covers an upgrade and none has been bought. It has an OPEN HERO button, and the HERO tab glows and bounces (`CustomGameTabBar.highlightHero`).
   - **<ABILITY> READY** shows the first time the class ability is up after the tutorial.
-  - **LET IT FIGHT** shows after the first death (AUTO, plus offline progress) and offers NOTIFY ME while iOS has never asked.
+  - **AUTO UNLOCKED** shows in the first calm moment after the first boss is beaten (see 3s), with the AUTO switch bouncing.
+  - **THE CLIMB GOES ON** shows after the first death (offline progress) and offers NOTIFY ME while iOS has never asked. Until 2.1.0 these two were one hint, LET IT FIGHT, shown after the first death. `GameHint.splitOldAutoHint` carries over what a player had already seen.
 - [x] **GET STRONGER on the game-over card.** When banked gold can buy an upgrade, the card restarts the run and opens HERO → UPGRADES (`GameOverOverlay.onUpgrade`).
 - [x] **Daily supply crate** (Quests tab, `DungeonGame.claimSupplyCrate`).
   - One free crate of `25 + 5 × deepestFloorEver` gold per calendar day, so a new player's first one is about 30–60g.
@@ -368,6 +369,15 @@ Raids felt tacked on: a third button at camp, the same nine enemies every time, 
 - QA: `-debugHorde 16` opens the stand or hide card on that floor. Add `-debugDrums YES` to start one floor earlier with the drums, or `-debugHordeTaps 3` to have it play itself. (`-debugRaid` is now `-debugCamp`.) Tests: `HordeFightTests`, `HordeGameTests`.
 - [ ] Unfolded Duo: the next wave gathering on the right (`HordeFight.upcoming` already knows who's in it).
 - [ ] The App Store text and screenshots still say "Raid for Glory".
+
+**3s. Auto is earned, and STRIKE steps aside (2026-12-29)**
+
+- [x] **Auto unlocks after the first boss (floor 10).** Until then its switch wears a lock, and tapping it says how to open it. Once per player: `DungeonGame.isAutoUnlocked` is worked out from `deepestFloorEver`, not saved as a flag, so older saves already know, and a new hero, a prestige or a fall can't take it away. Erase Progress does. A boss beaten while away counts. Progress while away never looks at Auto and is unchanged.
+- [x] If Auto was on for someone it now locks for, the stored switch goes off at launch, so it can't start by itself the moment it unlocks.
+- [x] **No STRIKE on Auto.** Nobody presses it then. The ability, the effects list and the Holy Vials (one button with a count) share one short row, `AutoDockView`, and the fight gets the rest. The AUTO switch in the header is the only way in and out, so it must be on screen in every layout. The row is the same height whatever is in it.
+- [x] The arena's new height is animated (0.35 s), so the fighters settle instead of jumping. Reduce Motion skips the animation.
+- [x] The open Duo, sideways, already has a full-height arena behind the buttons. There STRIKE just disappears and nothing else moves.
+- Tests: `AutoUnlockTests`, `RetentionTests`.
 
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.

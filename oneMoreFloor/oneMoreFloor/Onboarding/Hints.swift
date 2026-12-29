@@ -27,8 +27,10 @@ enum GameHint: String, CaseIterable {
     case spendGold
     /// The class's signature ability is ready and has never been used.
     case ability
-    /// After the first death: AUTO exists, and the hero climbs while you're away.
+    /// The first boss is beaten, so AUTO just opened. This is its unlock moment.
     case autoBattle
+    /// After the first death: the hero keeps climbing while you're away.
+    case awayClimb
 
     /// UserDefaults key; read with @AppStorage(hint.storageKey) in views.
     var storageKey: String { "com.oneMoreFloor.hint.\(rawValue)" }
@@ -42,6 +44,23 @@ enum GameHint: String, CaseIterable {
         guard !isSeen else { return }
         UserDefaults.standard.set(true, forKey: storageKey)
         Analytics.hintFinished(rawValue, byAction: byAction, wasShown: wasShown)
+    }
+
+    /// AUTO and "your hero climbs while you're away" used to share one hint,
+    /// shown after the first death. This carries over what a player had seen
+    /// when they update. It runs once: after that, awayClimb has a value.
+    static func splitOldAutoHint(autoUnlocked: Bool, autoBattle: Bool,
+                                 in defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: GameHint.awayClimb.storageKey) == nil else { return }
+        defaults.set(defaults.bool(forKey: GameHint.autoBattle.storageKey),
+                     forKey: GameHint.awayClimb.storageKey)
+        // AUTO already running needs no introduction. And someone it just locked
+        // for should still get the moment it opens, even if they saw the old hint.
+        if !autoUnlocked {
+            defaults.set(false, forKey: GameHint.autoBattle.storageKey)
+        } else if autoBattle {
+            defaults.set(true, forKey: GameHint.autoBattle.storageKey)
+        }
     }
 
     /// HP at or below this fraction of max counts as "low" for the REST hint.
@@ -60,7 +79,8 @@ enum GameHint: String, CaseIterable {
                         canAffordUpgrade: Bool,
                         hasBoughtUpgrade: Bool,
                         abilityReady: Bool,
-                        hasFallenBefore: Bool) -> GameHint? {
+                        hasFallenBefore: Bool,
+                        autoUnlocked: Bool) -> GameHint? {
         // Nothing until the scripted tutorial is over (its own bubbles own the
         // screen until then), and nothing while AUTO is playing for you.
         guard tutorialDone, !autoBattle else { return nil }
@@ -72,7 +92,9 @@ enum GameHint: String, CaseIterable {
         if heroHpFraction <= lowHealthFraction && !seen(.lowHealth) { return .lowHealth }
         if canAffordUpgrade && !hasBoughtUpgrade && !seen(.spendGold) { return .spendGold }
         if abilityReady && !seen(.ability) { return .ability }
-        if hasFallenBefore && !seen(.autoBattle) { return .autoBattle }
+        // Never point at a switch that's still locked.
+        if autoUnlocked && !seen(.autoBattle) { return .autoBattle }
+        if hasFallenBefore && !seen(.awayClimb) { return .awayClimb }
         return nil
     }
 }
