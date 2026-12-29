@@ -33,7 +33,7 @@ struct SealedChestTests {
         let chest = FloorEventTemplate.sealedChest
         #expect(chest.opensWithAd)
         #expect(chest.category == .treasure)   // a modal choice, not an auto-applied blessing
-        #expect(chest.primaryGoldCost == 0)
+        #expect(chest.baseGoldCost == 0)
         #expect(chest.secondaryEffectSummary == "Nothing happens")   // leaving it costs nothing
         // No other event is gated behind an ad.
         #expect(FloorEventTemplate.allCases.filter(\.opensWithAd) == [.sealedChest])

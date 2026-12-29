@@ -1179,7 +1179,8 @@ struct FloorEventCardView: View {
     var body: some View {
         let t = event.template
         let accent = categoryColor(t.category)
-        let canAfford = t.primaryGoldCost == 0 || game.gold >= t.primaryGoldCost
+        let cost = game.goldCost(of: t)   // 0 for anything free
+        let canAfford = game.gold >= cost
 
         VStack(spacing: 14) {
             // Header: glowing icon, category tag, and the event's name.
@@ -1205,11 +1206,11 @@ struct FloorEventCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             // Shrines cost gold: show the price against what you have.
-            if t.primaryGoldCost > 0 {
+            if cost > 0 {
                 HStack(spacing: 6) {
                     Image(systemName: "circle.fill").font(.system(size: 9, weight: .bold))
                         .accessibilityHidden(true)
-                    Text("Costs \(t.primaryGoldCost) · you have \(game.gold)")
+                    Text("Costs \(cost.formatted()) · you have \(game.gold.formatted())")
                         .font(Theme.Fonts.label(13))
                 }
                 .foregroundStyle(canAfford ? Theme.Palette.gold : Theme.Palette.blood)
@@ -1227,8 +1228,8 @@ struct FloorEventCardView: View {
                         Haptics.impact(.medium)
                         game.resolveFloorEvent(primary: true)
                     } label: {
-                        choiceLabel(title: t.primaryLabel,
-                                    subtitle: canAfford ? t.primaryEffectSummary : "Need \(t.primaryGoldCost) gold",
+                        choiceLabel(title: cost > 0 ? "\(t.primaryLabel)  \(cost.formatted())g" : t.primaryLabel,
+                                    subtitle: canAfford ? game.effectSummary(of: t) : "Need \(cost.formatted()) gold",
                                     active: canAfford)
                     }
                     .buttonStyle(ChunkyButtonStyle(face: canAfford ? accent.mix(with: .black, by: 0.3) : Theme.Palette.stoneHi,
@@ -1286,6 +1287,10 @@ struct FloorEventCardView: View {
                 .font(Theme.Fonts.display(17))
                 .foregroundStyle(active ? .white : Theme.Palette.ash)
                 .gameShadow()
+                // Deep shrines ask for six figures: shrink rather than wrap.
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 6)
             Text(subtitle)
                 .font(Theme.Fonts.label(10))
                 .foregroundStyle(.white.opacity(active ? 0.8 : 0.4))

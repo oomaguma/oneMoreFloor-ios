@@ -542,7 +542,8 @@ class DungeonGame {
 
     // MARK: - Computed properties
 
-    private var goldMultiplier: Double {
+    /// Not private: shrine prices follow it too (ShrinePrice in FloorEvents.swift).
+    var goldMultiplier: Double {
         let runLvl      = upgrades.first(where: { $0.id == "goldmult" })?.level ?? 0
         let prestigeLvl = prestigeUpgrades.first(where: { $0.id == "goldrush" })?.level ?? 0
         return 1.0 + Double(runLvl) * 0.10 + Double(prestigeLvl) * 0.15
@@ -1538,7 +1539,7 @@ class DungeonGame {
         // Reroll up to 10 times to find an event the player can afford.
         for _ in 0..<10 {
             let template = FloorEventTemplate.random()
-            guard template.primaryGoldCost == 0 || gold >= template.primaryGoldCost else { continue }
+            guard gold >= goldCost(of: template) else { continue }
             if template.category == .blessing {
                 // Free buffs apply instantly with a brief, non-blocking banner so
                 // they don't interrupt the tapping flow. Only real decisions
@@ -1559,7 +1560,7 @@ class DungeonGame {
         let t = event.template
 
         if primary {
-            let cost = t.primaryGoldCost
+            let cost = goldCost(of: t)   // grows with depth
             if cost > 0 && gold < cost {
                 // Can't afford — curses auto-apply, shrines/mystery just pass
                 if t.category == .curse {
@@ -1609,16 +1610,16 @@ class DungeonGame {
             }
         case .bloodPactAltar:
             applyAndRecord(ActiveEffect(id: UUID(), name: "Blood Pact", icon: "🩸",
-                                        isBlessing: true, atkMod: 5, defMod: 0, maxHpMod: 0, regenMod: 0))
-            log("🩸 Blood Pact sealed. +5 ATK for this run!")
+                                        isBlessing: true, atkMod: shrineReward(5), defMod: 0, maxHpMod: 0, regenMod: 0))
+            log("🩸 Blood Pact sealed. +\(shrineReward(5)) ATK for this run!")
         case .ironForge:
             applyAndRecord(ActiveEffect(id: UUID(), name: "Iron Forge", icon: "⚒️",
-                                        isBlessing: true, atkMod: 0, defMod: 5, maxHpMod: 0, regenMod: 0))
-            log("⚒️ Iron Forge tempered. +5 DEF for this run!")
+                                        isBlessing: true, atkMod: 0, defMod: shrineReward(5), maxHpMod: 0, regenMod: 0))
+            log("⚒️ Iron Forge tempered. +\(shrineReward(5)) DEF for this run!")
         case .lifeVessel:
             applyAndRecord(ActiveEffect(id: UUID(), name: "Life Vessel", icon: "💎",
-                                        isBlessing: true, atkMod: 0, defMod: 0, maxHpMod: 40, regenMod: 0))
-            log("💎 Life Vessel: +40 Max HP for this run!")
+                                        isBlessing: true, atkMod: 0, defMod: 0, maxHpMod: shrineReward(40), regenMod: 0))
+            log("💎 Life Vessel: +\(shrineReward(40)) Max HP for this run!")
         case .cursedSigil:
             if Bool.random() {
                 applyAndRecord(ActiveEffect(id: UUID(), name: "Rune Surge", icon: "💀",
@@ -1694,12 +1695,12 @@ class DungeonGame {
             switch roll {
             case 0:
                 applyAndRecord(ActiveEffect(id: UUID(), name: "Strange Gift", icon: "✨",
-                                            isBlessing: true, atkMod: 3, defMod: 0, maxHpMod: 0, regenMod: 0))
-                log("❓ The altar blesses you! +3 ATK!")
+                                            isBlessing: true, atkMod: shrineReward(3), defMod: 0, maxHpMod: 0, regenMod: 0))
+                log("❓ The altar blesses you! +\(shrineReward(3)) ATK!")
             case 1:
                 applyAndRecord(ActiveEffect(id: UUID(), name: "Strange Gift", icon: "✨",
-                                            isBlessing: true, atkMod: 0, defMod: 3, maxHpMod: 0, regenMod: 0))
-                log("❓ The altar blesses you! +3 DEF!")
+                                            isBlessing: true, atkMod: 0, defMod: shrineReward(3), maxHpMod: 0, regenMod: 0))
+                log("❓ The altar blesses you! +\(shrineReward(3)) DEF!")
             default:
                 heroHp = heroMaxHp
                 log("❓ The altar pulses with warmth. HP restored!")
@@ -1708,8 +1709,8 @@ class DungeonGame {
             let roll = Int.random(in: 0...1)
             if roll == 0 {
                 applyAndRecord(ActiveEffect(id: UUID(), name: "Strange Curse", icon: "💀",
-                                            isBlessing: false, atkMod: -2, defMod: 0, maxHpMod: 0, regenMod: 0))
-                log("❓ The altar curses you! -2 ATK!")
+                                            isBlessing: false, atkMod: shrineReward(-2), defMod: 0, maxHpMod: 0, regenMod: 0))
+                log("❓ The altar curses you! \(shrineReward(-2)) ATK!")
             } else {
                 let damage = max(1, heroHp / 4)
                 heroHp = max(1, heroHp - damage)
