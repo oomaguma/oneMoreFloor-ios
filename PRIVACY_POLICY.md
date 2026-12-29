@@ -1,14 +1,28 @@
 # Privacy Policy — One More Floor
 
-**Last updated: May 27, 2026**
+**Last updated: December 29, 2026**
 
 This privacy policy describes how One More Floor ("the app", "we", "us") handles your information.
 
 ---
 
-## Data We Collect
+## Your Progress
 
-One More Floor does not collect, store, or transmit any personal information to our own servers. All game progress (floors reached, gold, upgrades, settings) is saved locally on your device using Apple's standard storage and is never sent anywhere.
+Your game progress (floors reached, gold, upgrades, settings) is saved on your device. We don't ask for your name or email, and there is no account to create.
+
+If you sign in to **Game Center**, your scores and achievements are sent to Apple and shown on its leaderboards.
+
+---
+
+## Gameplay Statistics
+
+To learn what works in the game, the app sends anonymous usage data to **PostHog**, an analytics service, on servers in the United States. This includes:
+
+- What happens in the game: floors reached, bosses beaten, upgrades bought, the start and end of a session, which ad offers were shown or watched, what an ad earned, and which in-app purchase was made
+- Basic technical details: device model, iOS version, app version, screen size, language, time zone, and whether you're on Wi-Fi or cellular
+- A random ID created by the app, so events from the same install can be counted together
+
+We don't connect this data to your name, email, or advertising identifier, and we don't use it to track you across other apps. PostHog's privacy policy: https://posthog.com/privacy
 
 ---
 
