@@ -20,10 +20,10 @@ To learn what works in the game, the app sends usage data to **PostHog**, an ana
 
 - What happens in the game: floors reached, bosses beaten, upgrades bought, the start and end of a session, which ad offers were shown or watched, what an ad earned, and which in-app purchase was made
 - Basic technical details: device model, iOS version, app version, screen size, language, time zone, and whether you're on Wi-Fi or cellular
-- A random ID created by the app, so events from the same install can be counted together. It stays on your device until you delete the app
+- A random ID created by the app, so events from the same install can be counted together. It stays on your device until you delete the app, or until the app turns statistics off for your region (see below)
 - Your IP address, which PostHog receives with the data, as any online service does. PostHog may use it to estimate your country or city
 
-We don't collect these statistics from players in the European Union, the United Kingdom, Norway, Iceland, Liechtenstein or Switzerland, or in some of their territories. The app decides this on your device, from its region and time zone settings, each time it starts. If either one points to one of these places, or can't be read, the statistics stay off.
+From version 2.1.0, we don't collect these statistics from players in the European Union, the United Kingdom, Norway, Iceland, Liechtenstein or Switzerland, or in some of their territories. The app decides this on your device, from its region and time zone settings, each time it starts. If either one points to one of these places, or can't be read, the statistics stay off.
 
 We don't connect this data to your name, email, or advertising identifier, and we don't use it to track you across other apps. PostHog's privacy policy: https://posthog.com/privacy
 
@@ -35,7 +35,7 @@ The app displays ads powered by **Google AdMob**. If you consent to ad personali
 
 You will be shown an App Tracking Transparency prompt before any identifier is accessed. You can change your choice at any time in **Settings → Privacy & Security → Tracking**.
 
-Where the law requires it, mainly in Europe, Google's consent form asks for your ad choices first, and no ads are requested until you've answered. You can change your answer at any time in the app under **Settings → Ad Privacy Choices**.
+Where the law requires it, mainly in Europe, Google's consent form asks for your ad choices first, and no ads are requested until you've answered. From version 2.1.0, you can change your answer at any time in the app under **Settings → Ad Privacy Choices**.
 
 Google's privacy policy: https://policies.google.com/privacy
 
