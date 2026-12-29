@@ -71,7 +71,8 @@ struct ContentView: View {
                     previousCharacter = nil
                     Analytics.characterSelected(characterID: newCharacter.id)
                 },
-                isDestructiveReset: pendingHeroSwap == nil
+                isDestructiveReset: pendingHeroSwap == nil,
+                currentHeroID: previousCharacter?.id
             )
         }
     }

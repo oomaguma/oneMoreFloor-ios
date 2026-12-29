@@ -336,6 +336,14 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **Bestiary:** monsters are listed by level and bosses once, under BOSSES. Beating a level's old boss doesn't reveal its new one, so returning players get fresh silhouettes to fill in.
 - QA: `-debugEnemy reefCrab` fights one enemy on its own level. Art: `Tools/enemy_art`. Tests: `LevelRosterTests`, `CodexTests`.
 
+**3l. The hero camp (2026-12-28)**
+- [x] **Hero selection is a camp.** All eight heroes stand around a fire with tents behind them, under the title screen's mountains (`Screens/HeroCampScene.swift`, `Screens/CharacterSelectView.swift`). It replaced the grid of cards. The same camp serves New Hero, Change Hero and choosing an heir at prestige.
+- [x] **Tap to meet, press to choose.** Tapping a hero moves a ring in their role color to their feet, plays their attack once, and fills the panel: what they do, their signature ability (never shown before choosing until now) and stats. Only the gold button chooses. One tap used to start at once.
+- [x] **Change Hero is honest about the cost.** The note says the run restarts at floor 1. Picking the hero you already have reads STAY AS and just goes back; it used to restart the run.
+- [x] **One layout for every screen.** `CampLayout` centers the ring of heroes in whatever space is left. The panel goes under the camp on tall screens and to its right on wide ones. Reduce Motion holds the camp still.
+- [x] The heroes are the battle sprites, so new hero art shows up here by itself. The one thing painted into the ground is each hero's shadow, so moving a hero means changing `CampLayout.spots` *and* `HEROES` in `Tools/backdrops/camp_scene.py`. Tests: `HeroCampTests`.
+- [ ] A banner by the name of each hero who has finished their journey, once journeys are in.
+
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.
 - [ ] New screenshots that show the greed tension (the new battle screen is the hero shot), keyword/title pass. (Partly outside the code.)

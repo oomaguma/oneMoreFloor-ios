@@ -44,33 +44,6 @@ private func renderFrames(_ spec: AnimationSpec) -> [SKTexture] {
     }
 }
 
-// MARK: - Idle Preview (character select)
-
-class IdlePreviewScene: SKScene {
-    private let idleSpec: AnimationSpec
-
-    init(idleSpec: AnimationSpec) {
-        self.idleSpec = idleSpec
-        super.init(size: CGSize(width: 180, height: 120))
-        scaleMode    = .resizeFill
-        anchorPoint  = CGPoint(x: 0.5, y: 0.5)
-        backgroundColor = .clear
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func didMove(to view: SKView) {
-        view.backgroundColor = .clear
-        let frames = buildFrames(idleSpec)
-        guard let first = frames.first else { return }
-        let node = SKSpriteNode(texture: first)
-        node.setScale(3.0)
-        node.position = .zero
-        addChild(node)
-        node.run(.repeatForever(.animate(with: frames, timePerFrame: 0.15)))
-    }
-}
-
 // MARK: - Combat Scene
 
 class CombatScene: SKScene {
