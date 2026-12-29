@@ -39,6 +39,9 @@
 //                         the simulator has no motion sensor.
 //   -debugOfflineDeath YES  Show a "while you were away" summary with one death,
 //                         to check the notification soft ask without waiting.
+//   -debugReminderSeconds <n>  Send the come-back reminders n, 2n and 3n seconds
+//                         after leaving the app instead of days later. (Turn
+//                         reminders on first: open the crate, NOTIFY ME.)
 //   -debugShowcase YES    Turn the current hero into a strong mid-game one
 //                         (floor 34, Epic/Legendary gear, a full codex) for
 //                         App Store screenshots. It saves, so launch once with it.

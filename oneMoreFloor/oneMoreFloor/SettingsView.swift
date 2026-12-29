@@ -23,11 +23,14 @@ struct SettingsView: View {
     @AppStorage(MusicPlayer.enabledKey)                   private var musicEnabled         = true
     @AppStorage("com.oneMoreFloor.hapticsEnabled")       private var hapticsEnabled       = true
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
+    @AppStorage(AwayReminders.optedInKey)                private var remindersOptedIn     = false
     @AppStorage("com.oneMoreFloor.autoEquipEnabled")     private var autoEquipEnabled     = true
 
     @State private var gcManager = GameCenterManager.shared
     @State private var showEraseConfirm = false
     @State private var adChoicesFailed = false
+    /// iOS itself is blocking notifications, so our switch can't turn on.
+    @State private var showBlockedByIOS = false
 
     var body: some View {
         ScrollView {
@@ -57,6 +60,23 @@ struct SettingsView: View {
                     rowDivider()
                     toggleRow(icon: "bell.fill", iconColor: Theme.Palette.flame,
                               title: "Notifications", isOn: $notificationsEnabled)
+                    rowDivider()
+                    // The off switch for the "come back" kind only, so a player
+                    // can drop those and still hear when their hero falls.
+                    toggleRow(icon: "shippingbox.fill", iconColor: Theme.Palette.gold,
+                              title: "Crate & Return Reminders", isOn: remindersSwitch)
+                        .disabled(!notificationsEnabled)
+                        .opacity(notificationsEnabled ? 1 : 0.45)
+                        .alert("Notifications are blocked", isPresented: $showBlockedByIOS) {
+                            Button("Open Settings") {
+                                if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            Button("Not Now", role: .cancel) { }
+                        } message: {
+                            Text("Your iPhone isn't letting One More Floor send notifications. You can allow them in the Settings app.")
+                        }
                     rowDivider()
                     toggleRow(icon: "shield.lefthalf.filled", iconColor: Theme.Palette.life,
                               title: "Auto-Equip Better Gear", isOn: $autoEquipEnabled)
@@ -161,6 +181,23 @@ struct SettingsView: View {
         }
         .background(Theme.Palette.abyss.ignoresSafeArea())
         .preferredColorScheme(.dark)
+    }
+
+    // MARK: - Reminders switch
+
+    /// Off is instant. On has to check with iOS first, which may bring up its
+    /// one-time dialog, so the switch only stays on if iOS agrees.
+    private var remindersSwitch: Binding<Bool> {
+        Binding(
+            get: { remindersOptedIn && notificationsEnabled },
+            set: { wantsOn in
+                guard wantsOn else { remindersOptedIn = false; return }
+                Task {
+                    let isOn = await NotificationManager.shared.turnOnReminders()
+                    if !isOn { showBlockedByIOS = true }
+                }
+            }
+        )
     }
 
     // MARK: - Reusable components

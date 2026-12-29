@@ -7,7 +7,11 @@
 //     engagement chart's "no guilt mechanics" rule.
 //   • "last door"   — a hero on a journey will reach THE LAST FLOOR and wait
 //     there, because nobody should sleep through their own ending.
-// Only one is ever scheduled per trip to the background (see GameView).
+// Only one of those is ever scheduled per trip to the background (see GameView).
+//
+// Players who said yes to reminders also get up to three invitations to come
+// back, days later. Their wording, timing and rules live in AwayReminders.swift;
+// this file only hands them to iOS.
 
 import UserNotifications
 
@@ -35,6 +39,52 @@ final class NotificationManager {
         return settings.authorizationStatus == .notDetermined
     }
 
+    // MARK: - Reminders
+
+    /// True when the player has told iOS no. Asking again does nothing then:
+    /// only the iPhone's own Settings app can turn notifications back on.
+    func isBlockedByIOS() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+    }
+
+    /// The player said yes to reminders. If iOS has never asked, its dialog comes
+    /// up now; if it already said yes, this passes straight through. The yes only
+    /// counts if iOS agrees, so the switch in Settings never claims something
+    /// that can't happen. Returns whether reminders are now on.
+    func turnOnReminders() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let neverAsked = await canAskForPermission()
+        let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        // Same event as the other NOTIFY ME buttons, and only for a real answer.
+        if neverAsked { Analytics.notificationAskAnswered(granted: granted) }
+        UserDefaults.standard.set(granted, forKey: AwayReminders.optedInKey)
+        return granted
+    }
+
+    /// Hand the planned reminders to iOS.
+    func scheduleReminders(_ planned: [AwayReminders.Planned]) {
+        for (index, reminder) in planned.enumerated() {
+            let content = UNMutableNotificationContent()
+            content.title = reminder.kind.title
+            content.body = reminder.kind.body
+            content.sound = .default
+
+            var trigger: UNNotificationTrigger =
+                UNCalendarNotificationTrigger(dateMatching: reminder.when, repeats: false)
+            #if DEBUG
+            // -debugReminderSeconds 10: 10, 20 and 30 seconds instead of days.
+            let seconds = UserDefaults.standard.double(forKey: "debugReminderSeconds")
+            if seconds > 0 {
+                trigger = UNTimeIntervalNotificationTrigger(timeInterval: seconds * Double(index + 1), repeats: false)
+            }
+            #endif
+            UNUserNotificationCenter.current().add(
+                UNNotificationRequest(identifier: reminder.kind.notificationID, content: content, trigger: trigger))
+        }
+    }
+
+    // MARK: - Hero alerts
+
     func scheduleDeathNotification(in seconds: Double, characterName: String) {
         guard seconds > 1 else { return }
 
@@ -54,12 +104,13 @@ final class NotificationManager {
     }
 
     /// The hero's offline window is full: everything earned is waiting.
-    /// Scheduled for exactly when offline progress stops, so the ping is true
-    /// when it arrives ("the camp is full", not "please come back").
-    func scheduleCampReport(in seconds: Double, characterName: String) {
+    /// Scheduled for when offline progress stops (or the morning after), so the
+    /// ping is true when it arrives ("the camp is full", not "please come back").
+    /// `climbed` is how long the hero climbed, which a night's wait doesn't change.
+    func scheduleCampReport(in seconds: Double, climbed: Double, characterName: String) {
         guard seconds > 1 else { return }
 
-        let hours = Int((seconds / 3600).rounded())
+        let hours = Int((climbed / 3600).rounded())
         let content = UNMutableNotificationContent()
         content.title = "\(characterName)'s camp report is ready"
         content.body = "\(hours) hours of climbing while you were away. Your gold is banked and waiting."
@@ -90,8 +141,14 @@ final class NotificationManager {
         center.add(request)
     }
 
-    /// Clears every kind; called whenever the player comes back.
+    // MARK: - Coming back
+
+    /// Clears every kind; called whenever the player comes back. Reminders that
+    /// already arrived leave Notification Center too: they've done their job.
     func cancelPendingNotifications() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [deathNotificationID, campReportID, lastDoorID])
+        let reminderIDs = AwayReminders.Kind.allCases.map(\.notificationID)
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [deathNotificationID, campReportID, lastDoorID] + reminderIDs)
+        center.removeDeliveredNotifications(withIdentifiers: reminderIDs)
     }
 }

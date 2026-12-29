@@ -37,6 +37,7 @@ struct GameView: View {
     /// should take a heavy hit for reading up on a blessing.
     @State private var showEffects  = false
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
+    @AppStorage(AwayReminders.optedInKey)                private var remindersOptedIn     = false
     @AppStorage("com.oneMoreFloor.autoBattleEnabled")    private var autoBattle           = false
     // Players who saw the old text-wall intro have already learned the basics.
     @AppStorage("com.oneMoreFloor.seenIntro")            private var seenIntro            = false
@@ -192,6 +193,9 @@ struct GameView: View {
             // didBecomeActive handler below instead.
             if !didRunLaunchSetup {
                 didRunLaunchSetup = true
+                // The "app became active" moment passed while the title screen
+                // was still up, so a fresh launch clears its notifications here.
+                NotificationManager.shared.cancelPendingNotifications()
                 // Anyone who saw the old intro skips the new tutorial.
                 if seenIntro && tutorialStepRaw == TutorialStep.strike.rawValue {
                     tutorialStepRaw = TutorialStep.done.rawValue
@@ -882,28 +886,52 @@ struct GameView: View {
 
     // MARK: - Away notifications
 
-    /// Schedule at most one local notification for this trip to the background:
+    /// Schedule what this trip to the background needs.
+    ///
+    /// At most one hero alert, the news:
     ///   • the hero is predicted to die while away → "fell in the dungeon"
     ///   • they'll reach THE LAST FLOOR → "the last door", where they wait
     ///   • otherwise → the "camp report" when the offline window runs out.
-    /// Never scheduled on the game-over screen (nothing is happening offline)
-    /// or when notifications are switched off in Settings.
+    /// (None on the game-over screen, because nothing is happening offline.)
+    ///
+    /// Then, only for players who said yes to them, the reminders for the days
+    /// after (AwayReminders.swift). Nothing at all when notifications are
+    /// switched off in Settings.
     private func scheduleAwayNotification() {
-        guard notificationsEnabled, !game.isGameOver else { return }
+        // Start clean, so an alert from an earlier trip can't linger.
+        NotificationManager.shared.cancelPendingNotifications()
+        guard notificationsEnabled else { return }
+
         let name = game.character.name
-        switch game.awayForecast() {
+        let now = Date()
+        // News that breaks at night waits for the morning.
+        func held(_ seconds: Double) -> Date {
+            AwayReminders.heldUntilMorning(now.addingTimeInterval(seconds))
+        }
+        var alertAt: Date?
+        switch game.isGameOver ? nil : game.awayForecast() {
         case .falls(let seconds):
             // For everyone. Remove Ads owners used to be skipped here, as if
             // they got a free revive while away. They don't: their Second Wind
             // waits on the game-over screen like anyone else's.
-            NotificationManager.shared.scheduleDeathNotification(in: seconds, characterName: name)
+            let date = held(seconds)
+            NotificationManager.shared.scheduleDeathNotification(in: date.timeIntervalSince(now), characterName: name)
+            alertAt = date
         case .reachesLastDoor(let seconds):
-            NotificationManager.shared.scheduleLastDoor(in: seconds, characterName: name)
+            let date = held(seconds)
+            NotificationManager.shared.scheduleLastDoor(in: date.timeIntervalSince(now), characterName: name)
+            alertAt = date
         case .keepsClimbing:
-            NotificationManager.shared.scheduleCampReport(in: DungeonGame.offlineCapSeconds, characterName: name)
+            let climbed = DungeonGame.offlineCapSeconds
+            let date = held(climbed)
+            NotificationManager.shared.scheduleCampReport(in: date.timeIntervalSince(now), climbed: climbed, characterName: name)
+            alertAt = date
         case nil:
             break   // nothing is happening out there
         }
+
+        guard remindersOptedIn else { return }
+        NotificationManager.shared.scheduleReminders(AwayReminders.plan(leavingAt: now, heroAlertAt: alertAt))
     }
 
     // True whenever any full-screen overlay is displayed, so the item drop banner stays hidden

@@ -248,6 +248,13 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
   - It lights the Quests badge only after the tutorial. The offline summary mentions an unclaimed crate.
 - [x] **"New quests in 5h 12m"** replaces the static "Resets at midnight", and a claimed crate shows "Next crate in …" (`QuestsTabView.timeUntilMidnight`).
 - [x] **Camp-report notification.** On backgrounding, schedule *one* local notification: the existing "hero fell" one if a death is predicted, otherwise a positive "camp report is ready" when the offline window runs out (4h, or 24h with Night Watch). It only goes out if notifications are allowed and on in Settings. The offline window now lives in one place (`DungeonGame.offlineCapSeconds`).
+- [x] **Crate and return reminders (2.1.0).** For players who said yes: a crate reminder the next day, one after 3 days, one after 7, then nothing. All at 6 PM local time (`AwayReminders.swift` has the wording and rules).
+  - At most one a day, and a hero alert due that day replaces the reminder. Coming back cancels everything.
+  - Hero alerts (fell, last door, camp report) due between 10 PM and 8 AM wait until 8 AM (`AwayReminders.heldUntilMorning`).
+  - They have their own yes, because Apple's guideline 4.5.4 wants a clear opt-in for promotional notifications. It's asked under the opened crate (NOTIFY ME / NO THANKS, and a no is final there). A yes to the older hero-alert asks does **not** turn them on.
+  - Settings has "Crate & Return Reminders" under "Notifications", which still switches everything off.
+  - No new analytics. Tests: `AwayRemindersTests`. DEBUG: `-debugReminderSeconds 10`.
+  - Checked in the simulator, reading what iOS had scheduled: the ask under the crate, the three dates at 6 PM, all cleared on resume and on a fresh launch, both switches, and a fall at 6:21 AM held until 8:00.
 - [x] **Game Center sign-in moved off launch.** It now starts after the consent/tracking chain (`GameViewController.signInToGameCenter`), which waits for the tutorial. On sign-in, `DungeonGame.syncGameCenter()` re-reports everything the save already qualifies for, so nothing earned before sign-in is lost (e.g. the tutorial's first equip).
 - [x] **Analytics.**
   - `first_upgrade_bought`.
@@ -663,6 +670,23 @@ Step 1 alone doesn't give people a strong reason to finish all eight. I'd build 
 **How we'll know it worked:** count journeys finished, which hero is started after an ending, and Endless runs. The number that matters is how many people who finish one hero start a second. Tales stay on the phone and are never sent.
 
 **A good first piece for you:** the line picker in step 2. It's a small function with no screens involved: facts in, sentence out. With your QA background, write the tests first, like "a line that needs a nemesis is never picked when there isn't one."
+
+### Phase 6 — Bringing players back — 💡 ideas, nothing agreed or built
+
+Ranked 2026-12-29 by likely effect for the work. The order is judgment, not data: item 1 is there to check it. The crate and return reminders (3g) ship in 2.1.0 and aren't repeated here.
+
+1. **Look at the numbers we already collect.** Small, no code. Day 1 and day 7 retention, and where first sessions end, from `session_ended`, `hero_died`, `tutorial_step` and `supply_crate_claimed`. Needs Josh's PostHog login. If most players leave in the first ten minutes, nothing below matters as much as fixing that.
+2. **Crates that pile up.** Small. Unopened crates wait, up to three. Someone back after a few days finds a pile instead of one, and nobody is punished for missing a day. Needs a change to `claimSupplyCrate` (which day each crate belongs to, what the double-it ad pays) and new tests.
+3. **Home Screen widget.** Medium. The hero, their floor, and whether the crate is in. It reaches players who said no to notifications. Needs a widget target and an App Group, so the widget can read a small summary of the save.
+4. **Tales and Keepers.** Large, already planned as Phase 5 steps 2 and 3. The strongest long-term reason to return: your finished hero is waiting at the bottom for the next one.
+5. **iCloud save.** Medium. The save lives only on the phone, so a player who switches phones without restoring a backup starts from zero, and many won't. Needs the iCloud entitlement, a rule for two phones with different saves, and a line in the privacy policy.
+6. **Dungeon of the Day.** Large. Everyone gets the same floors that day, one try, one daily leaderboard. Game Center challenges between friends can be built on that leaderboard. Needs repeatable randomness (floors use the system's random numbers today) and a fixed starting hero, so a maxed player has no edge.
+7. **A weekly quest.** Small. One bigger goal beside the three dailies, paid in soul shards, for people who play at weekends. Reuses the quest code and needs its own weekly date key.
+8. **An App Store event for the Keepers update.** Small, no code. Shows on the App Store to people who left as well as new players. Runs up to 31 days, needs artwork and Apple's approval.
+
+Not recommended: login streaks, energy timers, or a reward for allowing notifications. The first two work by punishing people, which this game has avoided on purpose. Apple's guideline 5.1.2(i) rules out the third.
+
+Paused, not listed: GO DARK (branch `feature/power-save`), which keeps people playing longer rather than bringing them back.
 
 ---
 
