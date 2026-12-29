@@ -111,6 +111,17 @@ class CombatScene: SKScene {
     private var isHeroDeathPlaying  = false
     private var isEnemyDeathPlaying = false
 
+    // A boss's death (Battle/BossDeath.swift): the dark behind the fighters,
+    // and what's left of the boss while it comes apart.
+    private let veil = SKSpriteNode(color: .black, size: CGSize(width: 1, height: 1))
+    private var remains: BossRemains?
+    /// The boss's gold, held back until the body is out of the way.
+    private var bossGold: Int?
+    private var isBossDying: Bool { action(forKey: "bossDeath") != nil }
+    /// How far to lift a number off a dying boss. In slow motion it hangs there
+    /// long enough to hide the very thing everyone is watching.
+    private var numberLift: CGFloat { isBossDying ? 40 : 0 }
+
     // Incremented each time a new enemy spawns; delayed closures capture the value
     // at dispatch time and bail out if it no longer matches (stale callback guard).
     private var enemyGeneration = 0
@@ -161,6 +172,11 @@ class CombatScene: SKScene {
         backdrop.zPosition = -10
         addChild(backdrop)
         addChild(world)
+        // Between the scenery and the fighters, and see-through until a boss dies.
+        veil.removeFromParent()
+        veil.zPosition = -1
+        veil.alpha     = 0
+        addChild(veil)
 
         loadHeroFrames()
         heroNode = SKSpriteNode(texture: heroIdleFrames.first)
@@ -201,6 +217,8 @@ class CombatScene: SKScene {
     ///     backdrop's floor band instead of floating on the wall.
     private func layoutForSize() {
         guard isReady, size.width > 0, size.height > 0 else { return }
+        veil.size     = size
+        veil.position = CGPoint(x: size.width / 2, y: size.height / 2)
 
         // 2. World scale.
         // Capped by maxWorldScale too: a portrait iPad is tall, so the height
@@ -282,6 +300,9 @@ class CombatScene: SKScene {
         enemyGeneration    += 1
         currentEnemy        = enemy
         isEnemyDeathPlaying = false
+        endBossDeath()
+        enemyNode?.isHidden = false
+        enemyNode?.alpha    = 1
         loadEnemyFrames(enemy)
         enemyNode?.removeAllActions()
         enemyNode?.texture = enemyIdleFrames.first
@@ -508,6 +529,104 @@ class CombatScene: SKScene {
         ]))
     }
 
+    // MARK: - Boss death
+
+    /// The boss's last moments, in slow motion. Returns when each beat lands, so
+    /// GameView can add the shake and hold back the ZONE CLEARED screen.
+    ///
+    /// The beats are timed on the scene itself, which always runs at full speed.
+    /// Only `world`, where the fighters and the damage numbers live, slows down.
+    func playBossDeath(calm: Bool) -> BossDeathTiming {
+        let timing = BossDeathTiming(hitDelay: heroHitDelay, frameCount: enemyDeathFrames.count, calm: calm)
+        guard isReady else { return timing }
+        isEnemyDeathPlaying = true
+        waiting.calmDown()
+        // A tap-pop or a wind-up pulse may still be going; the boss dies at its
+        // normal size.
+        enemyNode.removeAction(forKey: "tapPop")
+        enemyNode.removeAction(forKey: "telegraph")
+        enemyNode.xScale = -2.5
+        enemyNode.yScale = 2.5
+
+        let land   = SKAction.run { [weak self] in self?.bossTakesLastBlow(calm: calm) }
+        let topple = SKAction.run { [weak self] in self?.bossTopples(calm: calm) }
+        let leave  = SKAction.run { [weak self] in self?.bossComesApart(calm: calm) }
+        let freeze = calm ? 0 : BossDeathTiming.freeze
+        run(.sequence([.wait(forDuration: timing.impact), land,
+                       .wait(forDuration: freeze), topple,
+                       .wait(forDuration: timing.crumble - timing.impact - freeze), leave]),
+            withKey: "bossDeath")
+        return timing
+    }
+
+    /// The hit connects: the lights go down, and everyone freezes.
+    private func bossTakesLastBlow(calm: Bool) {
+        veil.run(.fadeAlpha(to: 0.6, duration: calm ? 0.4 : 0.12), withKey: "veil")
+        enemyNode.removeAction(forKey: "anim")
+        enemyNode.texture = enemyHurtFrames.first
+        SoundManager.shared.play("enemy_hit")
+        guard !calm else { return }
+        SoundManager.shared.play("boss_arrives")   // the bass hit it walked in on
+        world.speed = 0
+
+        // One flash. Adding the sprite's own picture on top of itself lights it
+        // up without needing a white copy of every boss.
+        let glow = SKSpriteNode(texture: enemyHurtFrames.first)
+        glow.blendMode = .add
+        enemyNode.addChild(glow)
+        glow.run(.sequence([.fadeOut(withDuration: 0.3 * Double(BossDeathTiming.slowMotion)), .removeFromParent()]))
+    }
+
+    /// The death frames, stretched out. The hero's follow-through and the damage
+    /// number are in the same slowed-down world, so they hang there too.
+    private func bossTopples(calm: Bool) {
+        let speed = calm ? 1 : BossDeathTiming.slowMotion
+        world.speed = speed
+        // Stop on the frame that comes apart. The Star Eater's isn't its last, and
+        // playing on would shrink it to crumbs and then bring it back.
+        let last = calm ? enemyDeathFrames.count - 1
+                        : BossFarewell(enemyID: currentEnemy.id).crumblingFrame(of: enemyDeathFrames.count)
+        enemyNode.run(.animate(with: Array(enemyDeathFrames.prefix(last + 1)),
+                               timePerFrame: BossDeathTiming.frameTime * Double(speed)), withKey: "anim")
+    }
+
+    /// Time picks up again and the body goes.
+    private func bossComesApart(calm: Bool) {
+        world.speed = 1
+        SoundManager.shared.play("enemy_death")
+        if let gold = bossGold { floatGold(gold, y: 100) }   // over the pieces, not in them
+        bossGold = nil
+        guard !calm else {
+            enemyNode.run(.fadeOut(withDuration: 0.4), withKey: "leave")
+            return
+        }
+        let farewell = BossFarewell(enemyID: currentEnemy.id)
+        let frame = enemyDeathFrames[farewell.crumblingFrame(of: enemyDeathFrames.count)]
+        // (24 design points is the gap most sprites leave under their feet.)
+        let pieces = BossRemains(frame: frame, scale: CGPoint(x: enemyNode.xScale, y: enemyNode.yScale),
+                                 floorY: Self.designFeetY + 24 - enemyNode.position.y, farewell: farewell)
+        pieces.position  = enemyNode.position
+        pieces.zPosition = 5
+        world.addChild(pieces)
+        remains = pieces
+        enemyNode.isHidden = true
+        pieces.scatter(over: BossDeathTiming.crumbleTime)
+    }
+
+    /// Puts time and light back to normal. Runs when the death is over, when the
+    /// player skips it, and before any new enemy, so nothing can stay slowed.
+    func endBossDeath() {
+        guard isReady, world.speed != 1 || action(forKey: "bossDeath") != nil
+                || remains != nil || veil.alpha > 0 else { return }
+        removeAction(forKey: "bossDeath")
+        bossGold = nil
+        world.speed = 1
+        remains?.removeFromParent()
+        remains = nil
+        veil.run(.fadeOut(withDuration: 0.3), withKey: "veil")
+        enemyNode.isHidden = true   // it's dead, however much of this played
+    }
+
     private func enemyOneShot(_ frames: [SKTexture], fps: TimeInterval) {
         enemyNode.removeAction(forKey: "anim")
         let anim = SKAction.animate(with: frames, timePerFrame: fps)
@@ -599,8 +718,9 @@ class CombatScene: SKScene {
         run(.sequence([
             .wait(forDuration: heroHitDelay),
             .run { [weak self] in
-                self?.enemyWasHit()
-                self?.floatText("-\(amount)", at: CGPoint(x: 156, y: 81),
+                guard let self else { return }
+                self.enemyWasHit()
+                self.floatText("-\(amount)", at: CGPoint(x: 156, y: 81 + self.numberLift),
                                 color: UIColor(red: 1.0, green: 0.60, blue: 0.15, alpha: 1))
             }
         ]))
@@ -610,12 +730,13 @@ class CombatScene: SKScene {
         run(.sequence([
             .wait(forDuration: heroHitDelay),
             .run { [weak self] in
-                self?.enemyWasHit()
-                self?.floatText("\(amount)!", at: CGPoint(x: 156, y: 86),
+                guard let self else { return }
+                self.enemyWasHit()
+                self.floatText("\(amount)!", at: CGPoint(x: 156, y: 86 + self.numberLift),
                                 color: UIColor(red: 1.0, green: 0.88, blue: 0.12, alpha: 1),
                                 fontSize: 22)
                 // Crits freeze the action for a few frames — the impact "lands".
-                self?.hitStop(0.07)
+                self.hitStop(0.07)
             }
         ]))
     }
@@ -634,11 +755,16 @@ class CombatScene: SKScene {
     func showGoldReward(_ amount: Int) {
         let wait  = SKAction.wait(forDuration: heroHitDelay + 0.38)
         let spawn = SKAction.run { [weak self] in
-            self?.floatText("+\(amount)g", at: CGPoint(x: 150, y: 61),
-                            color: UIColor(red: 0.95, green: 0.82, blue: 0.10, alpha: 1))
-            SoundManager.shared.play("gold_tick")
+            guard let self else { return }
+            if self.isBossDying { self.bossGold = amount } else { self.floatGold(amount) }
         }
         run(.sequence([wait, spawn]))
+    }
+
+    private func floatGold(_ amount: Int, y: CGFloat = 61) {
+        floatText("+\(amount)g", at: CGPoint(x: 150, y: y),
+                  color: UIColor(red: 0.95, green: 0.82, blue: 0.10, alpha: 1))
+        SoundManager.shared.play("gold_tick")
     }
 
     private func floatText(_ text: String, at base: CGPoint, color: UIColor, fontSize: CGFloat = 14) {

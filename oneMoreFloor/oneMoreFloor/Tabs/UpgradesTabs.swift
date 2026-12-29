@@ -8,6 +8,9 @@ import SwiftUI
 struct UpgradesTabView: View {
     let game: DungeonGame
 
+    /// When a hold last clinked and tapped, so it never does so too often.
+    @State private var lastHoldFeedback = Date.distantPast
+
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
@@ -43,11 +46,23 @@ struct UpgradesTabView: View {
                         displayCost: cost,
                         canAfford: game.gold >= cost,
                         isLocked: isLocked,
-                        unlockZoneName: unlockZone
-                    ) {
-                        game.buyUpgrade(id: upgrade.id)
-                        SoundManager.shared.play("weapon_upgrade")
-                    }
+                        unlockZoneName: unlockZone,
+                        nextTen: game.affordableLevels(id: upgrade.id, limit: 10),
+                        everything: game.affordableLevels(id: upgrade.id),
+                        onTap: {
+                            game.buyUpgrade(id: upgrade.id)
+                            SoundManager.shared.play("weapon_upgrade")
+                        },
+                        onHoldStep: { holdStep(upgrade.id) },
+                        onHoldEnd: { levels in
+                            // The hold's one big finish: the same clang as a
+                            // tap, and the only analytics event and log line.
+                            game.reportUpgrade(id: upgrade.id, levels: levels)
+                            SoundManager.shared.play("weapon_upgrade")
+                            Haptics.impact(.medium)
+                        },
+                        onBuySeveral: { buySeveral(upgrade.id, upTo: $0) }
+                    )
                 }
             }
             .padding(.horizontal, 16)
@@ -56,9 +71,36 @@ struct UpgradesTabView: View {
         }
         .background(Theme.Palette.abyss)
     }
+
+    // MARK: Buying several
+
+    /// One purchase in the middle of a hold. Quiet coin clinks and light taps
+    /// while it runs, on their own slower clock (see HoldPace.feedbackGap).
+    private func holdStep(_ id: String) -> Bool {
+        guard game.buyUpgradeLevel(id: id) else { return false }
+        if Date().timeIntervalSince(lastHoldFeedback) >= HoldPace.feedbackGap {
+            lastHoldFeedback = Date()
+            SoundManager.shared.play("gold_tick")
+            Haptics.impact(.light)
+        }
+        return true
+    }
+
+    /// VoiceOver's version of a hold. It buys all at once, so it says out loud
+    /// where the upgrade ended up.
+    private func buySeveral(_ id: String, upTo limit: Int) {
+        guard game.buyUpgrades(id: id, upTo: limit) > 0,
+              let upgrade = game.upgrades.first(where: { $0.id == id }) else { return }
+        SoundManager.shared.play("weapon_upgrade")
+        AccessibilityNotification.Announcement("\(upgrade.name) is now level \(upgrade.level)").post()
+    }
 }
 
 // MARK: - Prestige Tab
+//
+// Soul shard upgrades stay tap-only on purpose. They stop at level 5 at most,
+// so a hold would save a few taps, while a slip costs shards that take whole
+// runs to earn back.
 
 struct PrestigeTabView: View {
     let game: DungeonGame
@@ -218,7 +260,14 @@ struct UpgradeRowView: View {
     let canAfford: Bool
     let isLocked: Bool
     let unlockZoneName: String?
+    /// What the gold covers, for the VoiceOver actions: up to ten levels, and
+    /// as many as possible.
+    let nextTen: (levels: Int, cost: Int)
+    let everything: (levels: Int, cost: Int)
     let onTap: () -> Void
+    let onHoldStep: () -> Bool
+    let onHoldEnd: (Int) -> Void
+    let onBuySeveral: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -261,21 +310,40 @@ struct UpgradeRowView: View {
 
             // Buy button — a chunky gold coin-button when affordable, a dull
             // stone one when not. It's the only tappable part of the row.
+            // Tap for one level, hold for a stream of them (HoldToBuy.swift).
             if !isLocked {
-                Button(action: onTap) {
+                HoldToBuyButton(
+                    style: ChunkyButtonStyle(face: canAfford ? Theme.Palette.gold : Theme.Palette.stoneHi,
+                                             lip: canAfford ? Theme.Palette.goldDeep : .black,
+                                             cornerRadius: 10, depth: 4),
+                    onTap: onTap,
+                    onHoldStep: onHoldStep,
+                    onHoldEnd: onHoldEnd
+                ) {
                     HStack(spacing: 4) {
                         Image(systemName: "circle.fill").font(.system(size: 9, weight: .bold))
                         Text("\(displayCost)").font(Theme.Fonts.number(16))
                     }
                     .foregroundStyle(canAfford ? Color.black.opacity(0.8) : Theme.Palette.ash)
                 }
-                .buttonStyle(ChunkyButtonStyle(face: canAfford ? Theme.Palette.gold : Theme.Palette.stoneHi,
-                                               lip: canAfford ? Theme.Palette.goldDeep : .black,
-                                               cornerRadius: 10, depth: 4))
                 .frame(width: 78, height: 46)
                 .disabled(!canAfford)
                 // The button only shows a price; say what it buys.
                 .accessibilityLabel("Upgrade \(upgrade.name) for \(displayCost) gold")
+                // Holding is awkward with VoiceOver on, so its Actions menu
+                // offers the same thing with the full price up front.
+                .accessibilityActions {
+                    if nextTen.levels > 1 {
+                        Button("Buy \(nextTen.levels) levels for \(nextTen.cost) gold") {
+                            onBuySeveral(nextTen.levels)
+                        }
+                    }
+                    if everything.levels > nextTen.levels {
+                        Button("Buy all \(everything.levels) levels you can afford for \(everything.cost) gold") {
+                            onBuySeveral(everything.levels)
+                        }
+                    }
+                }
             }
         }
         .padding(.horizontal, 12)

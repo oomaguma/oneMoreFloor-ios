@@ -131,22 +131,15 @@ struct BattleTabView: View {
                             .allowsHitTesting(false)
                             .transition(.scale.combined(with: .opacity))
                     }
+                    // On the open Duo the next enemy stands right above the
+                    // buttons, so those tips go over its head instead. Down
+                    // there they'd cover its name.
+                    if fightMargin > 0 { thumbZoneTips }
                     Spacer(minLength: 0)
                         .frame(maxWidth: .infinity)
                         .overlay { nextEnemyForVoiceOver }
-                    // Tutorial: the very first thing to learn, pointing down at STRIKE.
-                    if tutorialStep == .strike && game.canTap && !autoBattle {
-                        CoachBubble(icon: "hand.tap.fill", title: "TAP TO STRIKE",
-                                    message: "Hit STRIKE, or tap anywhere in the dungeon.",
-                                    tint: Theme.Palette.blood)
-                            .padding(.bottom, 6)
-                    }
-                    // Post-tutorial hints about the thumb zone (DODGE, the
-                    // ability button) or the HERO tab sit down here.
-                    if let hint, hint == .dodge || hint == .spendGold || hint == .ability {
-                        hintBubble(hint)
-                            .padding(.bottom, 6)
-                    }
+                    // Tips about the buttons sit right above them.
+                    if fightMargin == 0 { thumbZoneTips }
                     // With the compact HUD the health bars go under the fighters'
                     // feet. Up top they'd cover their faces. (On the open Duo the
                     // fighters are in the other half: see underTheFight.)
@@ -223,6 +216,21 @@ struct BattleTabView: View {
     }
 
     // MARK: - Hint bubbles
+
+    /// Tips about the thumb zone: STRIKE, DODGE, the ability button, the HERO tab.
+    @ViewBuilder private var thumbZoneTips: some View {
+        // Tutorial: the very first thing to learn, pointing down at STRIKE.
+        if tutorialStep == .strike && game.canTap && !autoBattle {
+            CoachBubble(icon: "hand.tap.fill", title: "TAP TO STRIKE",
+                        message: "Hit STRIKE, or tap anywhere in the dungeon.",
+                        tint: Theme.Palette.blood)
+                .padding(.bottom, 6)
+        }
+        if let hint, hint == .dodge || hint == .spendGold || hint == .ability {
+            hintBubble(hint)
+                .padding(.bottom, 6)
+        }
+    }
 
     /// The coach bubble for each one-time hint. Copy is short on purpose: one
     /// line of "what", one of "why", read in a second mid-fight.

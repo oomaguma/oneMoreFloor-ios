@@ -1075,16 +1075,80 @@ class DungeonGame {
         }
     }
 
+    // MARK: Buying gold upgrades
+    //
+    // Buying is split in two: `buyUpgradeLevel` changes the hero, and
+    // `reportUpgrade` tells the rest of the world. A tap does both. A hold
+    // buys up to 20 levels a second, so it reports once at the end; otherwise
+    // one long press would flood PostHog and push everything else out of the
+    // 60-line combat log.
+
+    /// A single tap: one level, reported right away.
     @discardableResult
     func buyUpgrade(id: String) -> Bool {
+        guard buyUpgradeLevel(id: id) else { return false }
+        reportUpgrade(id: id, levels: 1)
+        return true
+    }
+
+    /// Several levels in one go (the VoiceOver actions). Stops early when the
+    /// gold runs out. Returns how many it bought.
+    @discardableResult
+    func buyUpgrades(id: String, upTo limit: Int) -> Int {
+        var bought = 0
+        while bought < limit, buyUpgradeLevel(id: id) { bought += 1 }
+        if bought > 0 { reportUpgrade(id: id, levels: bought) }
+        return bought
+    }
+
+    /// How many levels the banked gold covers right now, and their total price.
+    /// Walks up the real prices one by one, because each level costs more than
+    /// the last and Cunning Mind's discount rounds every price separately.
+    func affordableLevels(id: String, limit: Int = .max) -> (levels: Int, cost: Int) {
+        guard var upgrade = upgrades.first(where: { $0.id == id }) else { return (0, 0) }
+        var levels = 0
+        var total = 0
+        while levels < limit {
+            let next = effectiveCost(for: upgrade)
+            guard total + next <= gold else { break }
+            total += next
+            levels += 1
+            upgrade.level += 1
+        }
+        return (levels, total)
+    }
+
+    /// Pays for one level and applies its stat. Says nothing to anyone:
+    /// whoever calls this must call `reportUpgrade` when they're done.
+    func buyUpgradeLevel(id: String) -> Bool {
         guard let i = upgrades.firstIndex(where: { $0.id == id }) else { return false }
         let cost = effectiveCost(for: upgrades[i])
         guard gold >= cost else { return false }
 
         gold -= cost
         upgrades[i].level += 1
-        let lvl = upgrades[i].level
-        Analytics.upgradePurchased(id: id, name: upgrades[i].name, newLevel: lvl)
+
+        switch id {
+        case "atk":
+            heroAtk += 1
+        case "def":
+            heroDef += 1
+        case "maxhp":
+            heroMaxHp += 10
+            heroHp = min(heroHp + 10, heroMaxHp)
+        case "regen":
+            heroRegen += 1
+        default:
+            break   // gold and speed are read from the level itself
+        }
+        return true
+    }
+
+    /// One analytics event and one combat-log line for `levels` new levels.
+    func reportUpgrade(id: String, levels: Int) {
+        guard levels > 0, let upgrade = upgrades.first(where: { $0.id == id }) else { return }
+        let lvl = upgrade.level
+        Analytics.upgradePurchased(id: id, name: upgrade.name, newLevel: lvl, levelsBought: levels)
         // FTUE funnel: the first upgrade this install ever buys. Did the
         // "spend your gold" hint land, and how deep were they when it did?
         if !defaults.bool(forKey: DungeonGame.firstUpgradeLoggedKey) {
@@ -1093,27 +1157,14 @@ class DungeonGame {
         }
 
         switch id {
-        case "atk":
-            heroAtk += 1
-            log("Blade honed -> ATK \(heroAtk)")
-        case "def":
-            heroDef += 1
-            log("Armor forged -> DEF \(heroDef)")
-        case "maxhp":
-            heroMaxHp += 10
-            heroHp = min(heroHp + 10, heroMaxHp)
-            log("Body fortified -> MaxHP \(heroMaxHp)")
-        case "regen":
-            heroRegen += 1
-            log("Mind honed -> Regen \(heroRegen)/s")
-        case "goldmult":
-            log("Eye trained -> Gold +\(lvl * 10)%")
-        case "speed":
-            log("Strikes quickened -> Speed +\(lvl * 5)%")
-        default:
-            break
+        case "atk":      log("Blade honed -> ATK \(heroAtk)")
+        case "def":      log("Armor forged -> DEF \(heroDef)")
+        case "maxhp":    log("Body fortified -> MaxHP \(heroMaxHp)")
+        case "regen":    log("Mind honed -> Regen \(heroRegen)/s")
+        case "goldmult": log("Eye trained -> Gold +\(lvl * 10)%")
+        case "speed":    log("Strikes quickened -> Speed +\(lvl * 5)%")
+        default:         break
         }
-        return true
     }
 
     @discardableResult
@@ -1258,10 +1309,12 @@ class DungeonGame {
     #if DEBUG
     /// Respawns until this enemy turns up (-debugEnemy). The hero must already
     /// be on a floor where it lives. In this file because `spawnMonster` is private.
-    func debugSpawn(_ id: String) {
+    /// `weak` leaves it on its last hit point (-debugWeak).
+    func debugSpawn(_ id: String, weak: Bool = false) {
         // Forget who was waiting here, or they'd be the one to turn up every time.
         nextEnemyFloor = 0
         repeat { spawnMonster() } while currentEnemyType?.id != id
+        if weak { monsterHp = 1; displayMonsterHp = 1 }
     }
     #endif
 

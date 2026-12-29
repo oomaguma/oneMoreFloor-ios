@@ -150,7 +150,7 @@ The smallest change that fixes the dead first session. Ship it, watch D1/D7 move
 - [x] **Merged Upgrades + Items into one HERO tab** (2026-10-30, `Tabs/HeroTab.swift`): an UPGRADES / GEAR picker over the existing pages, remembered between visits. The tab bar is down to four tabs: HERO · BATTLE · PRESTIGE · QUESTS. The pages lost their own titles, since the picker names them. The Codex button now sits on the GEAR page.
 - [ ] Hide Prestige until it unlocks: deliberately not done yet. The Prestige tab also holds the Hall of the Fallen and is where raid shards are spent, so hiding it needs a rule that covers those too.
 
-**3c-raid. Raid glow-up — replaced by hordes (2026-12-28), see 3n**
+**3c-raid. Raid glow-up — replaced by hordes (2026-12-28), see 3p**
 
 The three-wave raid launched from camp is gone. Two lessons from it still hold:
 - An enemy that comes in a crowd needs a share of its normal stats (raids used 45% HP and 55% ATK). At full stats, the first raid was unwinnable however you played.
@@ -320,7 +320,23 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - QA: `-com.oneMoreFloor.prologueSeen NO` plays the prologue again, `YES` skips it. Tests: `TitlePrologueTests`.
 - [ ] Music for camp and battle. Josh already has a CC0 pack that would do (Abstraction's Music Loop Bundle).
 
-**3n. Hordes replace raids (2026-12-28, branch `feature/hordes`)**
+**3n. Hold to upgrade (2026-12-28)**
+- [x] **Hold a gold upgrade's buy button to keep buying** (`Theme/HoldToBuy.swift`). A tap still buys one level. After 0.4 s of holding, levels come one by one, each gap 10% shorter, from about 4 a second up to 20. It stops when the finger lifts or slides off, when the list scrolls, or when the gold runs out. Gold upgrades have no max level.
+- [x] **Quiet while it runs.** Coin clinks and light haptics at most every 0.12 s, then one clang at the end.
+- [x] **One report per hold.** A hold sends a single `upgrade_purchased` event, now with `levels_bought`. To count levels sold in PostHog, sum that property; older events don't have it and count as 1. Buying never wrote the save by itself and still doesn't: `GameView` saves on floor changes and when the app goes inactive.
+- [x] **VoiceOver:** the button's Actions menu buys up to ten levels, or everything the gold covers, with the total price in the name.
+- [x] **Soul shard upgrades stay tap-only.** They have 1 to 5 levels, so a hold saves little and a slip costs shards.
+- Tests: `HoldToBuyTests`, `HoldToBuyUITests`.
+
+**3o. Bosses die in slow motion (2026-12-28, `Battle/BossDeath.swift`)**
+- [x] **Before ZONE CLEARED, the boss gets a death.** The last blow freezes everything for a moment, the dungeon darkens, the boss topples at quarter speed, and then its body comes apart into the pixels it's drawn with. About 2.5 s with a sword, 2.8 s with an arrow. It used to be covered by ZONE CLEARED before the blow even landed.
+- [x] **One effect, seven farewells** (`BossFarewell`): leaves (Elder Treant), bones (Greatsword Skeleton), dust (Elite Orc), bubbles (Anchor Shark), implosion (Star Eater), explosion (Furnace Golem), embers (Pit Lord). The pieces are read from the boss's own art, so a new boss works without extra drawing; it gets dust until you pick one.
+- [x] **A tap skips it, hammering STRIKE doesn't** (`MashGuard`): a tap only counts after half a second without one. ZONE CLEARED uses the same rule, so leftover taps can't reach the camp card.
+- [x] **Reduce Motion:** no freeze, shake or flying pieces. The boss topples and fades out.
+- [x] **Nothing is at stake.** Gold, loot and camp are settled and saved at the kill; only the screens wait. Away progress never plays it. Raids don't use it.
+- QA: `-debugEnemy pitLord -debugWeak YES`, then strike once. Tests: `BossDeathTests`.
+
+**3p. Hordes replace raids (2026-12-28, branch `feature/hordes`)**
 
 Raids felt tacked on: a third button at camp, the same nine enemies every time, no record of having done it. Josh's idea was a random event that overwhelms you until you can't keep up. The mockup and the reasoning are in `one-more-floor-plans/horde-raid-mockup`.
 

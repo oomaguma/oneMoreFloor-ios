@@ -62,6 +62,11 @@ struct GameView: View {
     // live fight, so the camp that follows is a good moment to ask.
     @State private var justBeatBoss = false
     @Environment(\.requestReview) private var requestReview
+    // A boss is dying in slow motion (see Battle/BossDeath.swift). The kill is
+    // already settled and saved; this only holds back the screens that follow.
+    @State private var isBossFalling = false
+    @State private var bossFall: Task<Void, Never>?
+    @State private var skipGuard = MashGuard()
 
     init(character: CharacterClass, onChangeCharacter: @escaping (DungeonGame) -> Void) {
         self.character = character
@@ -259,7 +264,9 @@ struct GameView: View {
             }
             game.onMonsterHurt   = { combatScene.playEnemyHurt() }
             game.onMonsterAttack = { combatScene.playEnemyAttack() }
-            game.onMonsterDeath  = { combatScene.playEnemyDeath() }
+            game.onMonsterDeath  = {
+                if DungeonGame.isBoss(floor: game.currentFightFloor) { startBossFall() } else { combatScene.playEnemyDeath() }
+            }
 
             game.onHeroDamageTaken    = { dmg  in combatScene.showHeroDamage(dmg) }
             game.onMonsterDamageTaken = { dmg  in combatScene.showMonsterDamage(dmg) }
@@ -268,25 +275,15 @@ struct GameView: View {
         .onChange(of: game.pendingBossVictory != nil) { _, hasVictory in
             if hasVictory {
                 justBeatBoss = true
-                SoundManager.shared.play("8_bit_positive_long")
-                Haptics.notify(.success)
+                if !isBossFalling { celebrateBoss() }
             }
         }
         .onChange(of: game.pendingZoneUnlock != nil) { _, hasUnlock in
-            if hasUnlock { Haptics.notify(.success) }
+            if hasUnlock, !isBossFalling { Haptics.notify(.success) }
         }
         .onChange(of: game.pendingDrop?.id) { _, newID in
-            // The buzz scales with rarity, so a Legendary *feels* different
-            // in the hand before you've even read the banner.
-            guard newID != nil, let rarity = game.pendingDrop?.rarity else { return }
-            // Rare and up get the sparkly sound, matching the bigger reveal.
-            SoundManager.shared.play(rarity == .common || rarity == .uncommon ? "loot" : "loot_rare")
-            switch rarity {
-            case .common:          Haptics.impact(.light)
-            case .uncommon:        Haptics.impact(.medium)
-            case .rare:            Haptics.impact(.heavy)
-            case .epic, .legendary: Haptics.notify(.success)
-            }
+            // A boss's loot waits until the boss is done dying (endBossFall).
+            if newID != nil, !isBossFalling { announceDrop() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             // Save state on any inactivity (phone calls, banners, etc.) for crash safety.
@@ -303,6 +300,13 @@ struct GameView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             NotificationManager.shared.cancelPendingNotifications()
+            // A boss mid-fall: after a real absence, wrap it up before the away
+            // progress moves the hero on. After a passing banner, let it play;
+            // refreshing the scene below would stand the boss back up.
+            if isBossFalling {
+                guard didEnterBackground else { return }
+                endBossFall()
+            }
             // Only run offline simulation when returning from a true background session.
             if didEnterBackground {
                 didEnterBackground = false
@@ -369,16 +373,8 @@ struct GameView: View {
                 }
                 return
             }
-            withAnimation(.easeOut(duration: 0.45)) { spriteOpacity = 0 }
-            Task {
-                try? await Task.sleep(for: .milliseconds(600))
-                game.immediateSpawn()
-                combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
-                combatScene.playHeroIdle()
-                withAnimation(.easeIn(duration: 0.45)) { spriteOpacity = 1 }
-                try? await Task.sleep(for: .milliseconds(450))
-                isFading = false
-            }
+            // The boss needs the stage a moment longer. endBossFall() fades.
+            if !isBossFalling { fadeToNextFloor() }
         }
         // Foreground death always shows the revive/restart overlay now — even with
         // Undying Will — so the Second Wind ad and the at-risk gold aren't skipped.
@@ -407,6 +403,79 @@ struct GameView: View {
                     game.tick()
                 }
             }
+        }
+    }
+
+    /// Fades the dungeon out and back in on the next floor.
+    private func fadeToNextFloor() {
+        withAnimation(.easeOut(duration: 0.45)) { spriteOpacity = 0 }
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            game.immediateSpawn()
+            combatScene.updateBackdrop(zoneID: game.currentZone.id, floor: game.currentFloor)
+            combatScene.playHeroIdle()
+            withAnimation(.easeIn(duration: 0.45)) { spriteOpacity = 1 }
+            try? await Task.sleep(for: .milliseconds(450))
+            isFading = false
+        }
+    }
+
+    // MARK: - A boss falls
+
+    /// Plays the boss's death and keeps ZONE CLEARED waiting until it's done.
+    ///
+    /// The scene only draws. The clock is here, in a plain Task, so even a scene
+    /// that isn't being drawn can't leave the player stuck without the screens
+    /// that come next.
+    private func startBossFall() {
+        isBossFalling = true
+        skipGuard = MashGuard()
+        // Asked directly: this runs from a callback made when the screen first
+        // appeared, so the @Environment value in it could be out of date.
+        let calm = UIAccessibility.isReduceMotionEnabled
+        let timing = combatScene.playBossDeath(calm: calm)
+        bossFall = Task {
+            try? await Task.sleep(for: .seconds(timing.impact))
+            guard !Task.isCancelled else { return }
+            Haptics.impact(.heavy)
+            shakeTrigger += 1   // ArenaSceneView holds still with Reduce Motion
+            try? await Task.sleep(for: .seconds(timing.crumble - timing.impact))
+            guard !Task.isCancelled else { return }
+            Haptics.impact(.medium)
+            try? await Task.sleep(for: .seconds(timing.end - timing.crumble))
+            guard !Task.isCancelled else { return }
+            endBossFall()
+        }
+    }
+
+    /// The death is over, or the player skipped it: on with the celebration.
+    private func endBossFall() {
+        guard isBossFalling else { return }
+        bossFall?.cancel()
+        bossFall = nil
+        combatScene.endBossDeath()
+        isBossFalling = false
+        celebrateBoss()
+        if game.pendingDrop != nil { announceDrop() }
+        fadeToNextFloor()
+    }
+
+    private func celebrateBoss() {
+        SoundManager.shared.play("8_bit_positive_long")
+        Haptics.notify(.success)
+    }
+
+    /// The sound and buzz of new loot. They scale with rarity, so a Legendary
+    /// *feels* different in the hand before you've even read the banner.
+    private func announceDrop() {
+        guard let rarity = game.pendingDrop?.rarity else { return }
+        // Rare and up get the sparkly sound, matching the bigger reveal.
+        SoundManager.shared.play(rarity == .common || rarity == .uncommon ? "loot" : "loot_rare")
+        switch rarity {
+        case .common:          Haptics.impact(.light)
+        case .uncommon:        Haptics.impact(.medium)
+        case .rare:            Haptics.impact(.heavy)
+        case .epic, .legendary: Haptics.notify(.success)
         }
     }
 
@@ -471,7 +540,18 @@ struct GameView: View {
     @ViewBuilder
     private var fullScreenOverlays: some View {
         // Full-screen overlays in strict priority order — only one is ever shown at a time
-        if let victory = game.pendingBossVictory {
+        if isBossFalling {
+            // Nothing to see here: just a sheet of glass over the whole screen,
+            // so a tap skips the death and never reaches the buttons under it.
+            Color.clear
+                .contentShape(Rectangle())
+                .ignoresSafeArea()
+                .onTapGesture { if skipGuard.isDeliberate() { endBossFall() } }
+                .accessibilityElement()
+                .accessibilityLabel("The boss falls")
+                .accessibilityHint("Skips to your rewards")
+                .accessibilityAddTraits(.isButton)
+        } else if let victory = game.pendingBossVictory {
             BossVictoryOverlay(victory: victory) { game.dismissBossVictory() }
         } else if let zone = game.pendingZoneUnlock {
             ZoneUnlockOverlay(zone: zone) { game.dismissZoneUnlock() }
@@ -754,6 +834,7 @@ struct GameView: View {
 
     // True whenever any full-screen overlay is displayed, so the item drop banner stays hidden
     private var isAnyFullScreenOverlayActive: Bool {
+        isBossFalling ||
         game.pendingBossVictory != nil ||
         game.pendingZoneUnlock != nil ||
         game.isGameOver ||

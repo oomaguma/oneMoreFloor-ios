@@ -58,11 +58,15 @@ enum Analytics {
 
     // MARK: - Economy
 
-    static func upgradePurchased(id: String, name: String, newLevel: Int) {
+    /// `levelsBought` is more than 1 when the player held the button down: a
+    /// hold sends one event, so to count levels sold, sum this property
+    /// instead of counting events.
+    static func upgradePurchased(id: String, name: String, newLevel: Int, levelsBought: Int) {
         capture("upgrade_purchased", properties: [
             "upgrade_id": id,
             "upgrade_name": name,
-            "new_level": newLevel
+            "new_level": newLevel,
+            "levels_bought": levelsBought
         ])
     }
 

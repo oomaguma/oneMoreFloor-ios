@@ -7,7 +7,7 @@
 // plays the events; tests can run a whole horde in a blink.
 //
 // The numbers come from a playable mockup Josh approved on 2026-12-28. The plan is
-// OVERHAUL.md 3n, and HordeFightTests checks the balance by playing whole hordes.
+// OVERHAUL.md 3p, and HordeFightTests checks the balance by playing whole hordes.
 
 import Foundation
 
