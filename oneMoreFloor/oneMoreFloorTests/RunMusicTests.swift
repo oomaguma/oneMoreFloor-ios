@@ -69,12 +69,19 @@ struct RunMusicTests {
         #expect(Voice(track: RunMusic.horde) != nil)
     }
 
-    /// 64 bars at 240 beats a minute is exactly 64 seconds. Padding added by the
-    /// audio encoder would show up here, and be heard as a hiccup on every lap.
+    /// 64 bars of four beats is 256 beats, so the tempo tells us exactly how long a lap
+    /// is: 64 seconds at 240 beats a minute, 76.8 at the horde's calmer 200. Padding
+    /// added by the audio encoder would show up here, and be heard as a hiccup on
+    /// every lap. Change a tempo in Tools/run_music and it has to change here too.
     @Test func loopsHaveNoPadding() throws {
-        for track in [RunMusic.boss, RunMusic.horde, RunMusic.floor("hellgate")] {
+        let tempos: [(track: String, beatsPerMinute: Double)] = [
+            (RunMusic.boss, 240), (RunMusic.horde, 200), (RunMusic.floor("hellgate"), 240),
+        ]
+        for (track, beatsPerMinute) in tempos {
             let voice = try #require(Voice(track: track))
-            #expect(Double(voice.file.length) == 64 * voice.file.processingFormat.sampleRate, "\(track)")
+            // Rounded to a whole sample, because 76.8 can't be stored exactly.
+            let lap = (256 * 60 / beatsPerMinute * voice.file.processingFormat.sampleRate).rounded()
+            #expect(Double(voice.file.length) == lap, "\(track)")
         }
     }
 }

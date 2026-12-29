@@ -322,7 +322,7 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - QA: `-com.oneMoreFloor.prologueSeen NO` plays the prologue again, `YES` skips it. Tests: `TitlePrologueTests`.
 
 **3r. Music for the run (2026-12-28)**
-- [x] **A tune for every level, one for bosses, one for hordes.** All original, on the title theme's homemade synth (`Tools/run_music`, run `build.sh`). 180 to 240 beats a minute. Hell's Gate brings back the title theme's chorus in a darker key, because whoever gets that far has nearly reached the Keeper.
+- [x] **A tune for every level, one for bosses, one for hordes.** All original, on the title theme's homemade synth (`Tools/run_music`, run `build.sh`). 180 to 240 beats a minute. The horde runs at 200: at 240 Josh found it rushed. Hell's Gate brings back the title theme's chorus in a darker key, because whoever gets that far has nearly reached the Keeper.
 - [x] **Camps are the same song without the drums.** Each level's floor and camp versions are the same length to the sample, so `MusicPlayer` blends between them on the beat. The drums also drop out for menus, the "while you were away" card and a fallen hero. Hero selection plays the first level's camp tune, so choosing a hero brings the drums in.
 - [x] **`RunMusic.cue` is the one place that picks a tune.** The music dips while a boss falls and for the victory card after it, and goes silent for ads. It shares the title's Music switch, which now works mid-run.
 - Tunes stream from disk, two laps ahead, because one unpacked is about 27 MB. All sixteen add about 17 MB to the app.

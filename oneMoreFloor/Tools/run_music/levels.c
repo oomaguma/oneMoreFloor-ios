@@ -60,10 +60,12 @@ static const Song SONGS[]={
   "0.000.000.000.80","9.5.6.5.9.5.6.55","....7.......8...","5.3.5.3.5.3.5.3.","................","................",
   HARP,2,"03210321",.05,BRASS,LEAD,LEAD,.09,.09},
  // The horde: no scene-setting, just a stampede. Drums up front, short shouts.
- {"horde",240,"gWgRWgRw","Am Am Bb Bb Am Am G E","F G Am Am F G E E",
+ // It ran at 240 at first and Josh found it rushed. At 200, with gaps in the bass and
+ // drums, it still pushes but leaves room for the fight.
+ {"horde",200,"gWgRWgRw","Am Am Bb Bb Am Am G E","F G Am Am F G E E",
   "A4:2 C5:2 E5:4 D5:2 C5:2 A4:4 E5:4 A4:4 -:8 Bb4:2 D5:2 F5:4 D5:2 C5:2 Bb4:4 F5:4 Bb4:4 -:8 A4:2 C5:2 E5:4 A5:2 G5:2 E5:4 C5:4 E5:4 -:8 G5:4 D5:4 B4:4 D5:4 E5:4 G#4:4 B4:8",
   "A5:8 F5:4 C5:4 B5:8 G5:4 D5:4 C6:8 A5:4 E5:4 A5:12 -:4 F5:4 A5:4 C6:8 D6:6 C6:2 B5:4 G5:4 E5:4 G#5:4 B5:8 E5:12 -:4",
-  "0.80.80.0.80.875","9..7..9.9..7..7.","....8..3....8.33","6.3.6.3.6.3.6.3.","......3.......43","................",
+  "0...8.0.0...8.7.","9.....7.9...6...","....8.......8...","5...3...5...3...","......3.......4.","................",
   SQ,2,"01210121",.03,BRASS,LEAD,LEAD,.06,.1}};
 enum{COUNT=sizeof SONGS/sizeof*SONGS};
 
