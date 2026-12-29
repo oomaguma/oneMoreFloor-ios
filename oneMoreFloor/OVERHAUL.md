@@ -344,6 +344,7 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **Change Hero is honest about the cost.** The note says the run restarts at floor 1. Picking the hero you already have reads STAY AS and just goes back; it used to restart the run.
 - [x] **One layout for every screen.** `CampLayout` centers the ring of heroes in whatever space is left. The panel goes under the camp on tall screens and to its right on wide ones. Reduce Motion holds the camp still.
 - [x] The heroes are the battle sprites, so new hero art shows up here by itself. The one thing painted into the ground is each hero's shadow, so moving a hero means changing `CampLayout.spots` *and* `HEROES` in `Tools/backdrops/camp_scene.py`. Tests: `HeroCampTests`.
+- [x] **The camp survives a fold.** Folding or turning a closed Duo moved the names but not the painting. The scene now asks where the free space is on every frame (`SceneSpot`), instead of being told. `HeroCampTests` turns and folds the real screen.
 - [ ] A banner by the name of each hero who has finished their journey, once journeys are in.
 
 **3m. Title music and prologue (2026-12-28)**

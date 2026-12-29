@@ -7,7 +7,7 @@
 //
 
 import Testing
-import CoreGraphics
+import SpriteKit
 @testable import oneMoreFloor
 
 struct HeroCampTests {
@@ -76,5 +76,29 @@ struct HeroCampTests {
         let layout = CampLayout(area: .zero)
         #expect(layout.scale > 0)
         #expect(layout.fire.x.isFinite && layout.fire.y.isFinite)
+    }
+
+    // MARK: - Turning and folding
+
+    /// Folding a Duo once left the painting behind while the names moved on. So
+    /// after every move, the picture must sit exactly where it would have if the
+    /// camp had been opened in that pose.
+    ///
+    /// (That first bug needs a real fold, so it only shows in the Simulator. This
+    /// test caught a fix that still got one turn wrong.)
+    @Test @MainActor func thePictureFollowsEveryTurnAndFold() async throws {
+        typealias Camp = ViewOnScreen<HeroCampScene>
+        let camp = Camp(CharacterSelectView(onSelect: { _ in }), in: .closed)
+        for pose in Camp.Pose.tour {
+            try await camp.turn(to: pose)
+            let fresh = Camp(CharacterSelectView(onSelect: { _ in }), in: pose)
+            try await fresh.settle()
+            let moved    = try #require(camp.scene?.layout)
+            let expected = try #require(fresh.scene?.layout)
+            #expect(abs(moved.scale - expected.scale) < 0.01, "\(pose.size): the heroes are the wrong size")
+            #expect(abs(moved.fire.x - expected.fire.x) < 1, "\(pose.size): the fire is off to the side")
+            #expect(abs(moved.fire.y - expected.fire.y) < 1, "\(pose.size): the fire is too high or low")
+            #expect(camp.scene?.size == pose.size)
+        }
     }
 }

@@ -15,7 +15,7 @@ OUT = 'layers/camp'; os.makedirs(OUT, exist_ok=True)
 FX, FY, HZ = 400, 400, 262              # the fire, and where the ground meets the trees
 
 # Where each hero's feet are, measured from the fire.
-HEROES = dict(lancer=(-84,-62), wizard=(-30,-84), priest=(30,-84), archer=(84,-60),
+HEROES = dict(lancer=(-92,-60), wizard=(-30,-84), priest=(30,-84), archer=(92,-58),
               knightTemplar=(-104,14), swordsman=(104,14), knight=(-66,84), soldier=(66,84))
 
 def vn(x, y, s, seed):                  # soft 2-D noise, one bump every s pixels

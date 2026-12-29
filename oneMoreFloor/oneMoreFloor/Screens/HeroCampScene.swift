@@ -16,7 +16,7 @@ import SwiftUI
 
 // MARK: - Layout
 
-struct CampLayout {
+struct CampLayout: Equatable {
 
     // MARK: Where the heroes stand
 
@@ -36,10 +36,10 @@ struct CampLayout {
     /// Keyed by CharacterClass.id. The painting has each hero's long shadow in
     /// it, so these must match HEROES in Tools/backdrops/camp_scene.py.
     static let spots: [String: Spot] = [
-        "lancer":        Spot(feet: CGPoint(x:  -84, y: -62), size: CGSize(width: 62, height: 74)),
+        "lancer":        Spot(feet: CGPoint(x:  -92, y: -60), size: CGSize(width: 62, height: 74)),
         "wizard":        Spot(feet: CGPoint(x:  -30, y: -84), size: CGSize(width: 40, height: 58)),
         "priest":        Spot(feet: CGPoint(x:   30, y: -84), size: CGSize(width: 40, height: 54)),
-        "archer":        Spot(feet: CGPoint(x:   84, y: -60), size: CGSize(width: 48, height: 52)),
+        "archer":        Spot(feet: CGPoint(x:   92, y: -58), size: CGSize(width: 48, height: 52)),
         "knightTemplar": Spot(feet: CGPoint(x: -104, y:  14), size: CGSize(width: 52, height: 46)),
         "swordsman":     Spot(feet: CGPoint(x:  104, y:  14), size: CGSize(width: 52, height: 44)),
         "knight":        Spot(feet: CGPoint(x:  -66, y:  84), size: CGSize(width: 52, height: 50)),
@@ -102,7 +102,9 @@ final class HeroCampScene: SKScene {
     private let ring  = SKSpriteNode()
     private let arrow = SKSpriteNode()
 
-    private var layout: CampLayout?
+    /// The open space between the heading and the panel.
+    let spot = SceneSpot()
+    private(set) var layout: CampLayout?
     private var selected: CharacterClass?
     private var isBuilt = false
     /// Settings > Accessibility > Motion > Reduce Motion: the camp holds still.
@@ -212,7 +214,14 @@ final class HeroCampScene: SKScene {
 
     // MARK: Fitting the screen
 
-    func update(layout: CampLayout) {
+    /// Runs before every frame. If the free space moved (the phone was turned or
+    /// folded), the camp moves with it.
+    override func update(_ currentTime: TimeInterval) { follow() }
+
+    private func follow() {
+        guard let view, let area = spot.area(in: view) else { return }
+        let layout = CampLayout(area: area)
+        guard layout != self.layout else { return }
         self.layout = layout
         place()
     }
