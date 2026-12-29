@@ -346,6 +346,16 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] The heroes are the battle sprites, so new hero art shows up here by itself. The one thing painted into the ground is each hero's shadow, so moving a hero means changing `CampLayout.spots` *and* `HEROES` in `Tools/backdrops/camp_scene.py`. Tests: `HeroCampTests`.
 - [ ] A banner by the name of each hero who has finished their journey, once journeys are in.
 
+**3m. Title music and prologue (2026-12-28)**
+- [x] **A theme for the title: "The Lone Knight".** Original, composed in code with Genesis-style FM synthesis (`Tools/title_music/theme.c`, run `build.sh`). 240 beats a minute, because Josh likes them fast, so one bar lasts exactly one second. That's what makes the pictures easy to keep in time.
+- [x] **A 16-second prologue** (`Screens/TitlePrologue.swift`). The land comes out of the dark a piece at a time while four lines set up the Keeper story without giving it away. "just / one / more / floor." gets a drum hit per word, then the logo slams down as the loop starts. A tap skips to the slam.
+- [x] **The full prologue plays once.** After that the title opens on the slam, with the button up a moment later. It counts as seen when the logo lands, whether watched or skipped.
+- [x] **Reduce Motion:** the same story with fades. No flashes, shaking or falling logo.
+- [x] **Good manners** (`TitleMusic.swift`): its own Music switch in Settings, obeys the silent switch, stays quiet if the player's own music or podcast is on, fades when leaving the title. The pictures follow the moment the sound is really heard, Bluetooth delay included. If the music can't start, the prologue plays without it.
+- The Knight is only tinted dark before the slam, so new Knight art works here with no second picture.
+- QA: `-com.oneMoreFloor.prologueSeen NO` plays the prologue again, `YES` skips it. Tests: `TitlePrologueTests`.
+- [ ] Music for camp and battle. Josh already has a CC0 pack that would do (Abstraction's Music Loop Bundle).
+
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.
 - [ ] New screenshots that show the greed tension (the new battle screen is the hero shot), keyword/title pass. (Partly outside the code.)

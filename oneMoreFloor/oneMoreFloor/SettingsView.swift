@@ -14,6 +14,7 @@ private let ccBy4URL       = URL(string: "https://creativecommons.org/licenses/b
 /// stock iOS settings list, so opening it doesn't feel like leaving the game.
 struct SettingsView: View {
     @AppStorage("com.oneMoreFloor.soundEnabled")         private var soundEnabled         = true
+    @AppStorage(TitleMusic.enabledKey)                   private var musicEnabled         = true
     @AppStorage("com.oneMoreFloor.hapticsEnabled")       private var hapticsEnabled       = true
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
     @AppStorage("com.oneMoreFloor.autoEquipEnabled")     private var autoEquipEnabled     = true
@@ -36,6 +37,9 @@ struct SettingsView: View {
                 VStack(spacing: 0) {
                     toggleRow(icon: "speaker.wave.2.fill", iconColor: Theme.Palette.frost,
                               title: "Sound Effects", isOn: $soundEnabled)
+                    rowDivider()
+                    toggleRow(icon: "music.note", iconColor: Theme.Palette.gold,
+                              title: "Music", isOn: $musicEnabled)
                     rowDivider()
                     toggleRow(icon: "iphone.radiowaves.left.and.right", iconColor: Theme.Palette.shard,
                               title: "Vibration", isOn: $hapticsEnabled)
