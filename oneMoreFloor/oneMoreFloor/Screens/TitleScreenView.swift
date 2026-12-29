@@ -1,10 +1,16 @@
 // TitleScreenView.swift
 // The title screen: a Knight on a cliff with the clouds racing past, the
 // floating logo, and one button (Continue, or New Hero when there's no save).
+// How it opens, in time with the music, is in TitlePrologue.swift.
 
 import SwiftUI
 
 // MARK: - Title Screen
+
+extension Notification.Name {
+    /// The player pressed CONTINUE or NEW HERO.
+    static let titleDone = Notification.Name("com.oneMoreFloor.titleDone")
+}
 
 struct TitleScreenView: View {
     let hasSave: Bool
@@ -12,14 +18,20 @@ struct TitleScreenView: View {
     let onNewHero: () -> Void
 
     @State private var bob = false
+    /// Runs the prologue and keeps the pictures with the music.
+    @State private var show = TitleShow()
+    /// True while a finger is on the screen, even if the system takes the touch away.
+    @GestureState private var isTouched = false
     /// Settings > Accessibility > Motion > Reduce Motion: the scenery holds still.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
+                // The prologue starts with nothing but the dark.
+                Color.black
                 // Pixel-art backdrop (crisp, no smoothing) filling the screen.
-                TitleBackdrop(size: geo.size, still: reduceMotion)
+                TitleBackdrop(size: geo.size, still: reduceMotion, show: show)
                     .clipped()
 
                 // Darken the bottom so the buttons stay legible.
@@ -38,7 +50,17 @@ struct TitleScreenView: View {
                         .frame(maxWidth: min(geo.size.width * 0.92,
                                              geo.size.height * TitleBackdrop.logoWidth))
                         // Before the float below, so the fire moves with the logo.
-                        .background { LogoFire(still: reduceMotion) }
+                        .background {
+                            LogoFire(still: reduceMotion)
+                                .opacity(show.hasSlammed ? 1 : 0)
+                                .animation(.easeOut(duration: 0.25), value: show.hasSlammed)
+                        }
+                        // Falls toward the screen and lands on the first beat.
+                        .scaleEffect(logoIsUp || reduceMotion ? 1 : 2.6)
+                        .opacity(logoIsUp ? 1 : 0)
+                        .animation(reduceMotion ? .easeOut(duration: 0.8)
+                                                : .easeIn(duration: Prologue.slam - Prologue.logoFalls),
+                                   value: logoIsUp)
                         .offset(y: bob ? -6 : 6)   // gentle float
                         .padding(.top, max(48, geo.size.height * 0.075))
 
@@ -61,23 +83,77 @@ struct TitleScreenView: View {
                     // Low enough to leave the scenery in view, but clear of the
                     // swipe bar at the very bottom of the screen.
                     .padding(.bottom, max(44, geo.size.height * 0.06))
+                    // Not quite 0, so the button is already drawn when its cue
+                    // comes. From 0 it showed up over half a second late.
+                    .opacity(show.showsButton ? 1 : 0.001)
+                    .animation(.easeOut(duration: 0.35), value: show.showsButton)
+                    .allowsHitTesting(show.showsButton)
+                    .accessibilityHidden(!show.showsButton)
+                }
+
+                PrologueText(show: show, size: geo.size)
+                if !reduceMotion { TitleFlash(show: show) }
+            }
+            // The landing shakes the whole screen, once.
+            .keyframeAnimator(initialValue: 0.0, trigger: show.hasSlammed) { view, shake in
+                view.offset(y: shake)
+            } keyframes: { _ in
+                let jolt = reduceMotion ? 0 : geo.size.height * 0.012
+                KeyframeTrack {
+                    MoveKeyframe(-jolt)
+                    LinearKeyframe(jolt * 0.8, duration: 0.035)
+                    LinearKeyframe(-jolt * 0.6, duration: 0.035)
+                    LinearKeyframe(jolt * 0.4, duration: 0.035)
+                    LinearKeyframe(-jolt * 0.2, duration: 0.035)
+                    LinearKeyframe(0, duration: 0.05)
                 }
             }
-            .onAppear {
-                withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: true)) {
+            .id(show.showing)          // a fresh scene each time the prologue plays
+            .background(Color.black)   // what the shake uncovers at the edges
+            // Lights out before the prologue plays again. It opens in the dark too,
+            // so this can simply vanish once the scene behind it has changed.
+            .overlay {
+                Color.black
+                    .opacity(show.isDimming ? 1 : 0)
+                    .animation(show.isDimming ? .easeIn(duration: Prologue.dimming) : nil, value: show.isDimming)
+                    .allowsHitTesting(false)
+            }
+            // Alongside the button, not instead of it: this only notices touches.
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isTouched) { _, touched, _ in
+                touched = true
+            })
+            .onChange(of: isTouched) { _, down in show.touch(isDown: down) }
+            .onAppear { show.begin() }
+            // The float starts once the logo has landed. Up takes four bars of
+            // the music, and so does down.
+            .onChange(of: show.hasSlammed, initial: true) { _, slammed in
+                guard !reduceMotion else { return }
+                guard slammed else { bob = false; return }   // the prologue plays again
+                withAnimation(.easeInOut(duration: 4).repeatForever(autoreverses: true)) {
                     bob = true
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                show.leaveApp()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                show.returnToApp()
             }
         }
         .preferredColorScheme(.dark)
     .ignoresSafeArea()
     }
 
+    private var logoIsUp: Bool { show.clock >= Prologue.logoFalls }
+
     /// The chunky, gold 3D "go" button.
     private func titleButton(_ label: String, action: @escaping () -> Void) -> some View {
         Button {
             Haptics.impact(.medium)
+            show.finish()   // the music fades as the screen does
             action()
+            // The ad consent and tracking prompts wait for this (GameViewController).
+            NotificationCenter.default.post(name: .titleDone, object: nil)
         } label: {
             Text(label)
                 .font(Theme.Fonts.display(22))
@@ -122,6 +198,8 @@ struct TitleBackdrop: View {
     let size: CGSize
     /// Reduce Motion: the scenery stops and the cape hangs in one frame.
     let still: Bool
+    /// Says how much of the scene has come out of the dark yet.
+    let show: TitleShow
 
     /// The logo's width as a share of the screen's height: 149 of 360 art pixels.
     static let logoWidth: CGFloat = 149.0 / 360
@@ -151,10 +229,14 @@ struct TitleBackdrop: View {
         ZStack {
             ForEach(Self.behindKnight, id: \.name) { layer in
                 picture(layer.name, speed: layer.speed, scale: scale)
+                    .modifier(Arrival(name: layer.name, show: show))
             }
+            TitleNight(show: show, still: still, height: size.height)
             knight(scale: scale)
+                .modifier(Arrival(name: "knight", show: show))
             // A few leaves on the breeze, the only thing that passes in front of the Knight.
             picture("wind", speed: 46, scale: scale)
+                .modifier(Arrival(name: "wind", show: show))
         }
         .frame(width: size.width, height: size.height)
         // Folding or unfolding an iPhone Duo changes the scale. The scrolling
@@ -181,10 +263,10 @@ struct TitleBackdrop: View {
 
     /// One frame, in art pixels. Each sprite pixel covers 4×4 of them, which keeps
     /// the Knight as chunky as the heroes in battle.
-    private static let knightSize   = CGSize(width: 42 * 4, height: 27 * 4)
+    private static let knightSize   = CGSize(width: 42 * 4, height: 34 * 4)
     /// Where the middle of the Knight's picture sits, in art pixels from the
     /// middle of the scene. This plants the boots on the cliff's edge.
-    private static let knightOffset = CGSize(width: -10, height: -23)
+    private static let knightOffset = CGSize(width: -10, height: -29)
 
     /// The loop is 48 frames: four breaths while the cape flaps and light runs
     /// up the sword.
@@ -192,8 +274,28 @@ struct TitleBackdrop: View {
         SpriteSheet(image: "title_knight", columns: 8, rows: 6,
                     frameSize: CGSize(width: Self.knightSize.width * scale,
                                       height: Self.knightSize.height * scale),
-                    secondsPerFrame: 0.09, still: still)
+                    secondsPerFrame: 0.09, still: still || !show.hasSlammed)
+            // Until the logo lands he's only a dark shape against the moon. This
+            // tints whatever picture is used, so new Knight art needs no second copy.
+            .colorMultiply(show.hasSlammed ? .white : Color(white: 0.07))
             .offset(x: Self.knightOffset.width * scale, y: Self.knightOffset.height * scale)
+    }
+}
+
+/// Fades one piece of the scenery in on its cue in the prologue. The clouds have
+/// no cue of their own: they arrive all at once with the logo.
+private struct Arrival: ViewModifier {
+    let name: String
+    let show: TitleShow
+
+    func body(content: Content) -> some View {
+        let cue = Prologue.arrivals[name]
+        let isHere = show.clock >= (cue ?? Prologue.slam)
+        // The sky and moon rise slowly. The land steps in, one piece to a bar.
+        let fade = (cue ?? 0) < 5 ? 1.5 : 0.4
+        content
+            .opacity(isHere ? 1 : 0)
+            .animation(cue == nil || show.isShort ? nil : .easeInOut(duration: fade), value: isHere)
     }
 }
 

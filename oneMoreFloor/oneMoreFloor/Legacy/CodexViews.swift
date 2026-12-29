@@ -84,6 +84,14 @@ private struct BestiaryPage: View {
                 }
             }
 
+            // Under the bosses: the other trophies you earn once per level.
+            sectionTitle("HORDES")
+            VStack(spacing: 8) {
+                ForEach(DungeonGame.zones, id: \.id) { zone in
+                    HordeRecordRow(zone: zone, best: codex.bestHorde(zone: zone.id))
+                }
+            }
+
             sectionTitle("MONSTERS")
             LazyVGrid(columns: columns, spacing: 10) {
                 // In level order. The level's name is a hint for hunting the
@@ -156,6 +164,43 @@ private struct MonsterCard: View {
         .padding(10)
         .gamePanel(tint: discovered && isBoss ? Theme.Palette.flame.opacity(0.7) : Theme.Palette.stoneEdge,
                    cornerRadius: 14)
+    }
+}
+
+// MARK: - Horde Records
+
+/// A level's best horde: the trophy it earned, and what the next one takes.
+private struct HordeRecordRow: View {
+    let zone: Zone
+    let best: Int
+
+    private var trophy: HordeRewards.Trophy? { HordeRewards.trophy(wavesHeld: best) }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: trophy == nil ? "trophy" : "trophy.fill")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(trophy?.color ?? Theme.Palette.ash)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(zone.name)
+                    .font(Theme.Fonts.label(14))
+                    .foregroundStyle(best > 0 ? Theme.Palette.parchment : Theme.Palette.ash)
+                Text(HordeRewards.nextTrophy(after: best).map { "\($0.name) at \($0.rawValue) waves" }
+                     ?? "Every trophy earned")
+                    .font(Theme.Fonts.body(11))
+                    .foregroundStyle(Theme.Palette.dust)
+            }
+            Spacer()
+            Text(best > 0 ? "\(best)" : "–")
+                .font(Theme.Fonts.number(22))
+                .foregroundStyle(trophy?.color ?? Theme.Palette.dust)
+        }
+        .padding(10)
+        .gamePanel(cornerRadius: 12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Hordes in \(zone.name)")
+        .accessibilityValue(best > 0 ? "Best \(best) waves\(trophy.map { ", \($0.name) trophy" } ?? "")" : "None held yet")
     }
 }
 

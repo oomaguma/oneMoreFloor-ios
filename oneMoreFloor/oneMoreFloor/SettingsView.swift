@@ -7,6 +7,12 @@ private let privacyPolicyURL = URL(string: "https://github.com/oomaguma/oneMoreF
 private let pixelCombatURL = URL(string: "https://heltonyan.itch.io/pixelcombat")!
 private let ccBy4URL       = URL(string: "https://creativecommons.org/licenses/by/4.0/")!
 
+extension Notification.Name {
+    /// The player confirmed ERASE PROGRESS. ContentView does the erasing,
+    /// because it owns the running game.
+    static let eraseProgress = Notification.Name("com.oneMoreFloor.eraseProgress")
+}
+
 // MARK: - Settings View
 
 /// Preferences, Game Center, legal, and credits. Styled like the rest of the
@@ -14,11 +20,17 @@ private let ccBy4URL       = URL(string: "https://creativecommons.org/licenses/b
 /// stock iOS settings list, so opening it doesn't feel like leaving the game.
 struct SettingsView: View {
     @AppStorage("com.oneMoreFloor.soundEnabled")         private var soundEnabled         = true
+    @AppStorage(MusicPlayer.enabledKey)                   private var musicEnabled         = true
     @AppStorage("com.oneMoreFloor.hapticsEnabled")       private var hapticsEnabled       = true
     @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
+    @AppStorage(AwayReminders.optedInKey)                private var remindersOptedIn     = false
     @AppStorage("com.oneMoreFloor.autoEquipEnabled")     private var autoEquipEnabled     = true
 
     @State private var gcManager = GameCenterManager.shared
+    @State private var showEraseConfirm = false
+    @State private var adChoicesFailed = false
+    /// iOS itself is blocking notifications, so our switch can't turn on.
+    @State private var showBlockedByIOS = false
 
     var body: some View {
         ScrollView {
@@ -37,11 +49,34 @@ struct SettingsView: View {
                     toggleRow(icon: "speaker.wave.2.fill", iconColor: Theme.Palette.frost,
                               title: "Sound Effects", isOn: $soundEnabled)
                     rowDivider()
+                    toggleRow(icon: "music.note", iconColor: Theme.Palette.gold,
+                              title: "Music", isOn: $musicEnabled)
+                        // A run may be waiting behind this screen, so don't make
+                        // the player leave Settings to hear the difference.
+                        .onChange(of: musicEnabled) { MusicPlayer.shared.switchFlipped() }
+                    rowDivider()
                     toggleRow(icon: "iphone.radiowaves.left.and.right", iconColor: Theme.Palette.shard,
                               title: "Vibration", isOn: $hapticsEnabled)
                     rowDivider()
                     toggleRow(icon: "bell.fill", iconColor: Theme.Palette.flame,
                               title: "Notifications", isOn: $notificationsEnabled)
+                    rowDivider()
+                    // The off switch for the "come back" kind only, so a player
+                    // can drop those and still hear when their hero falls.
+                    toggleRow(icon: "shippingbox.fill", iconColor: Theme.Palette.gold,
+                              title: "Crate & Return Reminders", isOn: remindersSwitch)
+                        .disabled(!notificationsEnabled)
+                        .opacity(notificationsEnabled ? 1 : 0.45)
+                        .alert("Notifications are blocked", isPresented: $showBlockedByIOS) {
+                            Button("Open Settings") {
+                                if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            Button("Not Now", role: .cancel) { }
+                        } message: {
+                            Text("Your iPhone isn't letting One More Floor send notifications. You can allow them in the Settings app.")
+                        }
                     rowDivider()
                     toggleRow(icon: "shield.lefthalf.filled", iconColor: Theme.Palette.life,
                               title: "Auto-Equip Better Gear", isOn: $autoEquipEnabled)
@@ -79,6 +114,8 @@ struct SettingsView: View {
                 sectionHeader("LEGAL")
                 linkRow(icon: "hand.raised.fill", iconColor: Theme.Palette.life,
                         title: "Privacy Policy", url: privacyPolicyURL)
+                // Only where Google says it's required: mainly Europe.
+                if AdManager.offersPrivacyChoices { adChoicesRow() }
 
                 // MARK: Credits
                 sectionHeader("CREDITS")
@@ -101,6 +138,31 @@ struct SettingsView: View {
                 }
                 .gamePanel(cornerRadius: 14)
 
+                // MARK: Erase
+                // Down at the bottom, and behind a question, on purpose.
+                sectionHeader("DANGER")
+                Button { showEraseConfirm = true } label: {
+                    HStack(spacing: 14) {
+                        rowIcon("trash.fill", color: Theme.Palette.blood)
+                        Text("Erase Progress")
+                            .font(Theme.Fonts.label(14))
+                            .foregroundStyle(Theme.Palette.blood)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .gamePanel(cornerRadius: 14)
+                }
+                .buttonStyle(.plain)
+                .alert("Erase your progress?", isPresented: $showEraseConfirm) {
+                    Button("Erase", role: .destructive) {
+                        NotificationCenter.default.post(name: .eraseProgress, object: nil)
+                    }
+                    Button("Cancel", role: .cancel) { }
+                } message: {
+                    Text("Your run, gold, soul shards, upgrades, legacy bonuses and gear will be gone for good. Finished journeys, the codex and the Hall of the Fallen stay.")
+                }
+
                 // MARK: Version footer
                 VStack(spacing: 3) {
                     Text("ONE MORE FLOOR")
@@ -119,6 +181,23 @@ struct SettingsView: View {
         }
         .background(Theme.Palette.abyss.ignoresSafeArea())
         .preferredColorScheme(.dark)
+    }
+
+    // MARK: - Reminders switch
+
+    /// Off is instant. On has to check with iOS first, which may bring up its
+    /// one-time dialog, so the switch only stays on if iOS agrees.
+    private var remindersSwitch: Binding<Bool> {
+        Binding(
+            get: { remindersOptedIn && notificationsEnabled },
+            set: { wantsOn in
+                guard wantsOn else { remindersOptedIn = false; return }
+                Task {
+                    let isOn = await NotificationManager.shared.turnOnReminders()
+                    if !isOn { showBlockedByIOS = true }
+                }
+            }
+        )
     }
 
     // MARK: - Reusable components
@@ -177,6 +256,33 @@ struct SettingsView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             .gamePanel(cornerRadius: 14)
+        }
+    }
+
+    /// Reopens Google's consent form, so players can change what they said about ads.
+    private func adChoicesRow() -> some View {
+        Button {
+            Task { adChoicesFailed = await !AdManager.shared.showPrivacyChoices() }
+        } label: {
+            HStack(spacing: 14) {
+                rowIcon("slider.horizontal.3", color: Theme.Palette.frost)
+                Text("Ad Privacy Choices")
+                    .font(Theme.Fonts.label(14))
+                    .foregroundStyle(Theme.Palette.parchment)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.ash)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .gamePanel(cornerRadius: 14)
+        }
+        .buttonStyle(.plain)
+        .alert("Couldn't open your ad choices", isPresented: $adChoicesFailed) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Check your connection and try again.")
         }
     }
 

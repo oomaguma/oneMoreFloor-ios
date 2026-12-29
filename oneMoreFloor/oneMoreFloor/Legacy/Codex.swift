@@ -25,6 +25,10 @@ struct Codex: Codable, Equatable {
     /// Rarities found per gear piece, keyed by the piece's base name
     /// ("Sword", "Ring of Life"), stored as `ItemRarity` raw values.
     var gear: [String: Set<String>] = [:]
+    /// Most horde waves held in each level, keyed by `Zone.id`. Optional on
+    /// purpose: a codex saved before hordes doesn't have it, and a missing value
+    /// that isn't optional would make the whole collection fail to load.
+    var hordeBest: [String: Int]?
 
     // MARK: Recording
 
@@ -37,7 +41,15 @@ struct Codex: Codable, Equatable {
         gear[item.baseName, default: []].insert(item.rarity.rawValue)
     }
 
+    /// Keeps the best. Holding no waves isn't a record.
+    mutating func recordHorde(waves: Int, zone zoneID: String) {
+        guard waves > bestHorde(zone: zoneID) else { return }
+        hordeBest = (hordeBest ?? [:]).merging([zoneID: waves]) { _, new in new }
+    }
+
     // MARK: Questions the views ask
+
+    func bestHorde(zone zoneID: String) -> Int { hordeBest?[zoneID] ?? 0 }
 
     func killCount(_ enemyID: String) -> Int { kills[enemyID] ?? 0 }
 

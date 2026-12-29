@@ -129,7 +129,7 @@ The smallest change that fixes the dead first session. Ship it, watch D1/D7 move
 - [x] Title buttons → chunky (gold primary).
 - [x] Tab bar → stone/gold theme with glowing selected icon.
 - [x] Upgrades → icon tiles per stat, level badges, gold chunky buy buttons.
-- [x] Rest site card → pot as the headline number, chunky DESCEND / REST / RAID.
+- [x] Rest site card → pot as the headline number, chunky DESCEND / REST.
 - [x] Game over → "YOU FELL / on floor N", pot as headline, chunky Second Wind / Restart.
 - [x] **Token migration (pass 2):** every monospaced system font in the app → `Theme.Fonts`; cold blue-grey fills → stone palette (incl. Settings, Store, Raid).
 - [x] Character select → atmospheric backdrop, role-colored pedestal glow per hero, equal-height cards.
@@ -150,53 +150,20 @@ The smallest change that fixes the dead first session. Ship it, watch D1/D7 move
 - [x] **Merged Upgrades + Items into one HERO tab** (2026-10-30, `Tabs/HeroTab.swift`): an UPGRADES / GEAR picker over the existing pages, remembered between visits. The tab bar is down to four tabs: HERO · BATTLE · PRESTIGE · QUESTS. The pages lost their own titles, since the picker names them. The Codex button now sits on the GEAR page.
 - [ ] Hide Prestige until it unlocks: deliberately not done yet. The Prestige tab also holds the Hall of the Fallen and is where raid shards are spent, so hiding it needs a rule that covers those too.
 
-**3c-raid. Raid glow-up**
+**3c-raid. Raid glow-up — replaced by hordes (2026-12-28), see 3q**
 
-Diagnosis (2026-10-29): the raid is the game's most interesting gamble on paper (stake blessings + the pot for soul shards) but plays as a short auto-fight — taps are just extra auto-attacks, the class ability / dodge / boss gimmicks are absent, the arena is a 300×160 letterbox, and the rest card says "Win ◈ shards" with no number, so it's a blind bet.
-
-Bugs — ✅ fixed (unit-tested in `oneMoreFloorTests/RaidTests.swift`):
-- [x] Reward mismatch: the result screen showed `max(1, floor/5)` shards but `completeRaid` paid `max(5, floor/3)`. Now both read `DungeonGame.raidShardReward`.
-- [x] A win silently restored pre-raid HP (raid damage lived only in `RaidScene`). `completeRaid(success:heroHpAfterRaid:)` now carries it back, clamped to 1…max.
-- [x] Blessing special effects were ignored in raids — War Surge (splash, labelled "raid only") did nothing anywhere. `RaidScene` now applies War Surge splash, Thorn Mantle reflection, and Blood Rush kill-heals with the dungeon's formulas.
-- [x] Raid crits used the class base chance; now `game.heroCritChance` (includes the legacy bonus).
-- [x] Blessing formulas now live once in `BlessingCombat` (FloorEvents.swift), shared by dungeon and raid combat, with unit tests in `oneMoreFloorTests/BlessingCombatTests.swift` (incl. War Surge target selection via `RaidScene.splashTarget`).
-- [x] Seen in the simulator via the new DEBUG launch arguments (`Debug/DebugLaunch.swift`: `-debugRaid <floor>`, `-debugBlessings YES`): War Surge splash numbers visibly land on a second enemy.
-
-Raid playtest findings (2026-10-29, fresh Soldier, no upgrades, floor 10, full HP):
-- **Raids are close to unwinnable at their first opportunity.** No blessings: died mid-wave 1. All three special blessings: died early in wave 2. Raid enemies used full single-fight scaling but arrive 3–5 at a time. Blessings help (+1 wave), so the earlier worry that they'd make raids "easy" doesn't hold at this depth.
-- [x] **Raid tuning — first draft shipped.** Knobs are static constants at the top of `RaidScene` (unit-tested in `RaidTests`): enemies get **45% HP / 55% ATK** of a normal floor enemy, waves are **2-3-4** (was 3-4-5), and the breather between waves heals **15%** of max HP. Chosen with `Tools/raid_balance_sim.py` (Monte Carlo of the scene's timings, calibrated against two real runs). The first real raid is floor 11 (Crypts), right after the floor-10 boss. Fresh Soldier there:
-
-  - Entering at full HP: AUTO only 0% · tapping ~2/s 96% · tapping ~3/s 100% · AUTO + all three blessings 87%.
-  - Entering at 60% HP: AUTO only 0% · tapping ~2/s 52% · tapping ~3/s 100% · AUTO + all three blessings 57%.
-
-  Before tuning, every column was 0%. Design intent: idling loses, skill wins, and staking blessings pays off. Verified in the simulator: AUTO-only now dies in wave 3 (was wave 1). Open question: the jump from ~1 to ~2 taps/s is a steep cliff — revisit once the tap-to-target / ability ideas land.
-- [x] **Quit-to-escape exploits — fixed.** (1) `isRaidActive` / `pendingRestSite` weren't saved, so force-quitting a losing raid kept the pot and blessings. (2) Backgrounding 10s+ mid-raid ran the offline "make camp" sim, which banked the pot. Now both are saved (SaveData v10); a fresh launch with a saved raid resolves it as a loss and shows a "Raid abandoned" alert listing what was lost; a merely-backgrounded raid keeps running and skips the offline sim; a pending rest-site choice reappears after relaunch. Tested in `oneMoreFloorTests/SaveStateTests.swift` and verified in the simulator.
-- [x] The failure screen now lists only what was actually lost (it used to claim "All blessings lost" with none).
-
-Raid glow-up (2026-10-29):
-- [x] **Raid briefing** (`RaidBriefingView` in DecisionCards.swift): the rest card's RAID… button opens it first — zone, wave layout (2 / 3 / 3+boss), prize (+N ◈ + boss-tier loot, escape payouts), what's at stake (blessing icons + pot), and a DANGER read (`DungeonGame.raidDanger`, a closed-form estimate on auto-attack) with a hint that matches the rating. BEGIN RAID or BACK.
-- [x] **Cash out between waves**: after waves 1 and 2 the scene pauses (`RaidScene.onWaveCleared` / `continueToNextWave()`); ESCAPE pays `raidEscapeShare` (25% / 50% of the full reward) and keeps blessings + pot (`DungeonGame.escapeRaid`), PRESS ON risks both for the full prize.
-- [x] **Visual pass**: `RaidScene` uses the same `resizeFill` + `world` layout as CombatScene (enemies walk in from off-screen); `RaidView` runs it full-bleed via the shared `ArenaSceneView`, with wave pips (crown = boss wave), a stakes row, a hero HP panel, "WAVE n" / "BOSS WAVE" banners, shake on crits and the boss wave, red hurt flash, outlined damage numbers, crit hit-stop, chunkier enemy HP bars.
-- [x] **Tap-to-target**: tapping on/near an enemy focuses it (gold ring underfoot); the hero hits the focused enemy first while it's in range.
-- [x] **Rewards**: `raidShardReward` now scales with greed; a full clear also rolls boss-tier loot (`EquipmentDrop.rollBoss`), shown on the result screen in its rarity color.
-- [x] **Result screen** reads `DungeonGame.raidOutcome` (cleared / escaped / lost, shards, loot, what was lost). The raid resolves the instant it ends — Continue only dismisses — so closing the app on the result screen can't count as abandoning it.
-- [x] **Class ability + dodge in raids** (2026-10-30). Raids are real-time, so both got real-time versions:
-  - **Ability button** (under the hero's HP): the class's signature ability with its normal effect. Bursts are rapid strikes on the focused or nearest enemy in range (each can crit, splash and kill). Heals heal. Shield Wall cuts damage for its duration and tints the hero blue. It's ready when the raid starts and uses the hero's cooldown, including Adrenaline.
-  - **Heavies:** an enemy sometimes winds up a heavy (18%, boss 35%, same as the dungeon). It shows a pulsing red "!" and a red tint for 0.9s, then hits for 1.5×. DODGE glows red and buzzes while one is coming. Pressing it makes the hero hop back and be untouchable for 0.5s, with a 1.2s cooldown.
-  - **Why 1.5× and not the dungeon's 2×:** chosen with `Tools/raid_balance_sim.py`, now extended with heavies, dodge rate and a burst ability. Fresh Soldier, floor 11, entering at 60% HP:
-    - AUTO only: 0% → 0%.
-    - Tapping ~2/s (dodging 60%, using the ability): 52% → 88%.
-    - Tapping ~3/s: 100% → 100%.
-    - Blessings without tapping: 57% → 57% at 1.5×, versus 35% at 2×.
-  - So engaged players win far more often, and the blessing path isn't punished.
-  - Tests: `RaidTests` (damage formula, guard, ability wiring).
-- [ ] Still to do: a mid-wave Retreat at low HP; raid trophies for the codex. No paid raid entries or energy systems.
+The three-wave raid launched from camp is gone. Two lessons from it still hold:
+- An enemy that comes in a crowd needs a share of its normal stats (raids used 45% HP and 55% ATK). At full stats, the first raid was unwinnable however you played.
+- In real time a heavy hits for 1.5×, not the dungeon's 2×. At 2×, players who didn't tap were punished far too hard.
 
 **3d. Onboarding (FTUE) — ✅ done (2026-10-29)**
 - [x] The text-wall `IntroCardView` (with its stale "auto-battles on its own" copy) is gone. `Onboarding/Tutorial.swift` drives in-the-moment `CoachBubble`s through a persisted `TutorialStep` (strike → greed → atRisk → campAhead → firstCamp → done): **TAP TO STRIKE** over the STRIKE button the moment an enemy is up; **GREED RISING** under the gauge on floor 2; **GOLD AT RISK** on floor 3 (each advances on GOT IT or by reaching the next beat).
 - [x] Scripted first run: a guaranteed drop on floor 3 (`DungeonGame.grantTutorialDrop`; a Rare weapon since the 3g retention pass, it used to be a random boss-tier piece) and an early camp on floor 5 with a one-line explainer of Rest vs Descend (raid + ad buttons hidden). No random floor events until the tutorial is done (one fired on floor 2 on top of the greed hint in testing).
 - [x] The first enemy spawns immediately on entering the battle screen (`immediateSpawn` in onAppear) — a fresh run used to open on ~4s of "…".
 - [x] UMP consent + ATT (was at launch in `GameViewController`) now wait for the tutorial's first camp (`.tutorialFinished`). Returning players (tutorial done, or saw the old intro) are unaffected. Verified on a clean install: zero prompts until after the first REST.
+- [x] **No prompt on the title screen (2026-12-29, Josh).** Returning players who still have to answer consent or tracking are asked a second after CONTINUE or NEW HERO (`.titleDone`), never over the prologue. Ads wait for the answer as before. Players who already answered see nothing, and their ads still load at launch, so the while-you-were-away offer is ready. Game Center signs in after the button too, for everyone: its banner would cover the prologue. Tests: `AdPromptTests`.
+- [x] **Ad consent follows Google's rules (2026-12-29).** Ads are only requested once `canRequestAds` allows it; without an answer yet (first launch offline) the check repeats on `AdManager.retryDelay`, and the tracking prompt waits with it. Where Google requires it, Settings has an "Ad Privacy Choices" row that reopens the form, and a new answer replaces the ads already loaded. The fight holds still behind both prompts. The form needs the European message published in AdMob. QA (debug builds): `-debugEurope YES`, `-debugForgetConsent YES`.
+- [x] **No statistics in Europe (2026-12-29, Josh).** PostHog doesn't start in the EU, UK, Norway, Iceland, Liechtenstein and Switzerland: no ID, no events, no requests. `StatisticsRegion` decides at launch from the phone's region and time zone; either one is enough, and when in doubt it stays off. What 2.0.0 stored there is deleted (`Analytics.forgetPlayer`). So PostHog charts leave those players out from 2.1.0 on. QA: launch with `-AppleLocale de_DE`. Tests: `StatisticsRegionTests`.
 - [x] Notification permission (was at launch in `AppDelegate`) moved to where it obviously helps: the "while you were away" summary after the hero **died while the player was away**. A soft ask ("Want a heads-up next time your hero falls?" + NOTIFY ME) appears only while iOS has never asked (`NotificationManager.canAskForPermission()`); the real iOS dialog only on NOTIFY ME, so a "no" to us doesn't burn the one-time system prompt. Players who never die offline are never asked (Settings has the toggle). Verified both paths in the simulator. DEBUG: `-debugOfflineDeath YES` fakes the summary.
 - [x] Death notification softened from "Your hero has fallen!" to "<Hero> fell in the dungeon — banked gold and upgrades are safe" (engagement chart: no guilt mechanics).
 - [x] `Analytics.tutorialCompleted()` → PostHog `tutorial_completed`; compare with `character_selected` for the funnel.
@@ -214,9 +181,9 @@ Raid glow-up (2026-10-29):
 **3e½. Analytics for the new features — ✅ done (2026-10-30, `AnalyticsManager.swift`)**
 So the glow-up can be judged by numbers, not vibes. Every new PostHog event and what it answers:
 - [x] `tutorial_step` (`step`: greed / atRisk / campAhead / firstCamp) plus the existing `character_selected` → `tutorial_completed` make up the **FTUE funnel**, showing which beat loses new players. The first step (strike) is where every run starts, so `character_selected` stands in for it.
-- [x] `rest_site_choice` (`choice`: rest / descend / raid, with `floor`, `greed`, `pot` logged *before* the choice resets them) answers **is the gamble tempting?** If nearly everyone rests, descending isn't worth it.
-- [x] `raid_briefing_opened` → `raid_started` / `raid_briefing_backed_out` (with `danger`) shows **whether the danger rating scares players off**.
-- [x] `raid_ended` (`outcome`: cleared / escaped / lost, `escaped_after_wave`, `shards`, `blessings`) answers **are raids winnable, and is escaping too attractive?** A raid abandoned by quitting the app logs as `lost`.
+- [x] `rest_site_choice` (`choice`: rest / descend, with `floor`, `greed`, `pot` logged *before* the choice resets them) answers **is the gamble tempting?** If nearly everyone rests, descending isn't worth it.
+- [x] `horde_choice` (`choice`: stand / hide / auto_hide, with `floor`, `greed`) answers **do players take the fight?** (It replaced the raid briefing events.)
+- [x] `horde_ended` (`overrun`, `waves`, `kills`, `floor`, `shards`) shows **how long players last**. Most should end around 5 to 7 waves.
 - [x] `notification_ask_shown` → `notification_ask_answered` (`granted`) shows **whether the soft ask converts**.
 - [x] `fall_share_tapped` (`source`: game_over / hall) counts **interest in the death card**. ShareLink can't report a completed share, so this counts taps that open the sheet, not sends.
 - No personal data: only game numbers and button choices. The hero name is never sent.
@@ -229,7 +196,7 @@ The game had 16 sounds. The hero's swing (every ~0.9 s) alternated between 2 fil
   - **ObsydianX Interface SFX Pack 1** (`ui_*`, CC0): confirm, back and tab tones.
   - Both mix with the old sounds: swing, enemy_hit, hero_hurt, heal and loot keep their original file as one take.
 - [x] **Processing:** `Tools/process_sounds.py` takes each file to mono, trims the trailing silence (with a 30 ms fade), peak-levels it by role (combat about −2 dB like the old hits, pings about −14 dB like the old jingles) and converts it to AAC. That's 69 files and 812 KB, against 3.8 GB of source WAVs.
-- [x] **New moments with sound:** crit, heavy wind-up, dodge, dodged heavy, ability ready, boss arrival, loot (brighter for Rare and up), tab switch, Rest/Descend/Raid confirm, and raid-briefing Back.
+- [x] **New moments with sound:** crit, heavy wind-up, dodge, dodged heavy, ability ready, boss arrival, loot (brighter for Rare and up), tab switch, Rest/Descend confirm, and the drums before a horde.
 - [x] **Credits** in Settings: Helton Yan, plus ObsydianX (a courtesy, since CC0 doesn't require it). Pixel Combat's [page](https://heltonyan.itch.io/pixelcombat) licenses it under CC BY 4.0 (checked 2026-12-28): commercial use is fine with credit. So its credit names Helton Yan and Beto Bezerra, links the pack and the license, and says the sounds were edited. Keep it as long as any `hy_*` file ships.
 - [ ] **Listen and adjust.** Every pick was made without hearing it. To swap one, change the family in `Tools/process_sounds.py`, rerun it, and keep the same output names.
 - [x] **Per-floor gold sound:** it was the 1.3 s `coin_collect` jingle on every kill, which Josh flagged as really annoying. It's now `gold_tick`, a 0.2 s Coin Zap tink with 6 takes, quiet (−16 dB) and pitch-varied. `coin_collect` is kept for quest claims.
@@ -243,7 +210,7 @@ Measured on a Release build in the simulator with macOS `sample` and `footprint`
   - Auto combat: the main thread was about 48% busy.
 - [x] **Sound playback moved off the main thread.** `AVAudioPlayer.play()` and seeks wait on the system audio service. That cost about 1.2 s of main-thread time per 15 s of combat, made worse by the sound pass adding more sounds per hit. `SoundManager` now does all loading and playback on its own serial queue. It also only rewinds a player that's still playing.
 - [x] **No more first-hit hitch.** Building about 90 players took about 140 ms and landed on the first sword swing. AppDelegate now starts the sound system at launch, and the loading runs on the sound queue.
-- [x] **Sprite frames are cached.** `buildFrames` rendered every sheet offscreen on every enemy spawn (every floor, and every raid enemy). It now caches by sheet name and frame count, so each sheet is built once per launch. Tests: `SpriteFrameCacheTests`.
+- [x] **Sprite frames are cached.** `buildFrames` rendered every sheet offscreen on every enemy spawn (every floor, and every horde enemy). It now caches by sheet name and frame count, so each sheet is built once per launch. Tests: `SpriteFrameCacheTests`.
 - **After:** the same auto-combat sample shows the main thread **about 29% busy (was 48%)**. `SoundManager.play` is gone from the main thread, and the enemy-spawn cost fell from about 160 samples to 26.
 - [ ] Left alone:
   - AVAudioPlayer's own "finished playing" callback, about 1% of the main thread. It always lands on main; AVAudioEngine would remove it.
@@ -268,12 +235,13 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **A tutorial drop you feel.** The floor-3 drop is always a **Rare weapon** (`EquipmentDrop.tutorialWeapon`): about +6 to +10 ATK on a 9-ATK Soldier. It used to be a random Uncommon+ piece, which two times in three was a ring or armor you'd barely notice.
 - [x] **No heavies during the tutorial** (`DungeonGame.heaviesAllowed(tutorialStep:)`).
 - [x] **First-boss grace.** The first floor-10 boss a player ever meets has **×0.85 HP and no Enrage** (`firstBossHpScale`, `appliesFirstBossGrace`). This applies until it's beaten once (`deepestFloorEver` reaches 11), and only in live combat. The offline sim and death estimate stay full strength, which errs safe.
-- [x] **One-time hints after the tutorial** (`Onboarding/Hints.swift`). `GameHint` covers dodge, lowHealth, spendGold, ability and autoBattle. Each shows the first time its moment comes, one at a time, most urgent first (`GameHint.current`, a pure function), and never during the tutorial or on AUTO. A hint finishes when the player does the thing (dodges, rests, buys, uses the ability, turns on AUTO) or taps GOT IT. It's stored per install under `com.oneMoreFloor.hint.*`.
+- [x] **One-time hints after the tutorial** (`Onboarding/Hints.swift`). `GameHint` covers dodge, lowHealth, spendGold, ability, autoBattle and awayClimb. Each shows the first time its moment comes, one at a time, most urgent first (`GameHint.current`, a pure function), and never during the tutorial or on AUTO. A hint finishes when the player does the thing (dodges, rests, buys, uses the ability, turns on AUTO) or taps GOT IT. It's stored per install under `com.oneMoreFloor.hint.*`.
   - **HEAVY ATTACK!** shows on the first heavy and explains DODGE vs STRIKE-through.
   - **LOW HEALTH** shows at ≤35% HP and points at REST.
   - **SPEND YOUR GOLD** shows when banked gold covers an upgrade and none has been bought. It has an OPEN HERO button, and the HERO tab glows and bounces (`CustomGameTabBar.highlightHero`).
   - **<ABILITY> READY** shows the first time the class ability is up after the tutorial.
-  - **LET IT FIGHT** shows after the first death (AUTO, plus offline progress) and offers NOTIFY ME while iOS has never asked.
+  - **AUTO UNLOCKED** shows in the first calm moment after the first boss is beaten (see 3s), with the AUTO switch bouncing.
+  - **THE CLIMB GOES ON** shows after the first death (offline progress) and offers NOTIFY ME while iOS has never asked. Until 2.1.0 these two were one hint, LET IT FIGHT, shown after the first death. `GameHint.splitOldAutoHint` carries over what a player had already seen.
 - [x] **GET STRONGER on the game-over card.** When banked gold can buy an upgrade, the card restarts the run and opens HERO → UPGRADES (`GameOverOverlay.onUpgrade`).
 - [x] **Daily supply crate** (Quests tab, `DungeonGame.claimSupplyCrate`).
   - One free crate of `25 + 5 × deepestFloorEver` gold per calendar day, so a new player's first one is about 30–60g.
@@ -281,7 +249,14 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
   - It lights the Quests badge only after the tutorial. The offline summary mentions an unclaimed crate.
 - [x] **"New quests in 5h 12m"** replaces the static "Resets at midnight", and a claimed crate shows "Next crate in …" (`QuestsTabView.timeUntilMidnight`).
 - [x] **Camp-report notification.** On backgrounding, schedule *one* local notification: the existing "hero fell" one if a death is predicted, otherwise a positive "camp report is ready" when the offline window runs out (4h, or 24h with Night Watch). It only goes out if notifications are allowed and on in Settings. The offline window now lives in one place (`DungeonGame.offlineCapSeconds`).
-- [x] **Game Center sign-in moved off launch.** It now starts after the consent/tracking chain (`GameViewController.startAdsThenGameCenter`), which waits for the tutorial. On sign-in, `DungeonGame.syncGameCenter()` re-reports everything the save already qualifies for, so nothing earned before sign-in is lost (e.g. the tutorial's first equip).
+- [x] **Crate and return reminders (2.1.0).** For players who said yes: a crate reminder the next day, one after 3 days, one after 7, then nothing. All at 6 PM local time (`AwayReminders.swift` has the wording and rules).
+  - At most one a day, and a hero alert due that day replaces the reminder. Coming back cancels everything.
+  - Hero alerts (fell, last door, camp report) due between 10 PM and 8 AM wait until 8 AM (`AwayReminders.heldUntilMorning`).
+  - They have their own yes, because Apple's guideline 4.5.4 wants a clear opt-in for promotional notifications. It's asked under the opened crate (NOTIFY ME / NO THANKS, and a no is final there). A yes to the older hero-alert asks does **not** turn them on.
+  - Settings has "Crate & Return Reminders" under "Notifications", which still switches everything off.
+  - No new analytics. Tests: `AwayRemindersTests`. DEBUG: `-debugReminderSeconds 10`.
+  - Checked in the simulator, reading what iOS had scheduled: the ask under the crate, the three dates at 6 PM, all cleared on resume and on a fresh launch, both switches, and a fall at 6:21 AM held until 8:00.
+- [x] **Game Center sign-in moved off launch.** It now starts after the consent/tracking chain (`GameViewController.signInToGameCenter`), which waits for the tutorial. On sign-in, `DungeonGame.syncGameCenter()` re-reports everything the save already qualifies for, so nothing earned before sign-in is lost (e.g. the tutorial's first equip).
 - [x] **Analytics.**
   - `first_upgrade_bought`.
   - `hint_finished` (`hint`, `by_action`, `was_shown`).
@@ -299,12 +274,13 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **The next enemy (2026-12-28).** Unfolded and held sideways (951×669), the fight is on the left half. The HUD and buttons are on the right, and between them stands the enemy from one floor down. It gets hyped when the hero is hit and scared when the hero lands one, and says so in a bubble. When the fight ends, it's the one the hero walks up to. It replaced the bottle that used to stand beside the game, which felt tacked on. A Duo-only easter egg (Josh's call): no other device or pose shows it.
   - `DungeonGame.nextEnemyType` picks one floor ahead for everyone, live and offline, so the preview is always true. Saved with the run (`SaveData` v13, optional), so it survives a relaunch.
   - Behavior is in `Battle/WaitingEnemy.swift`, lines in `Battle/NextEnemyDialog.swift`: three hyped and three scared for each enemy. Reduce Motion keeps the words and drops the hopping and shaking.
-  - Raids use the same split, without a waiting enemy. Tests: `NextEnemyTests`.
+  - Hordes use the same split, without a waiting enemy. Tests: `NextEnemyTests`.
 - [x] One room, no seam: the fight's half is a leading *safe-area margin* (`GameView.fittedGame`, `@Environment(\.fightMargin)`), not a column. The dungeon, greed glow, hurt flash, tab bar stone and pop-up dimming ignore that margin and run the full width; text and buttons respect it. The scenes keep the fighters on the left with `DuoDevice.fightArea`. A new full-bleed layer must ignore the leading safe area too, or the seam comes back.
 - [x] Compact HUD in that half: it is phone-wide but only about 480 pt tall. Views read `isCompactHUD` and shrink: a two-row header, a slim greed gauge and shorter buttons. Health bars, effects and vials sit on the left, *below* the fighters (`BattleTabView.underTheFight`), who stand lower on the floor. Everywhere else keeps the full layout.
-- [x] Kills are counted on every device, live and offline, by `DungeonGame.recordKill`. Raid kills don't count (they don't go in the codex either).
+- [x] Kills are counted on every device, live and offline, by `DungeonGame.recordKill`. Horde kills count too, here and in the codex (`recordHordeKill`).
 - [x] A bottle holds 50. Filling it corks it and sends it to the cellar; the next kill starts a new one. It survives death and prestige; New Hero empties it. Saved with the run (`SaveData` v12). `SlainBottle` decodes field by field on purpose: a missing field must never make the whole run save fail to load.
 - [x] **Living bottle (2026-12-28).** Tilting the phone slides the pile (Core Motion gravity, no permission needed, never stored; off with Reduce Motion; the sensor only runs while a bottle is open in the cellar). The tilt sets the *direction* of the pull, never its strength, or a reclined phone makes bodies fall in slow motion. Refills pour straight down first, because tilting mid-pour jammed the neck. On iOS 27 gravity is read relative to the bottle's own view (`CMMotionManager.deviceMotionBody`): an unfolded Duo reports "landscape" while its body is upright, so turning the reading by the interface orientation made the pile fall left. The simulator has no sensor, so check tilt changes on a real Duo. Tapping the glass rattles the pile (and doesn't strike). Bosses are bigger, glow, and land with a thud.
+- [x] **Bottles and cellar hidden (2026-12-29).** Josh wants them gone, so 2.1.0 shows them nowhere: not in the Prestige tab, the battle log or the Erase Progress warning. They never gave a bonus. Kills still fill them in the save, so saves are unchanged. Deleting the code comes after the release.
 - [x] **The cellar (2026-12-28, `Bottle/Cellar.swift`, `CellarViews.swift`).** Every full bottle, numbered, with its floors and boss count. In the Prestige tab on every iPhone and iPad. Opening one gives a live bottle to tilt, tap and share as a picture (PostHog `bottle_share_tapped`, `deepest_floor` only). Keeps the newest 60 under its own UserDefaults key, so New Hero doesn't wipe it.
 - Body sizes (`BottleArt.bodySize`) are tuned so 50 bodies with 5 bosses fill to the shoulders and leave room for the cork. Bigger overflows, smaller looks half empty.
 - **Don't use the hinge as a game mechanic.** Josh ruled it out (2026-12-28): it's too delicate to fold as part of play.
@@ -312,6 +288,8 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **Upside down (2026-12-28).** The open Duo turns all four ways. `UIRequiresFullScreen` was what blocked upside down, even with every orientation allowed, so Info.plist switches it off with `UIRequiresFullScreen~iphone`. Don't delete the base key: without it, iPads start rotating the game. The *closed* Duo can't turn upside down in any app; iOS leaves that orientation out on the outer screen.
 - [x] Closed Duo, upright (466×678): `DuoFoldedFit` uses the full width and starts the HUD below the corner camera. It gets the compact HUD too (2026-12-28): the full one hid the fighters behind the greed gauge. `DuoDevice.needsCompactHUD` decides, for the HUD and the scene alike.
 - [x] **Closed Duo, sideways (678×466, 2026-12-28).** Full screen, in the usual top-to-bottom order (not side by side). It used to show the upright game shrunk into a strip in the middle. `@Environment(\.isFoldedSideways)` marks this pose. It uses the same compact HUD as the unfolded Duo (`isCompactHUD`), with effects and vials sharing one row. iOS keeps a margin on the camera's side, whichever way it's turned: the HUD stays out of it. The four tabs stand in that margin as a rail (`TabRail`), clear of the camera and on whichever side it is, so the fight gets the height the bottom tab bar used to take. The fight itself keeps its top-to-bottom layout. No next enemy here, there's no room.
+- [x] **The effects list never moves the fight (2026-12-29).** It used to unfold inside the row under the arena, so nine blessings pushed the hero's hat behind the greed gauge, and it stayed open until closed by hand. Now that row is always one line of icons. Tapping it slides the list up over the buttons (`ActiveEffectsListView`), and the fight pauses meanwhile. Holy Vials always stay in view with USE, in one row that tightens up on narrow iPhones rather than wrapping. Same on every device. On an iPhone SE the fighters also stand nearer the front of the floor (`CombatScene.layoutForSize`), clear of the health bars. QA: `-debugFullBag YES` gives nine blessings and three vials.
+- [x] **The ability button is on the right on a Duo (2026-12-29).** Josh found it too small and out of reach. In every Duo pose it's 150 pt wide (it was 76 or 84) and on the right, by the thumb, with STRIKE to its left. On Auto it's on the right too. The row only got taller on the open, sideways Duo, where the arena runs behind the buttons, so the fight is the same size and place as before. iPhones and iPads keep it small and on the left.
 - [x] Pop-up cards shrink to 74% in that pose, inside `overlayCardWidth()`, so a new card fits as long as it uses that modifier. The tallest one (a death while away plus the notification offer) only just fits; keep new cards shorter than that.
 - [x] Gear page in that pose (2026-12-28): worn gear used to stay pinned on top and left the bag about one row to scroll in. When the page is under 500 pt tall (`ItemsTabView.scrollsAsOnePage`), worn gear and bag scroll together. Taller screens keep worn gear pinned.
 - QA: `-debugBottle 45` nearly fills a bottle (`-debugBottle 245` also stocks the cellar); `-debugTilt 0.5` fakes a lean, since the simulator has no motion sensor.
@@ -319,18 +297,19 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 
 **3i. Accessibility (started 2026-12-28)**
 
-- [x] VoiceOver can't reach the screen behind a pop-up: `GameView` hides the battle screen while `isAnyFullScreenOverlayActive`, and `RaidView` does the same behind its own cards. A new full-screen pop-up must be added to `isAnyFullScreenOverlayActive`.
-- [x] Reduce Motion turns off the screen shake (`ArenaSceneView`, battle and raids) and the bottle's tilt.
-- [x] VoiceOver names across the game: icon-only buttons (`iconButton` takes a `label`), health, gold, greed, raids, quests and upgrades. Decorative icons are hidden, and ◈ is spoken as "soul shards". `VoiceOverUITests` checks the battle buttons.
+- [x] VoiceOver can't reach the screen behind a pop-up: `GameView` hides the battle screen while `isAnyFullScreenOverlayActive`, and that covers hordes too. A new full-screen pop-up must be added to `isAnyFullScreenOverlayActive`.
+- [x] Reduce Motion turns off the screen shake (`ArenaSceneView`, battle and hordes) and the bottle's tilt.
+- [x] VoiceOver names across the game: icon-only buttons (`iconButton` takes a `label`), health, gold, greed, hordes, quests and upgrades. Decorative icons are hidden, and ◈ is spoken as "soul shards". `VoiceOverUITests` checks the battle buttons.
   - Behind a pop-up, the fight is out of VoiceOver's reach. Checked at camp by listing the app's accessibility elements. XCUITest and the simulator's element list also show hidden elements, so they can't check this.
 
 **3j. Scrolling levels and boss rooms (2026-12-28)**
-- [x] **New scenery for all seven levels.** `ParallaxBackdrop.swift` stacks nine layers per level; each slides by its own share of the walking distance, which is what gives it depth. It replaced the single flat picture in `CombatScene` and `RaidScene`.
+- [x] **New scenery for all seven levels.** `ParallaxBackdrop.swift` stacks nine layers per level; each slides by its own share of the walking distance, which is what gives it depth. It replaced the single flat picture in `CombatScene` and `HordeScene`.
 - [x] **It scrolls only between fights.** The hero walks one window to the next enemy. During a fight everything holds still (Josh's call after seeing it drift). A new level, a rest site, and Reduce Motion fade instead.
-- [x] **A boss room at the end of every level.** The far end of the same hall, with one huge opening and something gone wrong outside it. The hero walks three windows into it, and the view changes color on the way.
+- [x] **A boss room at the end of every level.** The far end of the same hall, with one huge opening and something gone wrong outside it. The hero walks three windows into it. The room stands there finished before it comes into view and slides in whole (2026-12-29); the view through the windows used to fade over mid-walk, which looked like it popped in. On wide screens (iPad, Duo) floor 9 also had a gap at the right edge until the walk began.
 - [x] **Pace:** a floor change now takes about 1.65 s with a sword and 2 s with an arrow (the old fade took 1.05 s), and about 3.3 s into a boss room.
 - [x] Placed by level and floor within the level, so levels can repeat. Art: `Tools/backdrops/build.py`. Tests: `ParallaxBackdropTests`.
-- [x] **Title screen (2026-12-28).** A Knight breathes on a cliff under a gold logo on fire, in rich 32-bit-era color. The land stands still while twelve bands of cloud cross the sky, fastest at the top and slowest at the horizon, like the first Sonic games. (An earlier version scrolled the mountains and trees, which made the cliff look like it was moving.) Everything loops without a visible jump, and Reduce Motion holds it all still. One button: CONTINUE with a save, NEW HERO without one, so a stray tap can't erase a run. `TitleBackdrop` and `LogoFire` in `TitleScreenView.swift`; art in `Tools/backdrops/title_*.py`. It replaced the doorway painting, so `title_bg` and `title_wall_left/right` are no longer used.
+- [x] **No more stutter walking into a boss room (2026-12-29).** The boss's animation sheets were all cut on the first step of the walk, which froze the picture. They're now readied a little at a time during the fight before, and the room's pictures load one by one. Longest frame as the walk starts, debug build in the simulator: 47 to 61 ms before, 17 to 22 ms after (17 is a normal frame). Not measured on a phone yet. Tests: `SpriteFrameCacheTests`.
+- [x] **Title screen (2026-12-28).** A Knight breathes on a cliff under a gold logo on fire, in rich 32-bit-era color. The land stands still while twelve bands of cloud cross the sky, fastest at the top and slowest at the horizon, like the first Sonic games. (An earlier version scrolled the mountains and trees, which made the cliff look like it was moving.) Everything loops without a visible jump, and Reduce Motion holds it all still. One button: CONTINUE with a save, NEW HERO without one, so a stray tap can't erase a run. `TitleBackdrop` and `LogoFire` in `TitleScreenView.swift`; art in `Tools/backdrops/title_*.py`. It replaced the doorway painting, so `title_bg` and `title_wall_left/right` are no longer used. The Knight is the battle Knight (2026-12-29): `title_knight.py` reads his helmet, armor and sword from `Tools/hero_art/knight.py`.
 
 **3k. Every level has its own enemies (2026-12-28)**
 - [x] **24 new enemies.** The same handful used to repeat across levels. Now each level has at least four of its own plus a boss that fights nowhere else.
@@ -344,7 +323,74 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **Change Hero is honest about the cost.** The note says the run restarts at floor 1. Picking the hero you already have reads STAY AS and just goes back; it used to restart the run.
 - [x] **One layout for every screen.** `CampLayout` centers the ring of heroes in whatever space is left. The panel goes under the camp on tall screens and to its right on wide ones. Reduce Motion holds the camp still.
 - [x] The heroes are the battle sprites, so new hero art shows up here by itself. The one thing painted into the ground is each hero's shadow, so moving a hero means changing `CampLayout.spots` *and* `HEROES` in `Tools/backdrops/camp_scene.py`. Tests: `HeroCampTests`.
+- [x] **The camp survives a fold.** Folding or turning a closed Duo moved the names but not the painting. The scene now asks where the free space is on every frame (`SceneSpot`), instead of being told. `HeroCampTests` turns and folds the real screen.
 - [ ] A banner by the name of each hero who has finished their journey, once journeys are in.
+
+**3m. Title music and prologue (2026-12-28)**
+- [x] **A theme for the title: "The Lone Knight".** Original, composed in code with Genesis-style FM synthesis (`Tools/title_music/theme.c`, run `build.sh`). 240 beats a minute, because Josh likes them fast, so one bar lasts exactly one second. That's what makes the pictures easy to keep in time.
+- [x] **A 16-second prologue** (`Screens/TitlePrologue.swift`). The land comes out of the dark a piece at a time while four lines set up the Keeper story without giving it away. "just / one / more / floor." gets a drum hit per word, then the logo slams down as the loop starts. A tap skips to the slam.
+- [x] **It plays every time the game starts** (Josh, 2026-12-29; at first it played only once). A tap skips to the slam, with the button up a moment later. Coming back from the background opens on the slam.
+- [x] **It comes back when the title sits idle** (Josh's idea). After 15 seconds without a touch the title goes dark and the prologue plays, like an arcade demo, for as long as nobody touches it. A touch goes back to the title without pressing the button. The count waits for pop-ups, and never runs with VoiceOver or Switch Control, whose users need the button to stay put.
+- [x] **Reduce Motion:** the same story with fades. No flashes, shaking or falling logo.
+- [x] **Good manners** (`MusicPlayer.swift`): its own Music switch in Settings, obeys the silent switch, stays quiet if the player's own music or podcast is on, fades when leaving the title. The pictures follow the moment the sound is really heard, Bluetooth delay included. If the music can't start, the prologue plays without it.
+- The Knight is only tinted dark before the slam, so new Knight art works here with no second picture.
+- QA: `-debugSkipPrologue YES` opens on the slam and keeps the prologue from coming back (debug builds). UI tests, filming and simulator checks need it. Tests: `TitlePrologueTests`.
+
+**3r. Music for the run (2026-12-28)**
+- [x] **A tune for every level, one for bosses, one for hordes.** All original, on the title theme's homemade synth (`Tools/run_music`, run `build.sh`). 180 to 240 beats a minute. The horde runs at 200: at 240 Josh found it rushed. Hell's Gate brings back the title theme's chorus in a darker key, because whoever gets that far has nearly reached the Keeper.
+- [x] **Camps are the same song without the drums.** Each level's floor and camp versions are the same length to the sample, so `MusicPlayer` blends between them on the beat. The drums also drop out for menus, the "while you were away" card and a fallen hero. Hero selection plays the first level's camp tune, so choosing a hero brings the drums in.
+- [x] **`RunMusic.cue` is the one place that picks a tune.** The music dips while a boss falls and for the victory card after it, and goes silent for ads. It shares the title's Music switch, which now works mid-run.
+- Tunes stream from disk, two laps ahead, because one unpacked is about 27 MB. All sixteen add about 17 MB to the app.
+- Tests: `RunMusicTests`.
+
+**3n. Hold to upgrade (2026-12-28)**
+- [x] **Hold a gold upgrade's buy button to keep buying** (`Theme/HoldToBuy.swift`). A tap still buys one level. After 0.4 s of holding, levels come one by one, each gap 10% shorter, from about 4 a second up to 20. It stops when the finger lifts or slides off, when the list scrolls, or when the gold runs out. Gold upgrades have no max level.
+- [x] **Quiet while it runs.** Coin clinks and light haptics at most every 0.12 s, then one clang at the end.
+- [x] **One report per hold.** A hold sends a single `upgrade_purchased` event, now with `levels_bought`. To count levels sold in PostHog, sum that property; older events don't have it and count as 1. Buying never wrote the save by itself and still doesn't: `GameView` saves on floor changes and when the app goes inactive.
+- [x] **VoiceOver:** the button's Actions menu buys up to ten levels, or everything the gold covers, with the total price in the name.
+- [x] **Soul shard upgrades stay tap-only.** They have 1 to 5 levels, so a hold saves little and a slip costs shards.
+- Tests: `HoldToBuyTests`, `HoldToBuyUITests`.
+
+**3o. Bosses die in slow motion (2026-12-28, `Battle/BossDeath.swift`)**
+- [x] **Before ZONE CLEARED, the boss gets a death.** The last blow freezes everything for a moment, the dungeon darkens, the boss topples at quarter speed, and then its body comes apart into the pixels it's drawn with. About 2.5 s with a sword, 2.8 s with an arrow. It used to be covered by ZONE CLEARED before the blow even landed.
+- [x] **One effect, seven farewells** (`BossFarewell`): leaves (Elder Treant), bones (Greatsword Skeleton), dust (Elite Orc), bubbles (Anchor Shark), implosion (Star Eater), explosion (Furnace Golem), embers (Pit Lord). The pieces are read from the boss's own art, so a new boss works without extra drawing; it gets dust until you pick one.
+- [x] **A tap skips it, hammering STRIKE doesn't** (`MashGuard`): a tap only counts after half a second without one. ZONE CLEARED uses the same rule, so leftover taps can't reach the camp card.
+- [x] **Reduce Motion:** no freeze, shake or flying pieces. The boss topples and fades out.
+- [x] **Nothing is at stake.** Gold, loot and camp are settled and saved at the kill; only the screens wait. Away progress never plays it. Hordes don't use it.
+- QA: `-debugEnemy pitLord -debugWeak YES`, then strike once. Tests: `BossDeathTests`.
+
+**3p. Resting by the fire (2026-12-28)**
+- [x] **The rest stop is a place, not a card.** After a boss, your hero stands by a fire in the room the boss just lost, with the pot and the choices under it (`Battle/RestCampView.swift`, `Battle/RestCampScene.swift`). It replaced `RestSiteCardView`. A new player's first camp, on floor 5, is in the ordinary hall, so the boss room stays a surprise.
+- [x] **REST moves in on the hero.** The buttons fade, the camera comes in until the hero and the fire fill the screen, they sit down, and the gold is shown going into the bank. It lasts two seconds and a tap moves on sooner. The game banks the gold when the moment ends, so closing the app halfway loses nothing and counts nothing twice.
+- [x] Only looks. What Rest, Descend and the doubled pot do is unchanged. The greed bar's REST stays instant, with no scene.
+- [x] There's no sitting art: the log hides the hero's legs. The Lancer stays on the horse. The log on the right is empty on purpose, for heroes you've freed once journeys are in.
+- Art: `Tools/backdrops/rest_scene.py`, painted from the finished boss rooms. Tests: `RestCampTests`. QA: `-debugCamp 10` opens on the camp after floor 10.
+
+**3q. Hordes replace raids (2026-12-28, branch `feature/hordes`)**
+
+Raids felt tacked on: a third button at camp, the same nine enemies every time, no record of having done it. Josh's idea was a random event that overwhelms you until you can't keep up. The mockup and the reasoning are in `one-more-floor-plans/horde-raid-mockup`.
+
+- [x] **Two promises.** A horde never touches the unbanked pot, because meeting one wasn't the player's choice. And the waves you held are yours however it ends: leaving, being overrun, or closing the app.
+- [x] **Drums (`HordeDrums`).** 8% per floor cleared, times greed, at least 8 floors apart: about one every 16 to 18 floors. Two floors of warning under the greed gauge, enough to rest first. Never arrives at a boss or right after a camp, and never during the tutorial.
+- [x] **Stand or hide.** Hiding is free. On AUTO the horde passes by itself after 15 seconds.
+- [x] **The fight (`HordeFight`, no drawing in it).** A wave every 13 seconds whether or not the last one is dead, each 14% stronger, growing from 4 enemies to 12. The level's boss leads every fifth. Ten fit in the room, six can reach you, the rest wait at the door. Clearing the room heals 6% and calls the next wave early. One heavy at a time, so there's only ever one "!" to answer.
+- [x] **Ending.** LEAVE works at any moment and shows what you'd take home. Overrun leaves a third of your health. Health is the real price: it's what lets you keep your greed.
+- [x] **Rewards.** Five waves pay what a whole raid did (a third of the floor, times greed); seven almost double it, ten 3.7 times. Boss loot for each boss wave held. Best wave per level with trophies at 5, 10 and 15, in the codex. Kills count in the codex, bottles and quests.
+- [x] **Away.** No hordes while the app is closed. After 4 hours away, or if one was already coming, the next is due soon.
+- **Balance:** Soldier on floor 16: nobody tapping holds 3 waves, casual tapping 5, busy tapping 7. Five times as strong, about 19. `HordeFightTests` plays 60 whole hordes for each of those and fails if a knob moves them.
+- QA: `-debugHorde 16` opens the stand or hide card on that floor. Add `-debugDrums YES` to start one floor earlier with the drums, or `-debugHordeTaps 3` to have it play itself. (`-debugRaid` is now `-debugCamp`.) Tests: `HordeFightTests`, `HordeGameTests`.
+- [ ] Unfolded Duo: the next wave gathering on the right (`HordeFight.upcoming` already knows who's in it).
+- [x] App Store text for 2.1.0 has hordes, endings and Endless (`STORE_LISTING.md`).
+- [ ] The App Store screenshots still say "Raid for Glory".
+
+**3s. Auto is earned, and STRIKE steps aside (2026-12-29)**
+
+- [x] **Auto unlocks after the first boss (floor 10).** Until then its switch wears a lock, and tapping it says how to open it. Once per player: `DungeonGame.isAutoUnlocked` is worked out from `deepestFloorEver`, not saved as a flag, so older saves already know, and a new hero, a prestige or a fall can't take it away. Erase Progress does. A boss beaten while away counts. Progress while away never looks at Auto and is unchanged.
+- [x] If Auto was on for someone it now locks for, the stored switch goes off at launch, so it can't start by itself the moment it unlocks.
+- [x] **No STRIKE on Auto.** Nobody presses it then. The ability, the effects list and the Holy Vials (one button with a count) share one short row, `AutoDockView`, and the fight gets the rest. The AUTO switch in the header is the only way in and out, so it must be on screen in every layout. The row is the same height whatever is in it.
+- [x] The arena's new height is animated (0.35 s), so the fighters settle instead of jumping. Reduce Motion skips the animation.
+- [x] The open Duo, sideways, already has a full-height arena behind the buttons. There STRIKE just disappears and nothing else moves.
+- Tests: `AutoUnlockTests`, `RetentionTests`.
 
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.
@@ -355,10 +401,10 @@ Mostly waits until retention is proven. **Principle: rewarded / opt-in only — 
 
 Started early (2026-06-22, by request — both rewarded, both reinforce the loop):
 - [x] **Second Wind** — the game-over screen now surfaces the at-risk pot + greed, and the revive ad is reframed as "keep your gold." Reuses the existing `reviveAd` unit, so no AdMob setup needed.
-- [x] **Double pot** — a rewarded "double your at-risk pot" button on the rest-site card (`bonusAd` in `AdManager`). Hidden for Remove Ads buyers. Has its own release ad unit; debug builds use Google's test ID.
+- [x] **Double pot** — a rewarded "double your at-risk pot" button on the rest-site card (`bonusAd` in `AdManager`). Automatic for Remove Ads buyers (2026-12-29, below). Has its own release ad unit; debug builds use Google's test ID.
 - [x] **Ad loading fixes (2026-12-18).** Three leaks were costing views without changing anything players see. They're fixed in `AdManager.swift`, where each placement is now a `RewardedSlot`:
   - A failed load used to leave its button on "LOADING AD…" for the whole session. It now retries on a backoff: 10s, 20s, 40s… then every 5 min (`AdManager.retryDelay`).
-  - Ads used to be requested at launch, before consent and tracking were asked. Since 3g, those wait for the tutorial, so a new player's first ads went out without either. Loading now starts at the end of that chain (`GameViewController.startAdsThenGameCenter` → `AdManager.startLoading`).
+  - Ads used to be requested at launch, before consent and tracking were asked. Since 3g, those wait for the tutorial, so a new player's first ads went out without either. Loading now starts at the end of that chain (`GameViewController.startAds` → `AdManager.startLoading`).
   - An expired ad (rewarded ads last about an hour) or a failed show used to leave the slot empty. Unshown ads are now swapped for fresh ones after 55 min, and a failed or finished show loads the next ad. Ads also present from the top-most view controller, so an open sheet can't block them.
   - Checked in the simulator: the offline 2× test ad loaded, played, and paid the reward. Tests: `oneMoreFloorTests/AdManagerTests.swift`.
 - [x] **Ad analytics (2026-12-18).** Each placement (`AdPlacement`: `offline`, `revive`, `bonus`) reports to PostHog:
@@ -371,7 +417,7 @@ Started early (2026-06-22, by request — both rewarded, both reinforce the loop
 - [x] **Double today's supply crate (2026-12-18).** After opening the daily crate (3g), a dashed WATCH AD · +N MORE button under it pays the crate's gold again, once per day.
   - `DungeonGame.canDoubleSupplyCrate` / `doubleSupplyCrate`. It uses its own UserDefaults keys for the crate's amount and the day it was doubled, so the double matches what was opened and New Hero can't reset it.
   - Analytics placement `crate`, with its own AdMob unit.
-  - Remove Ads buyers get the double automatically when they open the crate (the OPEN button shows the doubled amount, and the Store card says so), the same as their offline gold. Double-the-pot is still simply hidden for them.
+  - Remove Ads buyers get the double automatically when they open the crate (the OPEN button shows the doubled amount, and the Store card says so), the same as their offline gold.
   - Checked in the simulator: a 35g crate, then the ad, made 70g. The ad played over the Quests sheet, and the button was gone afterwards.
 - [x] **Sealed Chest floor event (2026-12-18).** A rare floor event (about 1 in 10 events, ~1.7% of floors): OPEN IT plays a rewarded ad for a guaranteed Rare-or-better item; LEAVE IT costs nothing. It replaces the planned rest-site descent-boost ad, which would have split views with double-the-pot. This is the game's first mid-run ad moment, so the views are new rather than moved.
   - `FloorEventTemplate.sealedChest` (category `treasure`, `opensWithAd`), loot from `EquipmentDrop.sealedChest` (boss rarity table, lifted to Rare at minimum, greed counts as luck).
@@ -382,17 +428,267 @@ Started early (2026-06-22, by request — both rewarded, both reinforce the loop
 - [x] **Follow-ups (2026-12-22).**
   - **Ads rolled the game back (bug, in 2.0).** Closing any full-screen ad re-runs `GameView.onAppear`, which called `handleForeground()`: that reloaded the last save and ran offline catch-up for the ad's length. Seen in the simulator: a Second Wind revive was undone and the hero died again a floor later. A doubled pot or a chest item could be lost the same way. The launch-only part of `onAppear` now runs once per GameView (`didRunLaunchSetup`); real returns from the background still go through `didBecomeActive`.
   - The Sealed Chest's loot banner says FROM THE SEALED CHEST and stays until tapped; ordinary drops no longer replace it (`pendingDropIsFromChest`).
-  - Remove Ads buyers get a free DOUBLE THE POT button at camp, matching their crate and chest. The Store card lists every free reward.
+  - Remove Ads buyers got a free DOUBLE THE POT button at camp (automatic since 2026-12-29). The Store card lists every free reward.
   - `AdManager` moved into the source folder; the per-spot `isXAdReady` / `showXAd` pairs became `isReady(_:)` and `show(_:onReward:)`.
   - Tests use `scratchDefaults()`: `DungeonGame(character:defaults:)`, `Codex` and `HallOfTheFallen` take the UserDefaults to use. This fixed the flaky `SaveStateTests` (parallel suites shared one save) and stops test runs from wiping the simulator's real save. The `.serialized` suites aren't needed anymore.
 - [x] **Away-progress fixes (2026-12-28).** Both bugs are in 2.0.0.
   - **Dying, then leaving the app for 10+ seconds, banked the pot.** `simulateOffline` made camp before checking whether the hero was dead. Now a death is settled first, including one caught in the single turn between 0 HP and the game-over screen. The game-over screen waits with pot and greed intact. With Undying Will, the hero restarts through `restart()`, so the pot is lost (minus Soul Anchor's share) and the fall goes in the Hall. A Second Wind ad on screen holds that restart off.
   - **Night Watch stopped at 50,000 turns,** 4 to 11 hours depending on speed. It now plays out the full 24. The free 4 hours is at most 48,000 turns, so it never changed.
   - The result of a trip away is saved immediately. The save format is unchanged. Tests: `SaveStateTests`.
+- [x] **Remove Ads: the pot doubles by itself (2026-12-29).** The camp was the only double an owner had to tap for.
+  - `DungeonGame.openCamp()` doubles it once, at the moment the boss falls. REST banks the doubled pot; DESCEND carries it on, and the next camp doubles it again, as the button always did.
+  - "Already doubled" is saved with the run (`isCampPotDoubled`, optional, so older saves load). It used to live on the screen, so quitting at camp and returning within 10 seconds offered the ad or button again.
+  - The free button remains for one case: Remove Ads arriving while the player is already at camp. The tutorial's scripted first camp has no doubling, as before.
+  - Doubling stops at a quadrillion gold (`potDoublingCeiling`), because about 50 camps in a row without resting would overflow an Int and crash.
+  - **The "hero fell" notification now reaches Remove Ads owners.** It skipped them for a free offline revive that never existed.
+  - Tests: `CampPotTests`. The notification itself has no unit test.
 
 Still to do:
 - ~~Boss-victory double-gold~~ dropped (2026-12-18): boss gold joins the at-risk pot, and the rest card's double-the-pot ad comes up a second later and already doubles it. A second ad there would mostly move views from double-the-pot and stack two ad prompts every 10 floors.
 - Re-tune "Remove Ads" and "Night Watch" around the banking loop.
+
+### Phase 5 — Journeys, Endless and hero stories — 🚧 step 1 built, steps 2 on still to come
+
+Agreed with Josh on 2026-12-28, and step 1 ships in 2.1.0. **Decided:** 70 numbered floors, then THE LAST FLOOR. Endless opens after the first ending. The Keeper story is in.
+
+**Step 1 so far (2026-12-28), in `Journey/`:**
+- [x] Rules: `RunMode`, `Journey.zone(forFloor:mode:)`, `Journey.strength`. In code THE LAST FLOOR is floor 71 of a journey; anything shown to players goes through `DungeonGame.floorLabel`.
+- [x] The Keeper (a nameless one, in an Armored Skeleton's body with the Hell's Gate boss's strength), no REST once the last camp is behind you, and `finishJourney()`. Finishing banks the pot and earns the hero's legacy bonus.
+- [x] `JourneyRecord` (finished heroes, Endless unlocked) in its own storage. Save format v15, with old runs adopted by `adoptPreJourneyRun()`.
+- [x] Away progress stops at the last door. `awayForecast()` and `NotificationManager.scheduleLastDoor` are ready for it.
+- [x] The title screen shows only CONTINUE with a save, and only NEW HERO without one (Josh's call). Heroes change with CHANGE HERO in the Prestige tab. ERASE PROGRESS is in Settings. Retiring early no longer earns a legacy bonus.
+- [x] The JOURNEY / ENDLESS card in the Prestige tab, `EndingOverlay`, and draft endings (`HeroEnding.swift`, Josh to edit).
+- [x] Blazing pixel fire behind every ending (`Theme/PixelFire.swift`). It follows the title logo's fire: same colors, wind and speed, all set in `FireLook`, so change both together. Matched to the repainted fire of `9cedf88` (`Tools/backdrops/title_fire.py`); its curved underside isn't needed here, where the fire runs off the bottom of the screen. The 32 frames are worked out when the screen opens, off the main thread. Reduce Motion shows one still frame.
+- [x] Tests: `JourneyTests`. The offline-window tests in `SaveStateTests` now run in Endless, because a journey stops at the last door.
+- [x] **Every new hero starts with nothing** (Josh, 2026-12-28: "No shards, no money, no gear, nothing."). See "Starting with nothing" below. `usesCarriedPower` decides whether shards, shard upgrades and legacy bonuses count; every shard effect reads `shardUpgradeLevel(_:)`, so none slips through. Gold and gear wait in the `Vault`.
+- [x] **Battle screen:** `EndingOverlay` while `isEndingPending`, the hero picker from NEXT HERO, `floorLabel` in the header, no REST in front of the Keeper, Hell's Gate's boss room for THE LAST FLOOR (`sceneryFloor`), the last-door notification.
+- [x] **The finish:** the Keeper falls in slow motion and leaves as gold light (`BossFarewell.release`, built on the `boss-death` branch). Then the hero stands in front of the fire while the story appears line by line, then their falls, their legacy bonus, and their portrait lighting up among the eight. A tap shows the rest at once. Reduce Motion and VoiceOver get the whole page right away.
+- [x] **Turning back:** retiring early gets a short goodbye (`FarewellOverlay`) and a place in the Hall, but no ending and no legacy bonus.
+- [x] **Hero looks:** the ending, the goodbye and the eight portraits show heroes in their own gear. The outfit a hero finished in is saved in `JourneyRecord.looks`, ready for the Keeper in step 3.
+- [ ] Play-test the Keeper. Its strength has only been simulated.
+- To see the ending: `-debugEnemy keeper -debugWeak YES`, then strike once.
+
+#### The short answer
+
+Yes, it's a good trade, on one condition: endless opens after the **first** hero finishes, not after all eight. Today's game already is an endless mode, since Hell's Gate starts at floor 61 and never stops. So we aren't taking anything away. We're adding an ending in front of it.
+
+The design:
+
+* A hero's journey is **70 floors**, ending with the Hell's Gate boss, and then one more: **THE LAST FLOOR**. It has no number.
+* The first ending unlocks **Endless** for good, for every hero.
+* Each hero who finishes becomes the **Keeper** of the dungeon, and the next hero has to beat them on THE LAST FLOOR.
+* The game writes a short **tale** of every run from what really happened in it. The Keeper quotes your own tale back at you.
+* Finishing all eight reveals why the dungeon always has one more floor.
+
+#### The story: why finish with everyone
+
+##### The secret
+
+Whoever reaches the bottom can't leave. The dungeon makes them its Keeper and builds itself deeper out of their story. That's why there is always one more floor: every floor is someone who got there first.
+
+So you finish with the Knight and win. Then you start the Wizard, climb down 70 floors, take one more, and the Knight is standing there. It's *your* Knight, and he remembers how you played him.
+
+That gives four reasons to do the next hero:
+
+* **You left someone down there.** The final boss is your own last finisher, and beating them sets them free.
+* **Each ending answers a different question.** Every hero came down for their own reason, and each ending gives one piece of the secret.
+* **A permanent reward.** The hero's legacy bonus (already in the game) is earned by finishing.
+* **The eighth ending is different.** The last hero is offered the Keeper's place, with nobody left to come and free them.
+
+It's also cheap. Heroes and enemies use the same kind of animation data, so a hero can stand on the enemy side without new art. Your very first journey ends against a nameless Keeper, drawn with a monster the game already has.
+
+##### The eight heroes
+
+These are first drafts for you to edit. Each has a reason to go down and a piece of truth at the bottom.
+
+* **Soldier:** following the orders of a captain who never came back. *Truth: the orders were written after the captain was already the Keeper.*
+* **Knight:** sworn to seal the dungeon. *Truth: it can't be sealed from outside.*
+* **Knight Templar:** looking for a holy relic. *Truth: the relic is a Keeper's armor, and it fits.*
+* **Swordsman:** wants an opponent worth losing to. *Truth: the dungeon picks its Keepers. It has been watching him.*
+* **Lancer:** looking for a missing sister. *Truth: she made it to the bottom once. One of the floors is her.*
+* **Archer:** hunting the thing that took her village. *Truth: the monsters are running from the deep too.*
+* **Wizard:** wants to know how deep it goes. *Truth: exactly as deep as the number of people who asked.*
+* **Priest:** came to bury the dead properly. *Truth: nobody down here is dead. They're waiting to be relieved.*
+
+The heroes can finish in any order, so no ending may depend on another one. Only the eighth is special, whoever it turns out to be.
+
+**The last page (eighth ending, draft):**
+
+> Seven came before you, and you sent every one of them home.
+> The chair is empty. The dungeon is very quiet, and it is asking.
+> You sit down. Somewhere far above, a door opens, and someone says: *just one more floor.*
+
+##### The tale generator
+
+This is the "unlimited stories, little code" part. During a run the game notes **deeds**: small facts, not text.
+
+* The hero, the floor, and the zone
+* Your **nemesis**: the monster that has killed this hero the most
+* The closest call: the lowest health you survived on
+* The greediest moment: the biggest pot, and whether you banked it or lost it
+* Camps skipped, raids won or fled, altars gambled on, the best item found
+
+A tale is an opening, two deeds, and a closing. Each line says which facts it needs, and the game picks from the ones that fit, most unusual first, avoiding lines you saw recently.
+
+With only 10 openings, 24 deed lines and 10 closings, that's 27,600 combinations before your own numbers and names go in. To be straight with you, a heavy player will start to recognize lines after a few dozen tales. New lines are just more text in one file, so that's easy to keep topping up.
+
+Where tales appear, always short and always skippable:
+
+* **At camp:** one line.
+* **When you fall:** two sentences on the tombstone, which is already shareable.
+* **When you finish:** the full tale, then the hero's handwritten ending.
+* **On THE LAST FLOOR:** one line from the Keeper about the run that put them there.
+
+##### Sample tales
+
+The events here are made up, but the game would have every one of these facts.
+
+**A fall, on the tombstone**
+
+> The Wizard walked past two camps with 1,240 gold on his back. On floor 38 a Werebear explained why the camps are there.
+
+**A fall to a nemesis**
+
+> Skeleton Archers have now killed this Lancer six times. The seventh time, she got close enough to learn that they laugh.
+
+**A quiet line at camp**
+
+> Four health left when the Orc Rider dropped. The Priest calls it faith. His hands are still shaking.
+
+**A finished journey**
+
+> The Knight went down to seal the dungeon. It took nineteen lives and one Ancient Plate Mail.
+> At the Iron Citadel he stood with nine health and did not rest. In the Abyss he gambled on a strange altar, and it cursed him, and he laughed.
+> On the last floor the door closed behind him. He had always meant to seal it. He had only been wrong about which side he'd be on.
+
+**That Knight, met later by your Wizard**
+
+> "Nineteen times I died getting here. You look like you'll need twenty."
+
+##### Why not AI-written stories
+
+I'd skip it for now.
+
+* **Apple's on-device AI** is free and works offline, but only on phones with Apple Intelligence. The game supports iOS 18.6, so some players' phones won't have it. We'd need the handwritten version anyway.
+* **Online AI** costs money for every story, fails without a connection, and sends play data to a server, which means changing the privacy policy.
+* Either one can write something off, wrong, or bland, and nobody checks it before a player reads it.
+
+The deeds would also be the right input for AI later, so this choice closes no doors.
+
+#### The journey
+
+##### Why 70 floors and then one more
+
+Seventy is the whole map: seven zones of 10 floors, so every zone gets its boss and all seven new backgrounds get seen. As a bare number it looks random, though, so the ending isn't a number. After the Hell's Gate boss the floor counter just says **THE LAST FLOOR**, and the Keeper is waiting. It's the game's title paying off.
+
+A hundred was the other option. It would need three more zones, or a Hell's Gate 40 floors long, so 100 stays a milestone in Endless.
+
+THE LAST FLOOR should feel like its own place. Step 1 can use the Hell's Gate boss room until it has its own art.
+
+ I simulated journeys using the game's real combat numbers:
+
+* **First hero to floor 50:** about 1.5 to 3 hours of active play
+* **First hero to floor 70:** about 2 to 5 hours
+* **First hero to floor 100:** about 3 to 7 hours
+
+Going to 70 adds up to about two hours over stopping at 50, and lands on a real climax. The simulation is simplified (no floor events or raids), so trust the comparisons more than the exact hours. For the later heroes below, I assumed half of each finish's shards get spent.
+
+##### Problem 1: later heroes would be a walkover (solved: start with nothing)
+
+Gear and soul shards used to carry over. Josh retired a maxed hero on floor 192 and said restarting "felt like cheating". The simulation agrees: a maxed player reaches the ending in about three minutes, and stronger enemies don't fix it. At double strength it's still three minutes, and at four times it's five hours, because it depends entirely on what you own.
+
+**Starting with nothing.** A new hero's journey starts with no gold, gear, shards, shard upgrades or legacy bonuses.
+
+* **Nothing is lost.** Gold and gear wait in the vault. Shards, shard upgrades and legacy bonuses stay owned and simply don't count. It all comes back in Endless, whether that's a new run or carrying on after an ending.
+* **Falling isn't starting over.** RESTART keeps the gold, upgrades and gear this journey has earned.
+* **No PRESTIGE button on a journey**, only RETIRE. It would take your gear and give back shards you can't use yet.
+* **Shards earned on a journey** can be spent any time, and count in Endless. The Prestige tab says so.
+* **The daily crate** is sized by this journey's own depth. One sized for floor 190 would pay for all the early upgrades on day one.
+* **Things bought with real money** (Remove Ads, Night Watch) work everywhere. Neither gives power.
+
+**No strength increase per ending.** The earlier plan had +15%. Without carried power it isn't needed: from zero, each hero takes roughly 2 to 4 hours by themselves, about 21 hours for all eight. Even +3% per hero makes that 28 hours, and +5% makes it 36.
+
+Those hours are for a player who rarely uses REST mid-fight. One who rests before a killing blow needs about an hour to an hour and a half per hero.
+
+**Shrines fit too** (checked 2026-12-28 with the depth-based prices). A hero from zero can pay for about half the shrines they meet if they spend everything on upgrades, and over 90% if they keep one shrine's price back. On floors 61 to 70 that's about 730 gold for +21 ATK on a hero with about 70. In the simulation shrines shorten a journey by roughly a fifth. The price follows this journey's own gold bonus, because Gold Rush doesn't count here.
+
+##### Problem 2: REST would spoil the final fight
+
+REST works at any moment, even in the middle of a fight, and heals you to full. That would take all the danger out of the Keeper. So on THE LAST FLOOR there's **no resting**. The camp after the Hell's Gate boss is your last one, and says so: "The door only opens one way."
+
+##### Problem 3: the hero could finish while you're asleep
+
+Heroes keep climbing while the app is closed. On a journey they'd stop outside THE LAST FLOOR and wait: "Your Knight has reached the last door." That's also a much better notification than "your camp report is ready".
+
+#### Endless
+
+* It's today's game: start at floor 1, no last floor, greed and all.
+* It has no Keeper and no LAST FLOOR. After floor 70 the seven zones repeat, so you see all the backgrounds again instead of Hell's Gate forever. Enemies keep getting stronger by floor, as they do now. The monsters repeat too, but past floor 70 they fight with Hell's Gate strength (`Journey.strength`). With their own numbers, a floor 71 Slime has less than half the strength of a floor 70 enemy, and Endless would get easier as it began.
+* It unlocks with your first ending. After that you choose JOURNEY or ENDLESS when you start a run.
+* Right after an ending, that hero can also keep going down into Endless from floor 71 with everything they have.
+* The existing "deepest floor" leaderboard and the floor 100 achievement keep working, and now they belong to Endless.
+
+#### Players who already have the game
+
+The rule: nobody loses anything, and nobody has to re-earn anything.
+
+* **Everything carries over:** shards, upgrades, gear, codex, cellar, Hall of the Fallen, and legacy bonuses already claimed.
+* **In the middle of a run, on floors 1 to 70:** that run becomes the hero's journey, on the same floor, with all its gear, gold and power. Only the next hero starts with nothing.
+* **In the middle of a run, on floor 71:** the hero is at THE LAST FLOOR.
+* **In the middle of a run, deeper than 71:** it becomes an Endless run, on the same floor, and the hero gets their ending.
+* **Already beaten floor 70 with any hero:** Endless is open from the start.
+* **Credit for past heroes:** the save only stores one "deepest floor" for the whole account, not one per hero. We can credit the current hero from this run, and others from the Hall of the Fallen, which remembers the last 50 falls. Older finishes can't be traced to a hero, so those players keep Endless but not that ending.
+
+Two things in today's game work against an eight-hero goal and should change with this:
+
+* **NEW HERO on the title screen erases shards, upgrades and gear.** Someone who just finished the Soldier could easily tap it and lose everything. It should switch heroes and keep progress, with a full erase moved to Settings.
+* **Legacy bonuses can be claimed by retiring at floor 5.** New ones should come from finishing. Bonuses already claimed stay.
+
+Finished heroes and tales get their own storage, like the codex, so no reset can wipe them.
+
+#### Build order
+
+Each step can ship by itself.
+
+1. **Journey and Endless.** The last floor, mode choice, save changes, waiting at the door, no rest on THE LAST FLOOR, NEW HERO fix. The ending is a simple screen with the hero's handwritten text.
+2. **Tales.** Deeds, the line picker, camp lines, tombstone text, the full tale at the end.
+3. **Keepers.** Your finished hero as the boss of THE LAST FLOOR, the Keeper's line, the last page.
+
+Step 1 alone doesn't give people a strong reason to finish all eight. I'd build in this order but announce it as one big update once step 3 is in.
+
+**Staying out of the way:** several pieces of work change the battle screen, so step 1 goes last: scrolling backgrounds and boss rooms, then new enemies per level, then the Duo-only layout, then this.
+
+**Building on the Duo layout:** it will pick each enemy one floor ahead and save it, instead of choosing at random on spawn. So:
+
+* The pick after floor 70 is the Keeper on a journey, and a normal enemy in Endless.
+* Which hero is the Keeper gets saved with that pick, so a relaunch can't change it.
+* Switching hero or mode, restarting, or prestiging picks again. Offline play and old saves with no saved pick need to be covered too.
+
+**Tests:**
+
+* New: the journey goes from floor 70 to THE LAST FLOOR and ends there, offline play stops at the door, each kind of old save loads correctly, no tale ever has a blank in it.
+* Need updating: `SaveStateTests`, `NextBossTests` and `HallOfTheFallenTests`.
+
+**How we'll know it worked:** count journeys finished, which hero is started after an ending, and Endless runs. The number that matters is how many people who finish one hero start a second. Tales stay on the phone and are never sent.
+
+**A good first piece for you:** the line picker in step 2. It's a small function with no screens involved: facts in, sentence out. With your QA background, write the tests first, like "a line that needs a nemesis is never picked when there isn't one."
+
+### Phase 6 — Bringing players back — 💡 ideas, nothing agreed or built
+
+Ranked 2026-12-29 by likely effect for the work. The order is judgment, not data: item 1 is there to check it. The crate and return reminders (3g) ship in 2.1.0 and aren't repeated here.
+
+1. **Look at the numbers we already collect.** Small, no code. Day 1 and day 7 retention, and where first sessions end, from `session_ended`, `hero_died`, `tutorial_step` and `supply_crate_claimed`. Needs Josh's PostHog login. If most players leave in the first ten minutes, nothing below matters as much as fixing that.
+2. **Crates that pile up.** Small. Unopened crates wait, up to three. Someone back after a few days finds a pile instead of one, and nobody is punished for missing a day. Needs a change to `claimSupplyCrate` (which day each crate belongs to, what the double-it ad pays) and new tests.
+3. **Home Screen widget.** Medium. The hero, their floor, and whether the crate is in. It reaches players who said no to notifications. Needs a widget target and an App Group, so the widget can read a small summary of the save.
+4. **Tales and Keepers.** Large, already planned as Phase 5 steps 2 and 3. The strongest long-term reason to return: your finished hero is waiting at the bottom for the next one.
+5. **iCloud save.** Medium. The save lives only on the phone, so a player who switches phones without restoring a backup starts from zero, and many won't. Needs the iCloud entitlement, a rule for two phones with different saves, and a line in the privacy policy.
+6. **Dungeon of the Day.** Large. Everyone gets the same floors that day, one try, one daily leaderboard. Game Center challenges between friends can be built on that leaderboard. Needs repeatable randomness (floors use the system's random numbers today) and a fixed starting hero, so a maxed player has no edge.
+7. **A weekly quest.** Small. One bigger goal beside the three dailies, paid in soul shards, for people who play at weekends. Reuses the quest code and needs its own weekly date key.
+8. **An App Store event for the Keepers update.** Small, no code. Shows on the App Store to people who left as well as new players. Runs up to 31 days, needs artwork and Apple's approval.
+
+Not recommended: login streaks, energy timers, or a reward for allowing notifications. The first two work by punishing people, which this game has avoided on purpose. Apple's guideline 5.1.2(i) rules out the third.
+
+Paused, not listed: GO DARK (branch `feature/power-save`), which keeps people playing longer rather than bringing them back.
 
 ---
 

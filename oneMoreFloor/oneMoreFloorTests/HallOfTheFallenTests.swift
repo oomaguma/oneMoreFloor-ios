@@ -75,7 +75,7 @@ struct HallOfTheFallenTests {
     @Test func theHallSurvivesStartingANewHero() {
         let defaults = scratchDefaults()
         deadHero(floor: 30, pot: 10, in: defaults).restart()
-        DungeonGame.clearSave(in: defaults)           // what "New Hero" does
+        DungeonGame.clearSave(in: defaults)           // what ERASE PROGRESS does
         let fresh = DungeonGame(character: CharacterClass.all[1], defaults: defaults)
         #expect(fresh.fallenHeroes.count == 1)
         #expect(fresh.fallenHeroes.first?.floor == 30)

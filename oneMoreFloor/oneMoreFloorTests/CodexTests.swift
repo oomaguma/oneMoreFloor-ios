@@ -77,7 +77,7 @@ struct CodexTests {
         let game = DungeonGame(character: CharacterClass.all[0], defaults: defaults)
         game.receiveDrop(EquipmentDrop.debugItem(rarity: .uncommon, floor: 3))
         game.save()
-        DungeonGame.clearSave(in: defaults)           // what "New Hero" does
+        DungeonGame.clearSave(in: defaults)           // what ERASE PROGRESS does
         let fresh = DungeonGame(character: CharacterClass.all[1], defaults: defaults)
         #expect(fresh.codex.gearProgress.found == 1)
     }

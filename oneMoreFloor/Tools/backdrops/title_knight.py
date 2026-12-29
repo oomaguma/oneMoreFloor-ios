@@ -1,29 +1,31 @@
-# The title hero, drawn on the same coarse grid as the battle sprites: the Knight's own
-# helmet and palette, one dark outline, big square pixels. New: the pose, sword and cape.
+# The title hero: the same Knight as in battle. His helmet, armor and sword are read
+# straight from Tools/hero_art/knight.py, so redrawing him there changes him here too. New
+# for the title: the pose (sword planted, no shield), the streaming cape and plume,
+# and the moonlight.
+import os, sys
 import numpy as np
 from PIL import Image
-C=4; GW,GH=42,27      # one sprite pixel = 4 art pixels; grid size in sprite pixels
-PAL=dict(W='ffffff',a='1f1a1a',b='b16363',c='943838',d='2e2e2e',e='7f909a',f='9badb7',g='c5d0d5',h='425c6b',i='6f828d',j='607581',k='0e2838',m='07161f',q='672020',r='8f3838',p='b7c6cc',s='c2d2db',v='805121',V='5a3418',w='a9c1c9',x='e8f1f4',y='c8963c',o='516977',n='431a0b',D='4a1518')
-rgb=lambda ch:[int(PAL[ch][k:k+2],16) for k in(0,2,4)]
-HEAD=['..aaaaaa..','..adefgfa.','aahiaaaaaa','ajiaefggfa','ajaekekeka','ahijmjmema','ahijmjmema','.aajjiefja','..aaaaaaa.']
-BODY=['..bcrrcb....','.efaccbafg..','ohfapssaffe.','.hoapsfaaef.','...avyva....','..qrccrq....','..qrraqr....','..oh..jf....','..hj..if....','.nnn..nnn...']
-SWORD=[(0,'.yy.'),(1,'.vV.'),(2,'.vV.'),(3,'yyyy')]+[(r,'.xo.' if r%4 else '.xw.') for r in range(4,12)]+[(12,'.w..')]
-BX,BY=23,15           # where the body's top left sits
+TOOLS=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+sys.path[:0]=[f'{TOOLS}/enemy_art', f'{TOOLS}/hero_art']     # ahead of this folder, which has a kit.py of its own
+import hero_kit
+from knight import HELM, BODY, SWORD, LEGS, K
+C=4; GW,GH=42,34      # one sprite pixel = 4 art pixels; grid size in sprite pixels
+GAME={**K, **hero_kit.TRIM['common'], **hero_kit.MAGIC['common']}     # the colors he wears in battle, brass trim and all
+BX,BY=23,18           # where the body's top left sits
+# His sword, turned point down and a little shorter, so it can stand on the rock.
+GRIP=['..9..']+['..n..']*4; BLADE=['78998']+['.'+r[::-1]+'.' for r in reversed(SWORD[:15])][6:]
 # One loop is 48 frames, about 4.3 seconds: four breaths, straight up and down, while the
 # cape flaps. A light gust lifts the cape once a loop and a glint of light runs up the sword.
 N=48
 gust=lambda k:float(np.clip(0.6*np.sin(np.pi*np.clip(((k%N)-24)/18,0,1)),0,1))
 spin=np.cumsum([0]+[1+1.1*gust(k) for k in range(N)]); spin=spin[:-1]/spin[-1]*8*2*np.pi     # the cape waves 8 times a loop, faster in the gust
 down=lambda k:1 if (k%12)>=6 else 0      # breathing out: the body settles by one sprite pixel
-# The drawing above says what each block is made of; this paints it. Each material has its own
-# ramp from shadow to light. The moon is behind and above, so tops and left edges catch it.
-hx=lambda h:np.array([int(h[i:i+2],16) for i in(1,3,5)],float)
-def blend(t,cols):
-    c=np.array([hx(q) for q in cols]); t=float(np.clip(t,0,1))*(len(c)-1); i=min(int(t),len(c)-2); return c[i]+(c[i+1]-c[i])*(t-i)
-CLOTH=['#2a0820','#5a0c28','#941630','#d02c34','#f45c40','#ffa468']; METAL=['#141a3c','#2c4270','#5078a4','#88b0cc','#c8e4f0','#ffffff']
-GOLD=['#7a3414','#c87420','#ffb838','#fff0a0']; LEATHER=['#20101c','#4a2420','#7c4428']; GLASS=['#040a1c','#0a2844','#1c5478']
-KIND={**{c:(CLOTH,v) for c,v in dict(b=.80,c=.58,r=.45,q=.26,D=.12).items()},**{c:(METAL,v) for c,v in dict(h=.22,o=.30,j=.36,i=.44,e=.54,f=.66,w=.72,p=.76,s=.82,g=.86,x=.95,W=1).items()},
-      **{c:(LEATHER,v) for c,v in dict(d=.2,n=.35,V=.5,v=.85).items()},'y':(GOLD,.6),**{c:(GLASS,v) for c,v in dict(l=.4,k=.75,m=.1).items()}}
+# The parts above say what each block is made of; this lights it. Every color starts from the one
+# he wears in battle and is pushed toward the night around him: moonlight from above and behind
+# on the lit edges, deep blue in the shadows, and richer cloth so he holds up against the sky.
+hx=lambda h:np.array([int(h[i:i+2],16) for i in(0,2,4)],float)
+MOON,EMBER,NIGHT=hx('dcecff'),hx('ff7a48'),hx('200a30')
+CLOTH={'a':hx('2a0a18'),'b':hx('5c1420'),'c':hx('96202a'),'d':hx('cc3a34'),'D':hx('f07850')}
 def shade(g,ph):
     im=np.zeros((GH,GW,4),'uint8'); solid=g!='.'
     at=lambda y,x:0<=y<GH and 0<=x<GW and solid[y,x]
@@ -31,15 +33,19 @@ def shade(g,ph):
         for x in range(GW):
             c=g[y,x]
             if c=='.': continue
-            if c=='a':     # the outline glows where moonlight wraps round it, and stays dark below
-                up=not at(y-1,x) or not at(y,x-1); lo=not at(y+1,x); p=hx('#6a2c50') if up and not lo and y<BY+3 else hx('#1a0c28') if not up else hx('#321638')
+            if c=='o':     # the outline glows where moonlight wraps round it, and stays dark below
+                up=not at(y-1,x) or not at(y,x-1); lo=not at(y+1,x)
+                p=hx('5a3a5c') if up and not lo and y<BY+3 else hx('150f20') if not up else hx('2a1a34')
             else:
-                cols,v=KIND[c]; v+=.10*(.5-y/GH)
-                if cols is CLOTH and x<BX and y>=BY-2: v+=.10*np.sin(ph+(x-BX)*.55+.6)-.05*((y-BY)/8)      # folds roll along the cape
-                if g[y-1,x]=='a' and y>0: v+=.09
-                if g[y,x-1]=='a': v+=.05
-                if y<GH-1 and g[y+1,x]=='a': v-=.09
-                p=blend(v,cols)
+                p=CLOTH[c].copy() if c in CLOTH else hx(GAME[c]); lit=.10*(.5-y/GH)
+                if c in 'bcdD' and x<BX and y>=BY-2: lit+=.10*np.sin(ph+(x-BX)*.55+.6)      # folds roll along the cape
+                if y>0 and g[y-1,x]=='o': lit+=.16
+                if x>0 and g[y,x-1]=='o': lit+=.08
+                if y<GH-1 and g[y+1,x]=='o': lit-=.12
+                metal=c in '123456'
+                p=p*(1.10 if metal else 1.06)
+                if metal: p=p*.86+np.array([0,8,26])*.9                                      # steel picks up the blue of the night
+                p=p+((EMBER if c in CLOTH else MOON)-p)*lit*(2.2 if c in CLOTH else 1) if lit>0 else p+(NIGHT-p)*-lit*1.6
             im[y,x]=[*np.clip(p,0,255).astype(int),255]
     return im
 def frame(k):
@@ -48,42 +54,42 @@ def frame(k):
     def put(x,y,ch):
         if 0<=x<GW and 0<=y<GH and ch!='.': g[y,x]=ch; part[y,x]=1
     def lines(inner=True):   # one dark edge round the part just drawn, over whatever is behind it
-        m=part.copy(); o=np.zeros_like(m); o[1:]|=m[:-1]; o[:-1]|=m[1:]; o[:,1:]|=m[:,:-1]; o[:,:-1]|=m[:,1:]; g[o&~m]='a'; part[:]=0
+        m=part.copy(); o=np.zeros_like(m); o[1:]|=m[:-1]; o[:-1]|=m[1:]; o[:,1:]|=m[:,:-1]; o[:,:-1]|=m[:,1:]; g[o&~m]='o'; part[:]=0
     # cape: columns of cloth stepping up and down as a wave runs along it
-    L=18+int(round(2*G))
+    L=21+int(round(2*G))
     for n in range(L):
         x=BX+3-n; u=n/(L-1); wv=np.sin(ph-n*.55); top=BY+dn+.2-u*(.6+2.6*G)+wv*(1.35+.75*G)*u**.7; hgt=4+2.8*u**.8
         t,b=int(round(top)),int(round(top+hgt))
         m=L-1-n; cut=set() if m>2 else {t+2} if m==2 else {t+2,t+3} if m==1 else {t,t+2,t+3,t+4}      # the end is torn into two tails
         fold=np.cos(ph-n*.55)       # which way this bit of cloth faces
         for y in range(t,b):
-            v=(y-t)/max(1,b-t-1); ch='b' if y==t and fold>-.3 else 'c'
-            if v>.42+.12*fold: ch='r' if fold>0 else 'q'
-            if v>.8: ch='q' if fold>.2 else 'D'
+            v=(y-t)/max(1,b-t-1); ch='D' if y==t and fold>.3 else 'd' if y==t or fold>.5 else 'c'
+            if v>.42+.12*fold: ch='c' if fold>0 else 'b'
+            if v>.8: ch='b' if fold>.2 else 'a'
             if y not in cut: put(x,y,ch)
     lines()
-    for r,row in enumerate(BODY):
-        if dn and r==8: continue                      # knees bend: one row of leg folds away
-        for c,ch in enumerate(row): put(BX+c,BY+r+(dn if r<8 else 0),ch)
-    lines()
-    for r,row in SWORD:
-        for c,ch in enumerate(row): put(BX+11+c,BY-3+r,ch)
-    lines()
-    gl=11-(k-2) if 2<=k<=10 else None                    # a glint climbs the blade, then sparks on the guard
-    if gl is not None and gl>=4:
-        for c in(1,2): put(BX+11+c,BY-3+gl,'W')
-    if k in(10,11): [put(BX+13+a,BY+b,'W') for a,b in((0,0),(1,0),(-1,0),(0,-1),(0,1),(2,0),(-2,0))]
-    if dn: put(BX+9,BY+2,'e')
-    for x,y,ch in((9,1,'e'),(10,1,'f'),(11,0,'f'),(12,0,'g'),(13,0,'e'),(11,1,'e'),(12,1,'f'),(13,1,'j'),(10,0,'a'),(14,0,'a'),(14,1,'a'),(11,-1,'a'),(12,-1,'V'),(9,2,'a'),(10,2,'a')): put(BX+x,BY+y,ch)   # gauntlet round the grip
-    part[:]=0
+    def stamp(rows,x,y):
+        for r,row in enumerate(rows):
+            for c,ch in enumerate(row): put(x+c,y+r,ch)
+        lines()
+    stamp(LEGS[1:] if dn else LEGS,BX+1,BY+8+dn)          # knees bend: one row of leg folds away
+    stamp(BODY,BX,BY+dn)
     # plume, same wave, thinner
-    hx,hy=BX+1,BY-9+hd
-    for n in range(8):
-        x=hx+5-n; wv=np.sin(ph+1-n*.75); t=int(round(hy-2+.12*n*n*.6+wv*(.9+.6*G)*(n/7)**.8-G*n*.12)); th=2 if n<1 or n>5 else 3
-        for y in range(t,t+th): put(x,y,'b' if y==t else 'c' if y<t+2 else 'q')
+    px,py=BX+2,BY-9+hd
+    for n in range(9):
+        x=px+5-n; wv=np.sin(ph+1-n*.75); t=int(round(py-3+.12*n*n*.6+wv*(.9+.6*G)*(n/8)**1.4-G*n*.12)); th=2 if n<1 or n==8 else 4 if n in(4,6) else 3
+        for y in range(t,t+th): put(x,y,'d' if y==t else 'c' if y<t+2 else 'b')
     lines()
-    for r,row in enumerate(HEAD):
-        for c,ch in enumerate(row): put(hx+c,hy+r,ch)
+    stamp(HELM,px,py)
+    # The arm reaches out from under the helm and the gauntlet closes round the grip.
+    sx,sy=BX+12,BY-2                                       # the sword stands on the rock too, so it stays put
+    stamp(GRIP,sx,sy)
+    stamp(['.3455..','2344566','.123456'],BX+8,BY-1+dn)
+    stamp(BLADE,sx,sy+5)
+    end=len(BLADE)-1; gl=end-(k-2) if 2<=k<=10 else None                    # a glint climbs the blade, then sparks on the guard
+    if gl is not None and gl>=1: put(sx+1,sy+5+gl,'6'); put(sx+2,sy+5+gl,'6')
+    if k in(10,11): [put(sx+2+a,sy+5+b,'6') for a,b in((0,0),(1,0),(-1,0),(0,-1),(0,1),(2,0),(-2,0))]
+    part[:]=0
     return shade(g,ph)
 fr=[frame(k) for k in range(N)]
 # One sheet, 8 frames across and 6 down.

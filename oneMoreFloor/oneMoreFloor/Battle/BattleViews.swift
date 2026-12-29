@@ -24,6 +24,9 @@ import SpriteKit
 //   │ [ability] [   STRIKE     ]   │  ← thumb zone: intended actions only
 //   └──────────────────────────────┘
 //
+// On AUTO nobody strikes by hand, so STRIKE leaves and everything that's left
+// shares one short row (AutoDockView). The fight gets the difference.
+//
 // Tap-zone rule (from OVERHAUL.md) still holds: REST lives at the top, so a
 // player mashing STRIKE at the bottom can never bank by accident.
 
@@ -34,6 +37,8 @@ struct BattleTabView: View {
     @Binding var autoBattle: Bool
     let onSettings: () -> Void
     let onStore: () -> Void
+    /// Opens the list of blessings and curses.
+    let onEffects: () -> Void
     // Bumped by GameView's combat callbacks; each bump plays one shake / flash.
     let shakeTrigger: Int
     let hurtTrigger: Int
@@ -42,11 +47,11 @@ struct BattleTabView: View {
     /// The one-time hint to show right now, if any (GameView decides; see
     /// Onboarding/Hints.swift). Only ever one, and never during the tutorial.
     var hint: GameHint? = nil
-    /// Offer NOTIFY ME on the AUTO hint (iOS hasn't asked yet).
+    /// Offer NOTIFY ME on the hint about climbing while away (iOS hasn't asked yet).
     var canOfferNotifications = false
     /// GOT IT on a hint.
     var onHintGotIt: (GameHint) -> Void = { _ in }
-    /// A hint's extra button: OPEN HERO (spendGold) or NOTIFY ME (autoBattle).
+    /// A hint's extra button: OPEN HERO (spendGold) or NOTIFY ME (awayClimb).
     var onHintAction: (GameHint) -> Void = { _ in }
     /// REST in the greed gauge (GameView also uses it to finish the low-HP hint).
     var onRest: (() -> Void)? = nil
@@ -61,6 +66,11 @@ struct BattleTabView: View {
     /// How tall the rows under the arena are. On that Duo they only take up the
     /// right half, so the dungeon reaches down behind them to the tab bar.
     @State private var controlsHeight: CGFloat = 0
+    /// Goes up each time someone taps AUTO while it's locked, to say how to open it.
+    @State private var lockedAutoTaps = 0
+    @State private var showsAutoLock = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var tutorialStep: TutorialStep { TutorialStep(rawValue: tutorialStepRaw) ?? .done }
 
@@ -95,10 +105,17 @@ struct BattleTabView: View {
                 // 5. The HUD, floating over the art.
                 VStack(spacing: compact ? 6 : 10) {
                     BattleHeaderView(game: game, autoBattle: $autoBattle,
+                                     celebratesAuto: hint == .autoBattle,
+                                     onLockedAuto: { lockedAutoTaps += 1 },
                                      onSettings: onSettings, onStore: onStore)
                     GreedGaugeView(game: game, onRest: {
                         if let onRest { onRest() } else { game.rest() }
                     })
+                    if let floors = game.hordeDrums {
+                        HordeDrumsView(floorsLeft: floors)
+                            .allowsHitTesting(false)
+                            .transition(.scale.combined(with: .opacity))
+                    }
                     // Tutorial: explain greed and the at-risk pot right under
                     // the gauge, the moment each one starts to matter.
                     if tutorialStep == .greed {
@@ -114,7 +131,11 @@ struct BattleTabView: View {
                     }
                     // Post-tutorial hints about things at the top of the
                     // screen (REST, AUTO) sit up here, pointing at them.
-                    if let hint, hint == .lowHealth || hint == .autoBattle {
+                    if showsAutoLock {
+                        CoachBubble(icon: "lock.fill", title: "AUTO IS LOCKED",
+                                    message: "Beat the first boss, on floor \(DungeonGame.autoUnlockBossFloor).",
+                                    tint: Theme.Palette.dust, pointsUp: true)
+                    } else if let hint, hint == .lowHealth || hint == .autoBattle || hint == .awayClimb {
                         hintBubble(hint)
                     }
                     if !compact {
@@ -126,22 +147,15 @@ struct BattleTabView: View {
                             .allowsHitTesting(false)
                             .transition(.scale.combined(with: .opacity))
                     }
+                    // On the open Duo the next enemy stands right above the
+                    // buttons, so those tips go over its head instead. Down
+                    // there they'd cover its name.
+                    if fightMargin > 0 { thumbZoneTips }
                     Spacer(minLength: 0)
                         .frame(maxWidth: .infinity)
                         .overlay { nextEnemyForVoiceOver }
-                    // Tutorial: the very first thing to learn, pointing down at STRIKE.
-                    if tutorialStep == .strike && game.canTap && !autoBattle {
-                        CoachBubble(icon: "hand.tap.fill", title: "TAP TO STRIKE",
-                                    message: "Hit STRIKE, or tap anywhere in the dungeon.",
-                                    tint: Theme.Palette.blood)
-                            .padding(.bottom, 6)
-                    }
-                    // Post-tutorial hints about the thumb zone (DODGE, the
-                    // ability button) or the HERO tab sit down here.
-                    if let hint, hint == .dodge || hint == .spendGold || hint == .ability {
-                        hintBubble(hint)
-                            .padding(.bottom, 6)
-                    }
+                    // Tips about the buttons sit right above them.
+                    if fightMargin == 0 { thumbZoneTips }
                     // With the compact HUD the health bars go under the fighters'
                     // feet. Up top they'd cover their faces. (On the open Duo the
                     // fighters are in the other half: see underTheFight.)
@@ -153,24 +167,43 @@ struct BattleTabView: View {
                 }
                 .padding(.horizontal, 12)
                 .animation(.spring(response: 0.3), value: game.incomingHeavy)
+                .animation(.spring(response: 0.3), value: game.hordeDrums)
                 .animation(.spring(response: 0.35), value: tutorialStepRaw)
                 .animation(.spring(response: 0.35), value: hint)
+                .animation(.spring(response: 0.35), value: showsAutoLock)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             VStack(spacing: 0) {
-                if fightMargin == 0 { statusRows }
+                let docksForAuto = autoBattle && fightMargin == 0
+                if fightMargin == 0 && !docksForAuto { statusRows }
 
                 // The thumb zone: ability + strike, side by side.
-                ActionRowView(game: game, combatScene: combatScene, autoBattle: $autoBattle)
-                    .padding(.horizontal, 14)
-                    .padding(.top, compact ? 2 : 6)
-                    .padding(.bottom, compact ? 8 : 10)
+                Group {
+                    if docksForAuto {
+                        AutoDockView(game: game, onEffects: onEffects)
+                    } else {
+                        ActionRowView(game: game, combatScene: combatScene, autoBattle: autoBattle)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, compact ? 2 : 6)
+                .padding(.bottom, compact ? 8 : 10)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
         }
         .background(Theme.Palette.abyss)
         .overlay(alignment: .bottomLeading) { underTheFight }
+        // STRIKE coming or going changes how tall the arena is. The fight
+        // settles into its new height instead of jumping there.
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: autoBattle)
+        .task(id: lockedAutoTaps) {
+            // Long enough to read one line. Tapping again starts over.
+            guard lockedAutoTaps > 0 else { return }
+            showsAutoLock = true
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { showsAutoLock = false }
+        }
     }
 
     /// Secondary status — run buffs + consumables, kept out of the tap zone.
@@ -178,8 +211,9 @@ struct BattleTabView: View {
         let layout = foldedSideways ? AnyLayout(HStackLayout(spacing: 0))
                                     : AnyLayout(VStackLayout(spacing: 0))
         return layout {
-            ActiveEffectsBarView(game: game)
-            ConsumablesBarView(game: game)
+            ActiveEffectsBarView(game: game, onOpen: onEffects)
+            // Where the two share a row, the vials get the width they need first.
+            ConsumablesBarView(game: game).layoutPriority(1)
         }
     }
 
@@ -195,8 +229,7 @@ struct BattleTabView: View {
                     .padding(.horizontal, 20)
                 statusRows
             }
-            // From just below the feet down to the tab bar. Opening the effects
-            // list needs more than that, and then it grows upward.
+            // From just below the feet down to the tab bar.
             .frame(minHeight: 106, alignment: .top)
             .frame(width: fightMargin)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -217,6 +250,21 @@ struct BattleTabView: View {
     }
 
     // MARK: - Hint bubbles
+
+    /// Tips about the thumb zone: STRIKE, DODGE, the ability button, the HERO tab.
+    @ViewBuilder private var thumbZoneTips: some View {
+        // Tutorial: the very first thing to learn, pointing down at STRIKE.
+        if tutorialStep == .strike && game.canTap && !autoBattle {
+            CoachBubble(icon: "hand.tap.fill", title: "TAP TO STRIKE",
+                        message: "Hit STRIKE, or tap anywhere in the dungeon.",
+                        tint: Theme.Palette.blood)
+                .padding(.bottom, 6)
+        }
+        if let hint, hint == .dodge || hint == .spendGold || hint == .ability {
+            hintBubble(hint)
+                .padding(.bottom, 6)
+        }
+    }
 
     /// The coach bubble for each one-time hint. Copy is short on purpose: one
     /// line of "what", one of "why", read in a second mid-fight.
@@ -248,15 +296,20 @@ struct BattleTabView: View {
                         tint: Theme.Palette.flame,
                         onGotIt: { onHintGotIt(.ability) })
         case .autoBattle:
-            let hours = Int(DungeonGame.offlineCapSeconds / 3600)
-            CoachBubble(icon: "play.fill", title: "LET IT FIGHT",
-                        message: canOfferNotifications
-                            ? "Flip AUTO up top to battle hands-free. Your hero also climbs for \(hours)h while you're away. Want a ping when the camp report's ready?"
-                            : "Flip AUTO up top to battle hands-free. Your hero also climbs for \(hours)h while you're away.",
+            CoachBubble(icon: "play.fill", title: "AUTO UNLOCKED",
+                        message: "The first boss is down. Flip AUTO up top and your hero fights hands-free.",
                         tint: Theme.Palette.life, pointsUp: true,
-                        onGotIt: { onHintGotIt(.autoBattle) },
+                        onGotIt: { onHintGotIt(.autoBattle) })
+        case .awayClimb:
+            let hours = Int(DungeonGame.offlineCapSeconds / 3600)
+            CoachBubble(icon: "moon.stars.fill", title: "THE CLIMB GOES ON",
+                        message: canOfferNotifications
+                            ? "Your hero climbs for \(hours)h while you're away. Want a ping when the camp report's ready?"
+                            : "Your hero climbs for \(hours)h while you're away.",
+                        tint: Theme.Palette.life, pointsUp: true, hasArrow: false,
+                        onGotIt: { onHintGotIt(.awayClimb) },
                         actionTitle: canOfferNotifications ? "NOTIFY ME" : nil,
-                        onAction: canOfferNotifications ? { onHintAction(.autoBattle) } : nil)
+                        onAction: canOfferNotifications ? { onHintAction(.awayClimb) } : nil)
         }
     }
 }
@@ -282,7 +335,7 @@ func greedFraction(_ game: DungeonGame) -> Double {
 /// The SpriteKit fight, stretched edge to edge and under the status bar. The
 /// bottom fades into the page so there's no hard "box" edge, and a dark wash
 /// at the top keeps the floating HUD readable.
-/// Shared by the battle screen (CombatScene) and raids (RaidScene).
+/// Shared by the battle screen (CombatScene) and hordes (HordeScene).
 ///
 /// It ignores the side safe areas as well as the top. On an unfolded iPhone Duo
 /// the fight's half is a leading margin (see GameView.fittedGame), and on a
@@ -403,6 +456,10 @@ struct HurtFlashOverlay: View {
 struct BattleHeaderView: View {
     let game: DungeonGame
     @Binding var autoBattle: Bool
+    /// AUTO just opened: the switch bounces while the bubble talks about it.
+    var celebratesAuto = false
+    /// Someone tapped AUTO before earning it.
+    var onLockedAuto: () -> Void = {}
     let onSettings: () -> Void
     let onStore: () -> Void
 
@@ -464,12 +521,15 @@ struct BattleHeaderView: View {
 
     private var floorNumber: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("FLOOR")
-                .font(Theme.Fonts.label(compact ? 10 : 11))
-                .tracking(compact ? 1 : 2)
-                .foregroundStyle(Theme.Palette.dust)
-            Text("\(game.currentFloor)")
-                .font(Theme.Fonts.number(compact ? 24 : 34))
+            // THE LAST FLOOR has no number, so its name is all there is.
+            if !game.isOnLastFloor {
+                Text("FLOOR")
+                    .font(Theme.Fonts.label(compact ? 10 : 11))
+                    .tracking(compact ? 1 : 2)
+                    .foregroundStyle(Theme.Palette.dust)
+            }
+            Text(game.floorLabel)
+                .font(Theme.Fonts.number(game.isOnLastFloor ? (compact ? 18 : 26) : (compact ? 24 : 34)))
                 .foregroundStyle(Theme.Palette.parchment)
                 .gameShadow(compact ? 2 : 3)
                 .contentTransition(.numericText())
@@ -490,25 +550,40 @@ struct BattleHeaderView: View {
 
     private var controls: some View {
         HStack(spacing: compact ? 6 : 8) {
-            Button { autoBattle.toggle() } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: autoBattle ? "play.fill" : "hand.tap.fill")
-                        .font(.system(size: 11, weight: .bold))
-                    Text("AUTO").font(Theme.Fonts.label(11))
-                }
-                .foregroundStyle(autoBattle ? Theme.Palette.life : Theme.Palette.dust)
-                .padding(.horizontal, compact ? 8 : 10)
-                .frame(height: buttonSize)
-                .gamePanel(tint: autoBattle ? Theme.Palette.life : Theme.Palette.stoneEdge,
-                           cornerRadius: 10, translucent: true)
-            }
-            .buttonStyle(.plain)
-            // On and off differ only by color and icon, so say which it is.
-            .accessibilityLabel("Auto battle")
-            .accessibilityValue(autoBattle ? "On" : "Off")
+            autoSwitch
             iconButton("gearshape.fill", label: "Settings", tint: Theme.Palette.dust, action: onSettings)
             iconButton("cart.fill", label: "Store", tint: Theme.Palette.gold, action: onStore)
         }
+    }
+
+    /// Hands-free fighting. It's the only way in and out of AUTO, so it stays put
+    /// in every layout. Until the first boss falls it wears a lock. It still takes
+    /// taps then, because a tap is how you find out what opens it.
+    private var autoSwitch: some View {
+        let locked = !game.isAutoUnlocked
+        let lit = autoBattle || celebratesAuto
+        return Button {
+            if locked { onLockedAuto() } else { autoBattle.toggle() }
+            Haptics.impact(.light)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: locked ? "lock.fill" : autoBattle ? "play.fill" : "hand.tap.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .symbolEffect(.bounce, options: .repeat(.periodic(delay: 0.8)), isActive: celebratesAuto)
+                Text("AUTO").font(Theme.Fonts.label(11))
+            }
+            .foregroundStyle(lit ? Theme.Palette.life : Theme.Palette.dust)
+            .opacity(locked ? 0.6 : 1)
+            .padding(.horizontal, compact ? 8 : 10)
+            .frame(height: buttonSize)
+            .gamePanel(tint: lit ? Theme.Palette.life : Theme.Palette.stoneEdge,
+                       cornerRadius: 10, translucent: true)
+        }
+        .buttonStyle(.plain)
+        // The states differ only by color and icon, so say which it is.
+        .accessibilityLabel("Auto battle")
+        .accessibilityValue(locked ? "Locked" : autoBattle ? "On" : "Off")
+        .accessibilityHint(locked ? "Beat the first boss, on floor \(DungeonGame.autoUnlockBossFloor), to unlock" : "")
     }
 
     private var currencies: some View {
@@ -526,7 +601,16 @@ struct BattleHeaderView: View {
     /// player isn't shown "NEW BEST" on every single floor.
     @ViewBuilder private var bestMarker: some View {
         let best = game.deepestFloorEver
-        if best >= 5 {
+        if game.isOnLastFloor {
+            EmptyView()   // nothing left to count down to
+        } else if game.runMode == .journey && best > Journey.numberedFloors {
+            // A record from Endless can't be beaten on a journey, so this one
+            // counts down to the end instead.
+            Label("\(Journey.lastFloor - game.currentFloor) to \(Journey.lastFloorName)", systemImage: "flag.checkered")
+                .font(Theme.Fonts.label(11))
+                .foregroundStyle(Theme.Palette.dust.opacity(0.85))
+                .gameShadow(1)
+        } else if best >= 5 {
             if game.currentFloor >= best {
                 Label("NEW BEST", systemImage: "crown.fill")
                     .font(Theme.Fonts.label(11))
@@ -650,21 +734,23 @@ struct GreedGaugeView: View {
                 }
             }
 
-            // REST — bank the pot, heal, reset greed.
-            Button(action: onRest) {
-                // Icon over text normally, side by side in the slim version.
-                let layout = compact ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 1))
-                layout {
-                    Image(systemName: "tent.fill").font(.system(size: compact ? 12 : 15, weight: .bold))
-                    Text("REST").font(Theme.Fonts.label(10))
+            // REST — bank the pot, heal, reset greed. Not in front of the Keeper.
+            if game.canRest {
+                Button(action: onRest) {
+                    // Icon over text normally, side by side in the slim version.
+                    let layout = compact ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 1))
+                    layout {
+                        Image(systemName: "tent.fill").font(.system(size: compact ? 12 : 15, weight: .bold))
+                        Text("REST").font(Theme.Fonts.label(10))
+                    }
+                    .foregroundStyle(restEnabled ? .white : Theme.Palette.ash)
                 }
-                .foregroundStyle(restEnabled ? .white : Theme.Palette.ash)
+                .buttonStyle(ChunkyButtonStyle(face: restEnabled ? Theme.Palette.life.mix(with: .black, by: 0.25) : Theme.Palette.stoneHi,
+                                               lip: restEnabled ? Theme.Palette.lifeDeep.mix(with: .black, by: 0.4) : .black,
+                                               cornerRadius: 11, depth: 3))
+                .frame(width: compact ? 66 : 56, height: compact ? 34 : 50)
+                .disabled(!restEnabled)
             }
-            .buttonStyle(ChunkyButtonStyle(face: restEnabled ? Theme.Palette.life.mix(with: .black, by: 0.25) : Theme.Palette.stoneHi,
-                                           lip: restEnabled ? Theme.Palette.lifeDeep.mix(with: .black, by: 0.4) : .black,
-                                           cornerRadius: 11, depth: 3))
-            .frame(width: compact ? 66 : 56, height: compact ? 34 : 50)
-            .disabled(!restEnabled)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, compact ? 5 : 10)
@@ -798,30 +884,37 @@ struct HeavyWarningView: View {
 
 /// The two things your thumb should ever press in a fight: your class ability
 /// and STRIKE. During a heavy telegraph, STRIKE splits into the Dodge /
-/// Strike-through choice; in auto-battle it shows AUTO and tapping it
-/// switches back to manual.
+/// Strike-through choice. On AUTO, STRIKE is gone.
+///
+/// An iPhone Duo is wide, open or closed, and a small button at the far left is
+/// a long way from the right thumb. There the ability sits on the right instead,
+/// about twice as wide. Everywhere else it stays small and on the left.
 struct ActionRowView: View {
     let game: DungeonGame
     let combatScene: CombatScene
-    @Binding var autoBattle: Bool
+    let autoBattle: Bool
 
     @Environment(\.isCompactHUD) private var compact
+    @Environment(\.fightMargin) private var fightMargin
+
+    /// The open, sideways Duo gets a taller row. Its arena reaches down behind
+    /// the buttons, so that takes nothing from the fight. The other compact
+    /// poses stay low, because there every point would push the fight up.
+    private var rowHeight: CGFloat { fightMargin > 0 ? 76 : compact ? 58 : 84 }
 
     var body: some View {
         HStack(spacing: 12) {
-            AbilityButtonView(game: game)
-                .frame(width: compact ? 76 : 84)
+            if !DuoDevice.isCurrent {
+                AbilityButtonView(game: game)
+                    .frame(width: compact ? 76 : 84)
+            }
 
             if autoBattle {
-                // Tapping the big AUTO readout hands control back to the player
-                // (same as the AUTO toggle in the header).
-                Button {
-                    autoBattle = false
-                    Haptics.impact(.light)
-                } label: {
-                    actionLabel(icon: "play.fill", title: "AUTO", subtitle: "tap to fight manually")
-                }
-                .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.lifeDeep, lip: .black.opacity(0.8)))
+                // Only the open Duo gets here on AUTO; everything else has the
+                // AutoDockView. Its arena already reaches down behind this row,
+                // so with STRIKE gone the dungeon simply shows through, and
+                // nothing has to move.
+                Spacer(minLength: 0)
             } else if game.incomingHeavy {
                 Button {
                     game.playerDodge()
@@ -850,8 +943,13 @@ struct ActionRowView: View {
                                                lip: game.canTap ? Theme.Palette.blood.mix(with: .black, by: 0.6) : .black))
                 .disabled(!game.canTap)
             }
+
+            if DuoDevice.isCurrent {
+                AbilityButtonView(game: game, isLarge: true)
+                    .frame(width: 150)
+            }
         }
-        .frame(height: compact ? 58 : 84)
+        .frame(height: rowHeight)
         .animation(.spring(response: 0.25), value: game.incomingHeavy)
     }
 
@@ -870,13 +968,98 @@ struct ActionRowView: View {
     }
 }
 
+// MARK: - The row on AUTO
+
+/// All there is to press while the hero fights alone: the ability (AUTO never
+/// uses it for you), the effects list and the Holy Vials, in one short row. With
+/// nothing collected yet, the ability has the row to itself.
+///
+/// It's always this tall, whatever is in it, so picking up a blessing or
+/// drinking a vial never moves the fight.
+struct AutoDockView: View {
+    let game: DungeonGame
+    let onEffects: () -> Void
+
+    @Environment(\.isCompactHUD) private var compact
+
+    var body: some View {
+        HStack(spacing: 10) {
+            // On a Duo the ability goes on the right, the same side as when
+            // you fight by hand (see ActionRowView).
+            if DuoDevice.isCurrent {
+                VialStackButton(game: game)
+                    .fixedSize(horizontal: true, vertical: false)
+                effects
+                AbilityButtonView(game: game, isWide: true)
+            } else {
+                AbilityButtonView(game: game, isWide: true)
+                effects
+                VialStackButton(game: game)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .frame(height: compact ? 44 : 52)
+    }
+
+    /// Takes the width it needs, like the vials. The ability gets the rest.
+    private var effects: some View {
+        ActiveEffectsBarView(game: game, onOpen: onEffects, isSmall: true)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
+/// Every Holy Vial in one button. They all do the same thing, so a count says
+/// as much as three buttons in a row.
+private struct VialStackButton: View {
+    let game: DungeonGame
+
+    var body: some View {
+        let vials = game.usableItems.filter { $0.kind == .fullHeal }
+        if let next = vials.first {
+            Button { game.useItem(next) } label: {
+                HStack(spacing: 5) {
+                    Text(next.icon).font(.system(size: 14))
+                    if vials.count > 1 {
+                        Text("×\(vials.count)")
+                            .font(Theme.Fonts.label(12))
+                            .foregroundStyle(.white)
+                    }
+                    Text("USE")
+                        .font(Theme.Fonts.label(12))
+                        .foregroundStyle(Color(red: 0.4, green: 0.95, blue: 0.55))
+                }
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(maxHeight: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(red: 0.05, green: 0.18, blue: 0.08))
+                        .overlay(RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(Color(red: 0.25, green: 0.65, blue: 0.3), lineWidth: 1))
+                )
+            }
+            .buttonStyle(.plain)
+            .opacity(game.isGameOver ? 0.35 : 1.0)
+            .disabled(game.isGameOver)
+            .accessibilityLabel("Use \(next.name)")
+            .accessibilityValue("\(vials.count) left")
+        }
+    }
+}
+
 // MARK: - Ability Button
 
 /// The class's signature ability as a square chunky button. While cooling
 /// down, a dark shade drains away from the top (like a refilling vial) with
 /// a countdown on top; when ready, it lights up in flame orange.
+///
+/// `isWide` is the version for AUTO: icon and name side by side, in a low row.
+/// `isLarge` is the Duo's: a wider button, with a name you can read at a glance.
+/// Its icon is a touch smaller, so both fit in the closed Duo's low row.
 struct AbilityButtonView: View {
     let game: DungeonGame
+    var isWide = false
+    var isLarge = false
 
     @Environment(\.isCompactHUD) private var compact
 
@@ -891,16 +1074,22 @@ struct AbilityButtonView: View {
             Haptics.impact(.medium)
         } label: {
             ZStack {
-                VStack(spacing: 3) {
+                let layout = isWide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: isLarge ? 1 : 3))
+                layout {
                     Image(systemName: ability.icon)
-                        .font(.system(size: compact ? 18 : 26, weight: .bold))
+                        .font(.system(size: isLarge ? 22 : isWide || compact ? 18 : 26, weight: .bold))
                         .symbolEffect(.bounce, value: ready)
+                        // In the low row the countdown takes the icon's place,
+                        // so it never sits on top of the name.
+                        .opacity(isWide && cd > 0 ? 0 : 1)
+                        .overlay { if isWide && cd > 0 { countdown(cd, size: 18) } }
                     Text(ability.name.uppercased())
-                        .font(Theme.Fonts.label(9))
+                        .font(isWide ? Theme.Fonts.display(15) : Theme.Fonts.label(isLarge ? 13 : 9))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, isWide ? 0 : 4)
                 }
+                .padding(.horizontal, isWide ? 10 : 0)
                 .foregroundStyle(ready ? .white : Theme.Palette.ash)
                 .gameShadow()
 
@@ -917,12 +1106,7 @@ struct AbilityButtonView: View {
                     // "Not ready" isn't always a cooldown: the ability is also off
                     // at camp and after a fall. There's nothing to count down then,
                     // so skip the number instead of showing a stray 0.
-                    if cd > 0 {
-                        Text("\(Int(ceil(cd)))")
-                            .font(Theme.Fonts.number(compact ? 20 : 26))
-                            .foregroundStyle(.white)
-                            .gameShadow()
-                    }
+                    if cd > 0 && !isWide { countdown(cd, size: compact && !isLarge ? 20 : 26) }
                 }
             }
         }
@@ -933,83 +1117,130 @@ struct AbilityButtonView: View {
         .accessibilityLabel(ability.name)
         .accessibilityValue(ready ? "Ready" : cd > 0 ? "Ready in \(Int(ceil(cd))) seconds" : "")
     }
+
+    private func countdown(_ seconds: TimeInterval, size: CGFloat) -> some View {
+        Text("\(Int(ceil(seconds)))")
+            .font(Theme.Fonts.number(size))
+            .foregroundStyle(.white)
+            .gameShadow()
+            .fixedSize()
+    }
 }
 
 // MARK: - Active Effects Bar
 
+/// One row of icons, and nothing more. The full list used to unfold right here,
+/// but this row sits under the arena, so every row it grew by was a row the
+/// dungeon lost. With nine blessings the hero's hat ended up behind the greed
+/// gauge, and it stayed that way until somebody closed the list again.
+/// Now the list slides up over the buttons, and the fight never moves.
 struct ActiveEffectsBarView: View {
     let game: DungeonGame
-    @State private var selectedEffect: ActiveEffect?
-    @State private var isExpanded = false
+    let onOpen: () -> Void
+    /// Beside the ability on AUTO: one icon, and only as wide as that needs.
+    var isSmall = false
 
     var body: some View {
         if !game.activeEffects.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                // The header is always visible — one compact row showing a preview of
-                // the effect icons and a count, with a chevron to signal it's tappable.
-                // Collapsed by default so it never steals vertical space from the action buttons.
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        // Peek at the first few icons so the player knows what's in there
-                        // even when the list is collapsed.
-                        HStack(spacing: 2) {
-                            ForEach(game.activeEffects.prefix(5)) { effect in
-                                Text(effect.icon).font(.system(size: 13))
-                            }
-                            if game.activeEffects.count > 5 {
-                                Text("+\(game.activeEffects.count - 5)")
-                                    .font(Theme.Fonts.label(10))
-                                    .foregroundStyle(Color.white.opacity(0.40))
-                            }
-                        }
-                        Text("\(game.activeEffects.count) EFFECT\(game.activeEffects.count == 1 ? "" : "S")")
-                            .font(Theme.Fonts.label(10))
-                            .foregroundStyle(Color.white.opacity(0.40))
-                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.30))
-                        Spacer()
+            Button(action: onOpen) {
+                if isSmall {
+                    label(icons: 1)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                } else {
+                    // Always one line, since a second one would push the fight up.
+                    // Beside three vials on a sideways Duo there's less room, so
+                    // fewer icons show there.
+                    ViewThatFits(in: .horizontal) {
+                        label(icons: 5)
+                        label(icons: 3)
+                        label(icons: 1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 6)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                // The effects' real names, instead of whatever their emoji are called.
-                .accessibilityLabel("Active effects: " + game.activeEffects.map(\.name).joined(separator: ", "))
-                .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            }
+            .buttonStyle(.plain)
+            // The effects' real names, instead of whatever their emoji are called.
+            .accessibilityLabel("Active effects: " + game.activeEffects.map(\.name).joined(separator: ", "))
+            .accessibilityHint("Opens the list")
+        }
+    }
 
-                // Full pill grid — only visible when the player taps the header.
-                // Rows of 3 so wide pill names don't get clipped.
-                if isExpanded {
-                    let rows = stride(from: 0, to: game.activeEffects.count, by: 3).map {
-                        Array(game.activeEffects[$0..<min($0 + 3, game.activeEffects.count)])
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                            HStack(spacing: 8) {
-                                ForEach(row) { effect in
-                                    effectPill(effect)
-                                        .onTapGesture { selectedEffect = effect }
-                                        .accessibilityElement(children: .ignore)
-                                        .accessibilityLabel(effect.name)
-                                        .accessibilityAddTraits(.isButton)
-                                }
-                            }
+    /// A peek at the first few icons, so the player knows what's in there
+    /// without opening the list, and how many there are in all.
+    private func label(icons: Int) -> some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 2) {
+                ForEach(game.activeEffects.prefix(icons)) { effect in
+                    Text(effect.icon).font(.system(size: 13))
+                }
+                if game.activeEffects.count > icons {
+                    Text("+\(game.activeEffects.count - icons)")
+                        .font(Theme.Fonts.label(10))
+                        .foregroundStyle(Color.white.opacity(0.40))
+                }
+            }
+            Text("\(game.activeEffects.count) EFFECT\(game.activeEffects.count == 1 ? "" : "S")")
+                .font(Theme.Fonts.label(10))
+                .foregroundStyle(Color.white.opacity(0.40))
+            Image(systemName: "chevron.up")   // up, because that's where the list comes from
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.30))
+        }
+        .lineLimit(1)
+    }
+}
+
+/// How far the list comes up: just far enough to leave the fighters in plain
+/// view, feet and all, on a closed Duo. Held sideways that's not very far.
+struct EffectsListDetent: CustomPresentationDetent {
+    static func height(in context: Context) -> CGFloat? {
+        context.maxDetentValue < 500 ? 150 : 230
+    }
+}
+
+/// Every blessing and curse of the run. Tap one to read what it does.
+struct ActiveEffectsListView: View {
+    let effects: [ActiveEffect]
+    @State private var selectedEffect: ActiveEffect?
+
+    var body: some View {
+        // Rows of 3 so wide pill names don't get clipped.
+        let rows = stride(from: 0, to: effects.count, by: 3).map {
+            Array(effects[$0..<min($0 + 3, effects.count)])
+        }
+        // A deep run can collect more than fits, so the list scrolls.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(effects.count) EFFECT\(effects.count == 1 ? "" : "S")")
+                    .font(Theme.Fonts.label(12))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 8) {
+                        ForEach(row) { effect in
+                            effectPill(effect)
+                                .onTapGesture { selectedEffect = effect }
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(effect.name)
+                                .accessibilityAddTraits(.isButton)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 6)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .sheet(item: $selectedEffect) { effect in
-                EffectDetailView(effect: effect)
-                    .presentationDetents([.height(260)])
-                    .presentationDragIndicator(.visible)
-                    .presentationBackground(Theme.Palette.abyss)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 26)   // clears the grab handle
+            .padding(.bottom, 12)
+        }
+        .sheet(item: $selectedEffect) { effect in
+            EffectDetailView(effect: effect)
+                .presentationDetents([.height(260)])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Theme.Palette.abyss)
         }
     }
 
@@ -1022,6 +1253,8 @@ struct ActiveEffectsBarView: View {
                 .foregroundStyle(effect.isBlessing ? Color(red: 0.4, green: 0.95, blue: 0.55)
                                                    : Color(red: 1.0, green: 0.5, blue: 0.5))
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(
@@ -1040,42 +1273,55 @@ struct ActiveEffectsBarView: View {
 
 // MARK: - Consumables Bar
 
+/// Holy Vials, always in view and one tap away. Always a single row, too: a
+/// second line of text would push the fight up.
 struct ConsumablesBarView: View {
     let game: DungeonGame
 
     var body: some View {
         let vials = game.usableItems.filter { $0.kind == .fullHeal }
         if !vials.isEmpty {
-            HStack(spacing: 8) {
-                ForEach(vials) { vial in
-                    Button { game.useItem(vial) } label: {
-                        HStack(spacing: 5) {
-                            Text(vial.icon)
-                                .font(.system(size: 13))
-                            Text(vial.name)
-                                .font(Theme.Fonts.label(11))
-                                .foregroundStyle(.white)
-                            Text("USE")
-                                .font(Theme.Fonts.label(11))
-                                .foregroundStyle(Color(red: 0.4, green: 0.95, blue: 0.55))
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color(red: 0.05, green: 0.18, blue: 0.08))
-                                .overlay(RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(Color(red: 0.25, green: 0.65, blue: 0.3), lineWidth: 1))
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .opacity(game.isGameOver ? 0.35 : 1.0)
-                    .disabled(game.isGameOver)
-                }
+            // Three vials are a little too wide for the narrowest iPhones, so
+            // there they stand closer together.
+            ViewThatFits(in: .horizontal) {
+                row(vials, inset: 12)
+                row(vials, inset: 6)
             }
-            .padding(.horizontal, 16)
             .padding(.vertical, 6)
         }
+    }
+
+    private func row(_ vials: [UsableItem], inset: CGFloat) -> some View {
+        HStack(spacing: inset < 12 ? 6 : 8) {
+            ForEach(vials) { vial in
+                Button { game.useItem(vial) } label: {
+                    HStack(spacing: 5) {
+                        Text(vial.icon)
+                            .font(.system(size: 13))
+                        Text(vial.name)
+                            .font(Theme.Fonts.label(11))
+                            .foregroundStyle(.white)
+                        Text("USE")
+                            .font(Theme.Fonts.label(11))
+                            .foregroundStyle(Color(red: 0.4, green: 0.95, blue: 0.55))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, inset)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Color(red: 0.05, green: 0.18, blue: 0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(Color(red: 0.25, green: 0.65, blue: 0.3), lineWidth: 1))
+                    )
+                }
+                .buttonStyle(.plain)
+                .opacity(game.isGameOver ? 0.35 : 1.0)
+                .disabled(game.isGameOver)
+            }
+        }
+        .padding(.horizontal, inset < 12 ? 10 : 16)
     }
 }
 

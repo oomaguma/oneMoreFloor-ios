@@ -5,12 +5,42 @@ import PostHog
 // Replace projectToken with your key from posthog.com → Project Settings.
 enum Analytics {
 
-    private static let projectToken = "phc_E2cJgzTk5jWWEJrE1B8zp2tKyaMYJHySYnT29jyWJh4"
+    static let projectToken = "phc_E2cJgzTk5jWWEJrE1B8zp2tKyaMYJHySYnT29jyWJh4"
     private static let host = "https://us.i.posthog.com"
 
+    /// Whether PostHog is running. Off until `setup()` says otherwise, and off for good
+    /// where we keep no statistics. Every event passes `capture`, which checks this, so
+    /// the rest of the game can report things without knowing where the player is.
+    private(set) static var isOn = false
+
+    /// Starts PostHog, except in Europe (StatisticsRegion has the list and the reason).
+    /// There it's never touched at all, and what an older version of the game may have
+    /// left on the phone is deleted: 2.0.0 ran statistics everywhere.
     static func setup() {
+        guard StatisticsRegion.allowsStatistics(region: Locale.current.region?.identifier,
+                                                timeZone: TimeZone.current.identifier) else {
+            forgetPlayer()
+            return
+        }
         let config = PostHogConfig(projectToken: projectToken, host: host)
         PostHogSDK.shared.setup(config)
+        isOn = true
+    }
+
+    /// Deletes PostHog's files: the random ID and any events that were never sent.
+    ///
+    /// PostHog has no way to do this without starting up first, which is just what we
+    /// don't want. So we remove its folder ourselves. It sits in Application Support,
+    /// under the app's own identifier, and is named after our project token.
+    static func forgetPlayer(in appFolder: URL? = nil) {
+        let files = FileManager.default
+        guard let folder = appFolder ?? files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "") else { return }
+        let contents = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for item in contents where item.lastPathComponent == projectToken
+            || item.lastPathComponent.hasPrefix("posthog.") {
+            try? files.removeItem(at: item)
+        }
     }
 
     // MARK: - Session
@@ -48,6 +78,25 @@ enum Analytics {
         ])
     }
 
+    // Journeys. Only which hero and how many: the story itself stays on the phone.
+
+    static func journeyFinished(heroID: String, finished: Int, isFirstTime: Bool) {
+        capture("journey_finished", properties: [
+            "hero": heroID,
+            "heroes_finished": finished,
+            "is_first_time": isFirstTime
+        ])
+    }
+
+    /// The number that matters: does finishing one hero make people start another?
+    static func heroStartedAfterEnding(heroID: String, finished: Int) {
+        capture("hero_started_after_ending", properties: ["hero": heroID, "heroes_finished": finished])
+    }
+
+    static func runStarted(mode: RunMode, heroID: String, floor: Int) {
+        capture("run_started", properties: ["mode": mode.rawValue, "hero": heroID, "floor": floor])
+    }
+
     static func prestigeCompleted(shardsEarned: Int, totalShards: Int, deepestFloor: Int) {
         capture("prestige", properties: [
             "shards_earned": shardsEarned,
@@ -58,11 +107,15 @@ enum Analytics {
 
     // MARK: - Economy
 
-    static func upgradePurchased(id: String, name: String, newLevel: Int) {
+    /// `levelsBought` is more than 1 when the player held the button down: a
+    /// hold sends one event, so to count levels sold, sum this property
+    /// instead of counting events.
+    static func upgradePurchased(id: String, name: String, newLevel: Int, levelsBought: Int) {
         capture("upgrade_purchased", properties: [
             "upgrade_id": id,
             "upgrade_name": name,
-            "new_level": newLevel
+            "new_level": newLevel,
+            "levels_bought": levelsBought
         ])
     }
 
@@ -171,10 +224,10 @@ enum Analytics {
         capture("tutorial_step", properties: ["step": step])
     }
 
-    // MARK: - Push Your Luck (rest sites + raids)
+    // MARK: - Push Your Luck (rest sites + hordes)
 
     /// The core decision of the game: at a camp, did the player bank or push?
-    /// `choice` is "rest", "descend" or "raid". Greed and pot tell us how
+    /// `choice` is "rest" or "descend". Greed and pot tell us how
     /// brave players are — if nobody ever descends, the gamble isn't tempting.
     static func restSiteChoice(_ choice: String, floor: Int, greed: Double, pot: Int) {
         capture("rest_site_choice", properties: [
@@ -185,42 +238,24 @@ enum Analytics {
         ])
     }
 
-    /// The raid briefing funnel: opened → started, or opened → backed out.
-    /// Split by `danger` to see whether the danger rating scares players off.
-    static func raidBriefingOpened(floor: Int, danger: String) {
-        capture("raid_briefing_opened", properties: ["floor": floor, "danger": danger])
+    /// The horde card: "stand", "hide", or "auto_hide" when AUTO let it pass. If
+    /// nearly everyone hides, the reward isn't worth the risk.
+    static func hordeChoice(_ choice: String, floor: Int, greed: Double) {
+        capture("horde_choice", properties: ["choice": choice, "floor": floor, "greed": round(greed * 10) / 10])
     }
 
-    static func raidBriefingBackedOut(floor: Int, danger: String) {
-        capture("raid_briefing_backed_out", properties: ["floor": floor, "danger": danger])
-    }
-
-    static func raidStarted(floor: Int, danger: String, blessings: Int) {
-        capture("raid_started", properties: [
-            "floor": floor,
-            "danger": danger,
-            "blessings": blessings
-        ])
-    }
-
-    /// How a raid ended: "cleared", "escaped" or "lost". `wave` is the wave the
-    /// player escaped after (0 otherwise). If almost everyone escapes after
-    /// wave 1, the last waves are too scary (or not worth enough).
-    static func raidEnded(outcome: String, wave: Int, floor: Int, shards: Int, blessings: Int) {
-        capture("raid_ended", properties: [
-            "outcome": outcome,
-            "escaped_after_wave": wave,
-            "floor": floor,
-            "shards": shards,
-            "blessings": blessings
-        ])
+    /// How a horde went. Most should end around 5 to 7 waves.
+    static func hordeEnded(overrun: Bool, waves: Int, kills: Int, floor: Int, shards: Int) {
+        capture("horde_ended", properties: ["overrun": overrun, "waves": waves, "kills": kills,
+                                            "floor": floor, "shards": shards])
     }
 
     // MARK: - Notifications
 
     /// One of our notification soft asks appeared. `source` says which:
     /// "offline_death" (the offline summary after a hero died while away) or
-    /// "auto_hint" (the AUTO coach bubble offering a camp-report ping).
+    /// "away_hint" (the coach bubble about climbing while away; before 2.1.0 it
+    /// was part of the AUTO hint and sent "auto_hint").
     static func notificationAskShown(source: String) {
         capture("notification_ask_shown", properties: ["source": source])
     }
@@ -286,6 +321,7 @@ enum Analytics {
     // MARK: - Private
 
     private static func capture(_ event: String, properties: [String: Any]? = nil) {
+        guard isOn else { return }
         PostHogSDK.shared.capture(event, properties: properties)
     }
 }

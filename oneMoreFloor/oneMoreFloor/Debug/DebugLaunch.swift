@@ -2,28 +2,35 @@
 // QA shortcuts driven by launch arguments. DEBUG builds only — none of this
 // exists in a Release (App Store) build.
 //
-// Why: some features sit deep in a run. Reaching the first raid means beating
+// Why: some features sit deep in a run. Reaching the first real camp means beating
 // the floor-10 boss, which a fresh hero often can't. These arguments jump
 // straight to the moment you want to test.
 //
 // Usage (launch arguments land in UserDefaults' argument domain for that one
 // launch only, so nothing sticks around afterwards):
 //
-//   xcrun simctl launch booted jmyers.oneMoreFloor -debugRaid 10
-//   xcrun simctl launch booted jmyers.oneMoreFloor -debugRaid 10 -debugBlessings YES
+//   xcrun simctl launch booted jmyers.oneMoreFloor -debugCamp 10
+//   xcrun simctl launch booted jmyers.oneMoreFloor -debugCamp 10 -debugBlessings YES
 //
 // In Xcode: Edit Scheme → Run → Arguments → "Arguments Passed On Launch".
 //
-//   -debugRaid <floor>    Put the hero at the rest site after <floor>'s boss
+//   -debugCamp <floor>    Put the hero at the rest site after <floor>'s boss
 //                         (so on floor <floor>+1) with 100 gold at risk, with
-//                         the Rest / Descend / Raid card up. Use a boss floor: 10, 20, …
-//   -debugBlessings YES   Also grant War Surge, Thorn Mantle, and Blood Rush.
+//                         the Rest / Descend card up. Use a boss floor: 10, 20, …
+//   -debugHorde <floor>   A horde is waiting on that floor: the stand or hide card.
+//   -debugDrums YES       With -debugHorde: start with the drums, one floor earlier.
+//   -debugHordeTaps <n>   Play hordes by itself, tapping n times a second.
+//   -debugBlessings YES   With -debugCamp: also grant War Surge, Thorn Mantle, and Blood Rush.
+//   -debugFullBag YES     Nine blessings and three Holy Vials: the most that ever
+//                         has to fit under the fight.
 //   -debugEvent <name>    Show a floor event card now (a FloorEventTemplate case,
 //                         e.g. lifeVessel, cursedSigil, bloodRush, strangeAltar).
 //   -debugDrop <rarity>   Drop an item of that rarity now (common, uncommon,
 //                         rare, epic, legendary) to see the loot reveal.
 //   -debugEnemy <id>      Fight that enemy now (an EnemyType id, e.g. reefCrab),
 //                         on its own level, or in its boss room if it's a boss.
+//   -debugWeak YES        With -debugEnemy: it has 1 HP left, so the first strike
+//                         kills it. The quick way to watch a boss die.
 //   -debugBottle <count>  Drop that many random enemies in the bottle, every
 //                         tenth one a boss. Each 50 fills a bottle for the
 //                         cellar. (The live bottle needs an iPhone Duo,
@@ -32,6 +39,9 @@
 //                         the simulator has no motion sensor.
 //   -debugOfflineDeath YES  Show a "while you were away" summary with one death,
 //                         to check the notification soft ask without waiting.
+//   -debugReminderSeconds <n>  Send the come-back reminders n, 2n and 3n seconds
+//                         after leaving the app instead of days later. (Turn
+//                         reminders on first: open the crate, NOTIFY ME.)
 //   -debugShowcase YES    Turn the current hero into a strong mid-game one
 //                         (floor 34, Epic/Legendary gear, a full codex) for
 //                         App Store screenshots. It saves, so launch once with it.
@@ -61,6 +71,18 @@ extension DungeonGame {
             log("🛠 DEBUG: summoned floor event \(raw)")
         }
 
+        // -debugFullBag YES: the busiest the rows under the fight can get.
+        // (No stat changes: this is for looking at the layout.)
+        if args.bool(forKey: "debugFullBag") {
+            let blessings = [("War Surge", "💥"), ("Blood Pact", "🩸"), ("Blood Rush", "❤️‍🔥"),
+                             ("Iron Will", "🛡️"), ("Thorn Mantle", "🌿"), ("War God's Mark", "⚔️"),
+                             ("Rune Surge", "💀"), ("Blood Rush", "❤️‍🔥"), ("War God's Mark", "⚔️")]
+            activeEffects = blessings.map { ActiveEffect(name: $0.0, icon: $0.1, isBlessing: true) }
+            usableItems = (0..<DungeonGame.usableItemLimit).map { _ in
+                UsableItem(id: UUID(), name: "Holy Vial", icon: "⛩️", kind: .fullHeal)
+            }
+        }
+
         // -debugDrop <rarity>: hand out one item of that rarity (loot reveal).
         if let raw = args.string(forKey: "debugDrop"),
            let rarity = ItemRarity(rawValue: raw) {
@@ -76,20 +98,39 @@ extension DungeonGame {
         }
 
         // -debugEnemy <id>: meet one particular enemy.
-        if let id = args.string(forKey: "debugEnemy") { debugMeet(id) }
+        // "keeper" goes to THE LAST FLOOR; with -debugWeak YES, one strike
+        // from the ending.
+        if let id = args.string(forKey: "debugEnemy") {
+            if id == "keeper" { debugMeetKeeper(weak: args.bool(forKey: "debugWeak")) } else { debugMeet(id) }
+        }
 
-        let raidFloor = args.integer(forKey: "debugRaid")
-        guard raidFloor > 0 else { return }
+        // -debugHorde <floor>: straight to the stand or hide card. With
+        // -debugDrums YES, one floor of drums first, and the horde on the next.
+        let hordeFloor = args.integer(forKey: "debugHorde")
+        if hordeFloor > 0 {
+            let drums = args.bool(forKey: "debugDrums")
+            currentFloor     = hordeFloor
+            deepestFloor     = max(deepestFloor, hordeFloor)
+            deepestFloorEver = max(deepestFloorEver, hordeFloor)
+            heroHp           = heroMaxHp
+            isGameOver       = false
+            pendingRestSite  = false
+            isHordeWaiting   = !drums
+            hordeDrums       = drums ? 1 : nil
+        }
+
+        let campFloor = args.integer(forKey: "debugCamp")
+        guard campFloor > 0 else { return }
 
         // Match the real flow: beating floor N's boss advances to N+1, and the
         // rest site appears there. (Staying on N would respawn the boss after.)
-        currentFloor     = raidFloor + 1
-        deepestFloor     = max(deepestFloor, raidFloor + 1)
-        deepestFloorEver = max(deepestFloorEver, raidFloor + 1)
+        currentFloor     = campFloor + 1
+        deepestFloor     = max(deepestFloor, campFloor + 1)
+        deepestFloorEver = max(deepestFloorEver, campFloor + 1)
         heroHp           = heroMaxHp
         atRiskGold       = 100
         isGameOver       = false
-        pendingRestSite  = true
+        openCamp()   // the real thing, so Remove Ads doubles this pot too
 
         if args.bool(forKey: "debugBlessings") {
             // These three carry no flat stat mods, so appending them directly
@@ -101,7 +142,7 @@ extension DungeonGame {
                 ActiveEffect(name: "Blood Rush",   icon: "❤️‍🔥", isBlessing: true, onKillHealPercent: 0.08),
             ]
         }
-        log("🛠 DEBUG: jumped to floor \(raidFloor) rest site")
+        log("🛠 DEBUG: jumped to floor \(campFloor) rest site")
     }
 
     /// Moves the run to the enemy's own level and spawns until it's the one
@@ -118,7 +159,7 @@ extension DungeonGame {
         heroHp           = heroMaxHp
         isGameOver       = false
         pendingRestSite  = false
-        debugSpawn(id)
+        debugSpawn(id, weak: UserDefaults.standard.bool(forKey: "debugWeak"))
     }
 
     // MARK: - Screenshot showcase

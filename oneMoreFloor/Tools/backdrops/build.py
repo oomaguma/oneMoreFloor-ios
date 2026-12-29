@@ -18,7 +18,7 @@ The art is code, so a color or a shape is a one-line change:
 The title screen (see TitleBackdrop in TitleScreenView.swift) has its own four:
 
   title_scene.py    the still landscape and the twelve cloud bands racing over it
-  title_knight.py   the Knight, a 48-frame loop
+  title_knight.py   the Knight, a 48-frame loop, built from ../hero_art/knight.py
   title_logo.py     the gold ONE MORE FLOOR lettering
   title_fire.py     the flames behind it, shaped to the lettering
 
@@ -26,6 +26,10 @@ The hero camp (see HeroCampScene.swift) uses the title's far scenery and adds tw
 
   camp_scene.py     the clearing, tents and trees, and the firelight
   camp_fire.py      the campfire, a 32-frame loop
+
+The rest stop after a boss (see RestCampScene.swift) shares that fire:
+
+  rest_scene.py     each level's boss room by firelight, and the log to sit on
 
 Rules the art has to keep, or the scrolling shows a seam:
   * every picture tiles sideways after 480 pixels; the wall has a window every 120
@@ -37,7 +41,7 @@ import numpy as np
 from PIL import Image
 
 HERE    = os.path.dirname(os.path.abspath(__file__))
-CATALOG = os.path.join(HERE, '../../oneMoreFloor/Assets.xcassets')
+CATALOG = os.path.abspath(os.path.join(HERE, '../../oneMoreFloor/Assets.xcassets'))
 LAYERS  = 'sky clouds far mid near mist wall floor veil'.split()
 OTHERS  = 'entrance orc sunken abyss citadel hellgate'.split()
 INFO    = {'author': 'xcode', 'version': 1}
@@ -83,8 +87,9 @@ for file in sorted(os.listdir(f'{work}/layers/title')):
     json.dump({'images': [{'filename': f'{name}.png', 'idiom': 'universal'}], 'info': INFO},
               open(f'{dest}/Contents.json', 'w'), indent=2)
 
-# The hero camp, which borrows the title's sky and mountains.
+# The camps. The hero camp borrows the title's sky and mountains.
 for script in 'camp_scene.py camp_fire.py'.split(): paint(script)
+paint('rest_scene.py', CATALOG)     # the rest stops, painted from the finished boss rooms
 folder = os.path.join(CATALOG, 'Camp')
 os.makedirs(folder, exist_ok=True)
 json.dump({'info': INFO}, open(f'{folder}/Contents.json', 'w'), indent=2)

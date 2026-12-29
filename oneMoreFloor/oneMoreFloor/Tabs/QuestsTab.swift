@@ -12,6 +12,14 @@ struct QuestsTabView: View {
     let game: DungeonGame
     private let adManager = AdManager.shared
 
+    @AppStorage("com.oneMoreFloor.notificationsEnabled") private var notificationsEnabled = true
+    @AppStorage(AwayReminders.optedInKey)  private var remindersOptedIn  = false
+    @AppStorage(AwayReminders.declinedKey) private var remindersDeclined = false
+    /// Whether the opened crate asks about reminders, and what came of it.
+    @State private var reminderAsk = ReminderAsk.hidden
+
+    private enum ReminderAsk { case hidden, asking, accepted }
+
     /// Ready-to-claim first, then in-progress (closest to done first), claimed last —
     /// so the thing you can act on is always at the top.
     private var sortedQuests: [DailyQuest] {
@@ -60,7 +68,7 @@ struct QuestsTabView: View {
                 let removedAds = StoreManager.shared.hasPurchasedRemoveAds
                 SupplyCrateView(
                     available: game.canClaimSupplyCrate,
-                    gold: DungeonGame.supplyCrateGold(deepestFloorEver: game.deepestFloorEver),
+                    gold: DungeonGame.supplyCrateGold(deepestFloorEver: game.supplyCrateFloor),
                     autoDoubled: removedAds,
                     doubleOffer: (game.canDoubleSupplyCrate && !removedAds)
                         ? .init(bonusGold: game.supplyCrateBonusGold, adReady: adManager.isReady(.crate))
@@ -82,6 +90,32 @@ struct QuestsTabView: View {
                     },
                     onDoubleOffered: { adManager.logOffer(.crate) }
                 )
+
+                // Today's crate is open, so "tell me about the next one" is a fair
+                // question. This is where players say yes to reminders.
+                switch reminderAsk {
+                case .hidden:
+                    EmptyView()
+                case .asking:
+                    ReminderAskView(
+                        onYes: {
+                            Task {
+                                // A no to iOS's dialog just closes the card.
+                                let isOn = await NotificationManager.shared.turnOnReminders()
+                                reminderAsk = isOn ? .accepted : .hidden
+                            }
+                        },
+                        onNo: {
+                            remindersDeclined = true
+                            reminderAsk = .hidden
+                        }
+                    )
+                case .accepted:
+                    Label("Done. We'll knock when it's in.", systemImage: "bell.fill")
+                        .font(Theme.Fonts.label(13))
+                        .foregroundStyle(Theme.Palette.gold)
+                        .padding(.vertical, 4)
+                }
 
                 // The daily bonus sits up top as the goal everything feeds into.
                 if !game.dailyQuests.isEmpty {
@@ -118,6 +152,15 @@ struct QuestsTabView: View {
             .animation(.spring(response: 0.4), value: game.dailyQuests.map(\.claimed))
         }
         .background(Theme.Palette.abyss)
+        // Runs when the tab opens and again the moment the crate is opened.
+        .task(id: game.canClaimSupplyCrate) {
+            guard !game.canClaimSupplyCrate else { reminderAsk = .hidden; return }
+            let blocked = await NotificationManager.shared.isBlockedByIOS()
+            if AwayReminders.shouldAsk(optedIn: remindersOptedIn, declined: remindersDeclined,
+                                       notificationsOn: notificationsEnabled, blockedByIOS: blocked) {
+                reminderAsk = .asking
+            }
+        }
     }
 
     /// "5h 12m" (or "12m") until the next local midnight, when quests and the
@@ -253,6 +296,48 @@ struct SupplyCrateView: View {
         }
         // Dim the opened crate, but not the ad button under it.
         .opacity(available ? 1 : 0.7)
+    }
+}
+
+// MARK: - Reminder ask
+
+/// Asks, under an opened crate, whether to send reminders. The text is the
+/// consent Apple's guideline 4.5.4 asks for, so it names everything a yes turns
+/// on and where to turn it off. Keep it true if the reminders ever change.
+struct ReminderAskView: View {
+    let onYes: () -> Void
+    let onNo: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Want to know when the next crate is in?", systemImage: "bell.badge.fill")
+                .font(Theme.Fonts.label(15))
+                .foregroundStyle(Theme.Palette.parchment)
+            Text("We'll remind you about new crates, nudge you if you've been away for days, and tell you how your hero is doing. Turn it off any time in Settings.")
+                .font(Theme.Fonts.body(13))
+                .foregroundStyle(Theme.Palette.dust)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button(action: onNo) {
+                    Text("NO THANKS")
+                        .font(Theme.Fonts.label(13))
+                        .foregroundStyle(Theme.Palette.dust)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button(action: onYes) {
+                    Label("NOTIFY ME", systemImage: "bell.fill")
+                        .font(Theme.Fonts.display(18))
+                        .foregroundStyle(Color.black.opacity(0.8))
+                }
+                .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.gold, lip: Theme.Palette.goldDeep,
+                                               cornerRadius: 12, depth: 4))
+                .frame(height: 48)
+            }
+        }
+        .padding(12)
+        .gamePanel(tint: Theme.Palette.gold.opacity(0.5), cornerRadius: 14)
     }
 }
 

@@ -8,6 +8,9 @@ import SwiftUI
 struct UpgradesTabView: View {
     let game: DungeonGame
 
+    /// When a hold last clinked and tapped, so it never does so too often.
+    @State private var lastHoldFeedback = Date.distantPast
+
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
@@ -43,11 +46,23 @@ struct UpgradesTabView: View {
                         displayCost: cost,
                         canAfford: game.gold >= cost,
                         isLocked: isLocked,
-                        unlockZoneName: unlockZone
-                    ) {
-                        game.buyUpgrade(id: upgrade.id)
-                        SoundManager.shared.play("weapon_upgrade")
-                    }
+                        unlockZoneName: unlockZone,
+                        nextTen: game.affordableLevels(id: upgrade.id, limit: 10),
+                        everything: game.affordableLevels(id: upgrade.id),
+                        onTap: {
+                            game.buyUpgrade(id: upgrade.id)
+                            SoundManager.shared.play("weapon_upgrade")
+                        },
+                        onHoldStep: { holdStep(upgrade.id) },
+                        onHoldEnd: { levels in
+                            // The hold's one big finish: the same clang as a
+                            // tap, and the only analytics event and log line.
+                            game.reportUpgrade(id: upgrade.id, levels: levels)
+                            SoundManager.shared.play("weapon_upgrade")
+                            Haptics.impact(.medium)
+                        },
+                        onBuySeveral: { buySeveral(upgrade.id, upTo: $0) }
+                    )
                 }
             }
             .padding(.horizontal, 16)
@@ -56,14 +71,42 @@ struct UpgradesTabView: View {
         }
         .background(Theme.Palette.abyss)
     }
+
+    // MARK: Buying several
+
+    /// One purchase in the middle of a hold. Quiet coin clinks and light taps
+    /// while it runs, on their own slower clock (see HoldPace.feedbackGap).
+    private func holdStep(_ id: String) -> Bool {
+        guard game.buyUpgradeLevel(id: id) else { return false }
+        if Date().timeIntervalSince(lastHoldFeedback) >= HoldPace.feedbackGap {
+            lastHoldFeedback = Date()
+            SoundManager.shared.play("gold_tick")
+            Haptics.impact(.light)
+        }
+        return true
+    }
+
+    /// VoiceOver's version of a hold. It buys all at once, so it says out loud
+    /// where the upgrade ended up.
+    private func buySeveral(_ id: String, upTo limit: Int) {
+        guard game.buyUpgrades(id: id, upTo: limit) > 0,
+              let upgrade = game.upgrades.first(where: { $0.id == id }) else { return }
+        SoundManager.shared.play("weapon_upgrade")
+        AccessibilityNotification.Announcement("\(upgrade.name) is now level \(upgrade.level)").post()
+    }
 }
 
 // MARK: - Prestige Tab
+//
+// Soul shard upgrades stay tap-only on purpose. They stop at level 5 at most,
+// so a hold would save a few taps, while a slip costs shards that take whole
+// runs to earn back.
 
 struct PrestigeTabView: View {
     let game: DungeonGame
     let combatScene: CombatScene
     let onChangeCharacter: () -> Void
+    var onRetired: () -> Void = {}
     @State private var showStore = false
     @State private var showDynastySelect = false
 
@@ -72,12 +115,26 @@ struct PrestigeTabView: View {
             VStack(spacing: 10) {
                 PrestigeRowView(game: game, onRetireHero: { showDynastySelect = true })
 
+                // Appears with the first ending.
+                if game.isEndlessUnlocked { RunModeCard(game: game) }
+
                 Text("PERMANENT UPGRADES")
                     .font(Theme.Fonts.label(10))
                     .foregroundStyle(Color.white.opacity(0.75))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
                     .padding(.top, 8)
+
+                // Shards can be spent any time, but on a journey they do nothing.
+                // Say so before someone spends them expecting help right now.
+                if !game.usesCarriedPower {
+                    Label("These count in Endless. On a journey, every hero starts with nothing.",
+                          systemImage: "lock.fill")
+                        .font(Theme.Fonts.body(13))
+                        .foregroundStyle(Theme.Palette.parchment.opacity(0.85))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                }
 
                 ForEach(game.prestigeUpgrades) { upgrade in
                     PrestigeUpgradeRowView(
@@ -97,9 +154,9 @@ struct PrestigeTabView: View {
                 HallOfTheFallenSection(fallen: game.fallenHeroes)
                     .padding(.top, 8)
 
-                // Every bottle of slain enemies, corked and kept.
-                CellarSection(cellar: game.cellar, filling: game.slainBottle)
-                    .padding(.top, 8)
+                // The cellar (CellarSection) used to sit here. It's hidden since
+                // 2.1.0, because the bottles are gone from the game. Kills still
+                // fill them quietly in the save, so nothing about saves changed.
 
                 Button(action: onChangeCharacter) {
                     HStack {
@@ -146,9 +203,10 @@ struct PrestigeTabView: View {
                 onCancel: { showDynastySelect = false },
                 onSelect: { newChar in
                     game.prestige(switchingTo: newChar)
-                    combatScene.updateHero(newChar)
+                    combatScene.updateHero(newChar.wearing(game.heroLook))
                     combatScene.playHeroIdle()
                     showDynastySelect = false
+                    onRetired()
                 },
                 dynastyContext: DynastySelectContext(
                     retiringCharacterID: game.characterID,
@@ -218,7 +276,14 @@ struct UpgradeRowView: View {
     let canAfford: Bool
     let isLocked: Bool
     let unlockZoneName: String?
+    /// What the gold covers, for the VoiceOver actions: up to ten levels, and
+    /// as many as possible.
+    let nextTen: (levels: Int, cost: Int)
+    let everything: (levels: Int, cost: Int)
     let onTap: () -> Void
+    let onHoldStep: () -> Bool
+    let onHoldEnd: (Int) -> Void
+    let onBuySeveral: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -261,21 +326,40 @@ struct UpgradeRowView: View {
 
             // Buy button — a chunky gold coin-button when affordable, a dull
             // stone one when not. It's the only tappable part of the row.
+            // Tap for one level, hold for a stream of them (HoldToBuy.swift).
             if !isLocked {
-                Button(action: onTap) {
+                HoldToBuyButton(
+                    style: ChunkyButtonStyle(face: canAfford ? Theme.Palette.gold : Theme.Palette.stoneHi,
+                                             lip: canAfford ? Theme.Palette.goldDeep : .black,
+                                             cornerRadius: 10, depth: 4),
+                    onTap: onTap,
+                    onHoldStep: onHoldStep,
+                    onHoldEnd: onHoldEnd
+                ) {
                     HStack(spacing: 4) {
                         Image(systemName: "circle.fill").font(.system(size: 9, weight: .bold))
                         Text("\(displayCost)").font(Theme.Fonts.number(16))
                     }
                     .foregroundStyle(canAfford ? Color.black.opacity(0.8) : Theme.Palette.ash)
                 }
-                .buttonStyle(ChunkyButtonStyle(face: canAfford ? Theme.Palette.gold : Theme.Palette.stoneHi,
-                                               lip: canAfford ? Theme.Palette.goldDeep : .black,
-                                               cornerRadius: 10, depth: 4))
                 .frame(width: 78, height: 46)
                 .disabled(!canAfford)
                 // The button only shows a price; say what it buys.
                 .accessibilityLabel("Upgrade \(upgrade.name) for \(displayCost) gold")
+                // Holding is awkward with VoiceOver on, so its Actions menu
+                // offers the same thing with the full price up front.
+                .accessibilityActions {
+                    if nextTen.levels > 1 {
+                        Button("Buy \(nextTen.levels) levels for \(nextTen.cost) gold") {
+                            onBuySeveral(nextTen.levels)
+                        }
+                    }
+                    if everything.levels > nextTen.levels {
+                        Button("Buy all \(everything.levels) levels you can afford for \(everything.cost) gold") {
+                            onBuySeveral(everything.levels)
+                        }
+                    }
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -376,7 +460,7 @@ struct PrestigeRowView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("PRESTIGE")
+                    Text(game.runMode == .journey ? "RETIRE" : "PRESTIGE")
                         .font(Theme.Fonts.display(22))
                         .foregroundStyle(game.canPrestige() ? Color(red: 0.72, green: 0.52, blue: 1.00) : Theme.Palette.parchment)
                         .gameShadow()
@@ -390,6 +474,9 @@ struct PrestigeRowView: View {
             if game.canPrestige() {
                 HStack(spacing: 10) {
                     // Prestige: reset the run, cash the climb in for soul shards.
+                    // Endless only. On a journey it would take all your gear and
+                    // give back shards you can't use yet: a trap, not a choice.
+                    if game.runMode == .endless {
                     Button {
                         showPrestigeConfirm = true
                     } label: {
@@ -402,6 +489,7 @@ struct PrestigeRowView: View {
                                                    lip: Color(red: 0.22, green: 0.12, blue: 0.40),
                                                    cornerRadius: 12, depth: 4))
                     .accessibilityLabel("Prestige for \(game.prestigeShardValue()) soul shards")
+                    }
 
                     Button {
                         showRetireConfirm = true
@@ -412,7 +500,7 @@ struct PrestigeRowView: View {
                     }
                     .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.stoneHi, lip: .black,
                                                    cornerRadius: 12, depth: 4))
-                    .frame(width: 112)
+                    .frame(maxWidth: game.runMode == .endless ? 112 : .infinity)
                 }
                 .frame(height: 50)
             }
@@ -431,13 +519,18 @@ struct PrestigeRowView: View {
             Button("Retire", role: .destructive) { onRetireHero() }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Pass on your hero's legacy and choose a new champion.")
+            Text(game.runMode == .journey && !game.journeyRecord.hasFinished(game.characterID)
+                 ? "They turn back before the end: \(game.prestigeShardValue()) soul shards for Endless, but no ending and no legacy bonus. The next hero starts with nothing."
+                 : "Take your \(game.prestigeShardValue()) soul shards and choose a new hero. They start with nothing. Everything you have waits for you in Endless.")
         }
     }
 
     private var subtitle: String {
         if game.canPrestige() {
-            return "Best floor \(game.deepestFloor) — reset for \(game.prestigeShardValue()) shards"
+            // A journey's floor 71 is THE LAST FLOOR, which has no number.
+            let best = game.runMode == .journey && game.deepestFloor == Journey.lastFloor
+                ? "Reached \(Journey.lastFloorName)" : "Best floor \(game.deepestFloor)"
+            return "\(best) — reset for \(game.prestigeShardValue()) shards"
         }
         let threshold = game.prestigeThreshold
         return game.deepestFloor > 0

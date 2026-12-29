@@ -16,10 +16,9 @@ struct ContentView: View {
     @State private var previousCharacter: CharacterClass? = nil
     @State private var showTitle = true
     // Set only when "Change Hero" is tapped mid-run (never for the title
-    // screen's "New Hero"). Lets onSelect below tell the two flows apart:
-    // a mid-run swap must preserve soul shards, prestige upgrades, deepest
-    // floor ever, etc. via DungeonGame.changeCharacter(to:). "New Hero" only
-    // shows on the title screen when there's no save, so it never erases one.
+    // screen's "New Hero", which only shows when there's no save). The running
+    // game makes the switch itself, so everything the last hero had goes safely
+    // into the vault. Erasing it all is a separate, deliberate button in Settings.
     @State private var pendingHeroSwap: DungeonGame? = nil
 
     var body: some View {
@@ -29,6 +28,15 @@ struct ContentView: View {
         router
             .modifier(IPadTopInset())
             .modifier(DuoFoldedFit())
+            // Settings > ERASE PROGRESS. The running game has to go away along
+            // with its save, or it would just save itself again on the way out.
+            .onReceive(NotificationCenter.default.publisher(for: .eraseProgress)) { _ in
+                selectedCharacter = nil
+                previousCharacter = nil
+                pendingHeroSwap   = nil
+                DungeonGame.clearSave()
+                withAnimation(.easeInOut(duration: 0.35)) { showTitle = true }
+            }
     }
 
     /// Which screen is up: title, game, or character select.
@@ -63,15 +71,12 @@ struct ContentView: View {
                     if let liveGame = pendingHeroSwap {
                         liveGame.changeCharacter(to: newCharacter)
                         liveGame.save()
-                    } else if previousCharacter != nil {
-                        DungeonGame.clearSave()
                     }
                     pendingHeroSwap   = nil
                     selectedCharacter = newCharacter
                     previousCharacter = nil
                     Analytics.characterSelected(characterID: newCharacter.id)
                 },
-                isDestructiveReset: pendingHeroSwap == nil,
                 currentHeroID: previousCharacter?.id
             )
         }

@@ -67,6 +67,8 @@ struct CoachBubble: View {
     var tint: Color = Theme.Palette.gold
     /// Arrow direction: points at what the bubble is talking about.
     var pointsUp = false
+    /// Off for a tip that isn't about anything on screen.
+    var hasArrow = true
     var onGotIt: (() -> Void)? = nil
     /// Optional second button, shown under the message (e.g. NOTIFY ME on the
     /// AUTO hint). Kept separate from GOT IT so the bubble's main layout
@@ -74,9 +76,13 @@ struct CoachBubble: View {
     var actionTitle: String? = nil
     var onAction: (() -> Void)? = nil
 
+    /// On the open Duo, a tip about the buttons sits above the next enemy. An
+    /// arrow there would point at the enemy, so it goes without.
+    @Environment(\.fightMargin) private var fightMargin
+
     var body: some View {
         VStack(spacing: 0) {
-            if pointsUp { arrow.rotationEffect(.degrees(180)) }
+            if hasArrow && pointsUp { arrow.rotationEffect(.degrees(180)) }
             HStack(alignment: .center, spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 22, weight: .bold))
@@ -116,7 +122,7 @@ struct CoachBubble: View {
             .padding(.vertical, 10)
             .gamePanel(tint: tint.opacity(0.85), cornerRadius: 14, translucent: true)
             .allowsHitTesting(onGotIt != nil || onAction != nil)
-            if !pointsUp { arrow }
+            if hasArrow && !pointsUp && fightMargin == 0 { arrow }
         }
         .shadow(color: tint.opacity(0.35), radius: 12)
         .transition(.scale(scale: 0.9).combined(with: .opacity))

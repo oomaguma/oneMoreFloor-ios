@@ -21,6 +21,7 @@ final class VoiceOverUITests: XCTestCase {
     private func launchGame() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-debugShowcase", "YES",
+                               "-debugSkipPrologue", "YES",   // straight to the button
                                "-com.oneMoreFloor.tutorialStep", "99",
                                "-com.oneMoreFloor.autoBattleEnabled", "NO"]
         app.launch()

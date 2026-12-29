@@ -1,5 +1,5 @@
 // ParallaxBackdrop.swift
-// The scrolling scenery behind every fight, shared by CombatScene and RaidScene.
+// The scrolling scenery behind every fight, shared by CombatScene and HordeScene.
 //
 // How the depth works: each level is painted as nine separate pictures (sky,
 // clouds, far, mid, near, mist, wall, floor, veil) stacked back to front. When
@@ -11,8 +11,11 @@
 //
 // Boss rooms: each level's last floor has a second set of nine pictures, named
 // "<level>_boss". It's the far end of the same hall, so the hero walks into it:
-// the wall and floor simply continue into the room, while everything seen through
-// the windows (sky, hills, mist) blends over to the room's colors on the way.
+// the room is a real place further along, already finished before the hero can see
+// it, and it slides into view in one piece, boss, wall and view together. The hall's
+// windows keep the hall's sky, and the room's big opening has its own from the start.
+// The line between the two views is hidden behind solid wall, so nothing fades or
+// pops while you're looking at it.
 //
 // Everything is chosen by level and by floor within the level, never by the exact
 // floor number, so levels can repeat deeper down.
@@ -48,6 +51,13 @@ final class ParallaxBackdrop: SKNode {
 
     private static let firstCamera = bay
     private static let bossCamera  = CGFloat(bossStop) * bay
+    /// From this stop on, the boss room is loaded and standing in its place. That's
+    /// well before the widest screen (a phone on its side) can see that far.
+    static let roomReadyStop = 6
+
+    /// How far into the room's picture the view outside changes from the hall's to
+    /// the room's. Every level's wall is solid here, so nobody sees the line.
+    static let viewEdge: CGFloat = 100
 
     // MARK: - Layers
 
@@ -72,6 +82,10 @@ final class ParallaxBackdrop: SKNode {
     private(set) var artScale: CGFloat = 1
     /// The level whose boss room pictures are loaded, if any.
     private var loadedRoom: String?
+    /// Which of those pictures are still waiting their turn (see loadRoomIfNear).
+    private var roomLayersToLoad: [Int] = []
+    /// True once this level's whole boss room is loaded and can be shown.
+    var isRoomReady: Bool { loadedRoom == zoneID && roomLayersToLoad.isEmpty }
 
     /// `brightness` below 1 dims the scenery so the fighters stand out.
     init(zoneID: String, floor: Int, brightness: CGFloat) {
@@ -94,8 +108,14 @@ final class ParallaxBackdrop: SKNode {
             let sprite = SKSpriteNode(color: .white, size: CGSize(width: 1, height: 1))
             sprite.anchorPoint = .zero
             sprite.zPosition   = CGFloat(index) * 0.1 + lift
-            sprite.shader      = layer.name == "floor" ? Self.floorShader : Self.layerShader
+            sprite.shader      = layer.name == "floor" ? Self.floorShader
+                               : layer.share == 1      ? Self.wallShader : Self.viewShader
             sprite.setValue(SKAttributeValue(float: Float(brightness)), forAttribute: "a_brightness")
+            // How this layer changes from the hall's view to the room's (see viewShader).
+            let isVeil = layer.name == "veil"
+            sprite.setValue(SKAttributeValue(float: isVeil ? 0 : Float(Self.viewEdge)), forAttribute: "a_edge")
+            sprite.setValue(SKAttributeValue(float: isVeil ? 200 : 0.01), forAttribute: "a_soft")
+            sprite.setValue(SKAttributeValue(float: isVeil ? 1 : layer.name == "sky" ? 1000 : 2), forAttribute: "a_keep")
             addChild(sprite)
             return sprite
         }
@@ -106,6 +126,7 @@ final class ParallaxBackdrop: SKNode {
         guard zoneID != self.zoneID || floor != self.floor else { return }
         if zoneID != self.zoneID { loadTextures(into: hall, named: zoneID) }
         removeAction(forKey: "walk")
+        finishLoadingRoom()
         self.zoneID = zoneID
         self.floor  = floor
         camera = CGFloat(Self.stop(forFloor: floor)) * Self.bay
@@ -113,24 +134,54 @@ final class ParallaxBackdrop: SKNode {
         slideLayers()
     }
 
-    /// The room's pictures are only needed at the end of a level, so they load
-    /// one floor early: ready before the walk, and no memory spent before that.
-    private func loadRoomIfNear() {
-        guard Self.stop(forFloor: floor) >= 9, loadedRoom != zoneID else { return }
+    /// The room's pictures are only needed toward the end of a level, so they load
+    /// from floor 6: in place before a wide screen could see that far, and no memory
+    /// spent before that.
+    ///
+    /// `gently` loads them one at a time while the fight goes on, because all nine
+    /// at once is enough work to miss a frame. Then it hands them to the graphics
+    /// chip, which otherwise wouldn't see them until they appear mid-walk.
+    private func loadRoomIfNear(gently: Bool = false) {
+        guard Self.stop(forFloor: floor) >= Self.roomReadyStop, loadedRoom != zoneID else { return }
         loadedRoom = zoneID
-        loadTextures(into: room, named: "\(zoneID)_boss")
+        roomLayersToLoad = Array(room.indices)
+        guard gently else { return finishLoadingRoom() }
+
+        let oneByOne = SKAction.sequence([.run { [weak self] in self?.loadNextRoomLayer() },
+                                          .wait(forDuration: 0.05)])
+        let upload = SKAction.run { [weak self] in
+            SKTexture.preload(self?.room.compactMap(\.texture) ?? []) {}
+            self?.slideLayers()   // everything's here, so the room can take its place
+        }
+        run(.sequence([.repeat(oneByOne, count: room.count), upload]), withKey: "room")
+    }
+
+    private func loadNextRoomLayer() {
+        guard let zone = loadedRoom, !roomLayersToLoad.isEmpty else { return }
+        let index = roomLayersToLoad.removeFirst()
+        loadTexture(into: room[index], named: "\(zone)_boss_\(Self.layers[index].name)")
+    }
+
+    /// Loads whatever is left right away, for when the room is needed now.
+    private func finishLoadingRoom() {
+        removeAction(forKey: "room")
+        while !roomLayersToLoad.isEmpty { loadNextRoomLayer() }
     }
 
     private func loadTextures(into sprites: [SKSpriteNode], named prefix: String) {
         for (sprite, layer) in zip(sprites, Self.layers) {
-            // Going through UIImage gives each picture a texture of its own.
-            // SKTexture(imageNamed:) may hand back a corner of a shared sheet,
-            // and then the shader's wrap-around would show its neighbours.
-            guard let image = UIImage(named: "\(prefix)_\(layer.name)") else { continue }
-            let texture = SKTexture(image: image)
-            texture.filteringMode = .nearest   // crisp pixels, no smoothing
-            sprite.texture = texture
+            loadTexture(into: sprite, named: "\(prefix)_\(layer.name)")
         }
+    }
+
+    private func loadTexture(into sprite: SKSpriteNode, named name: String) {
+        // Going through UIImage gives each picture a texture of its own.
+        // SKTexture(imageNamed:) may hand back a corner of a shared sheet,
+        // and then the shader's wrap-around would show its neighbours.
+        guard let image = UIImage(named: name) else { return }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .nearest   // crisp pixels, no smoothing
+        sprite.texture = texture
     }
 
     // MARK: - Layout
@@ -158,45 +209,59 @@ final class ParallaxBackdrop: SKNode {
 
     /// Puts every layer where `camera` says it belongs.
     private func slideLayers() {
-        // How much of the room's scenery shows through the windows: none until
-        // the last approach, then blending in over the middle half of that walk.
-        let approach = (camera - 9 * Self.bay) / (Self.bossCamera - 9 * Self.bay)
-        let blend    = min(1, max(0, (approach - 0.25) / 0.5))
+        // Where the room's picture begins, in art pixels from the fight's center.
+        // Until the room is loaded, that's too far off to matter.
+        let ready     = isRoomReady
+        let roomStart = ready ? Self.bossCamera - camera - 240 : 99_999
+
+        // On a very wide screen, the hall's last window or two can still be seen
+        // from the boss fight. They take on the room's colors over the end of the
+        // walk, when they're far behind the hero. Phones held upright never see it.
+        let walked = (camera - 9 * Self.bay) / (Self.bossCamera - 9 * Self.bay)
+        let t      = min(1, max(0, (walked - 0.6) / 0.4))
+        let late   = ready ? t * t * (3 - 2 * t) : 0
 
         for (index, layer) in Self.layers.enumerated() {
+            room[index].isHidden = !ready
             if layer.share == 1 {
-                // Wall and floor: solid ground, so no blending. The room owns one
-                // 480-pixel stretch of it and the hall owns the rest. The floor's
-                // stretch starts half a window sooner, because that's how it's painted.
-                let start = Self.bossCamera - camera - (layer.name == "floor" ? 300 : 240)
+                // Wall and floor: the room owns one 480-pixel stretch of the ground
+                // and the hall owns the rest. The floor's stretch starts half a
+                // window sooner, because that's how it's painted.
+                let start = roomStart - (layer.name == "floor" ? 60 : 0)
                 place(hall[index], slide: camera, roomStart: start, isRoom: false)
                 place(room[index], slide: camera, roomStart: start, isRoom: true)
-                room[index].isHidden = approach <= 0
             } else {
-                // Scenery outside: each set is centered on its own place in the
+                // The view outside: each set is centered on its own place in the
                 // level, so the first floor and the boss both get the best view.
-                place(hall[index], slide: (camera - Self.firstCamera) * layer.share)
-                place(room[index], slide: (camera - Self.bossCamera) * layer.share)
-                room[index].alpha = blend
-                // The hall's layer only starts leaving once the room's is half in,
-                // so the view never goes see-through. The sky just gets covered.
-                hall[index].alpha = layer.name == "sky" ? 1 : min(1, 2 * (1 - blend))
-                room[index].isHidden = blend <= 0
-                hall[index].isHidden = blend >= 1
+                place(hall[index], slide: (camera - Self.firstCamera) * layer.share,
+                      roomStart: roomStart, isRoom: false, late: late)
+                place(room[index], slide: (camera - Self.bossCamera) * Self.roomShare(of: layer),
+                      roomStart: roomStart, isRoom: true, late: late)
+                hall[index].isHidden = late >= 1
             }
         }
     }
 
+    /// The room's view stays closer to its opening than the hall's does to its
+    /// windows, so the blood moon (or whatever's out there) is in the opening from
+    /// the first glimpse instead of drifting in after it. A little depth remains.
+    /// The veil isn't behind the opening, so it keeps its own speed.
+    private static func roomShare(of layer: (name: String, share: CGFloat)) -> CGFloat {
+        layer.name == "veil" ? layer.share : 0.7 + 0.3 * layer.share
+    }
+
     /// `roomStart` is where the boss room begins, in art pixels from the fight's
-    /// center. `isRoom` says which side of that line this sprite may draw on.
+    /// center. `isRoom` says which side of that line this sprite may draw on, and
+    /// `late` (0 to 1) lets the room's view spread to the hall's windows too.
     private func place(_ sprite: SKSpriteNode, slide: CGFloat,
-                       roomStart: CGFloat = 99_999, isRoom: Bool = false) {
+                       roomStart: CGFloat, isRoom: Bool, late: CGFloat = 0) {
         // Every picture repeats after 480 pixels, so keep the number small:
         // a shader loses precision on big ones, and long runs would shimmer.
         let wrapped = slide.truncatingRemainder(dividingBy: 480)
         sprite.setValue(SKAttributeValue(float: Float(wrapped)),    forAttribute: "a_slide")
         sprite.setValue(SKAttributeValue(float: Float(roomStart)),  forAttribute: "a_room_start")
         sprite.setValue(SKAttributeValue(float: isRoom ? 1 : 0),    forAttribute: "a_is_room")
+        sprite.setValue(SKAttributeValue(float: Float(late)),       forAttribute: "a_late")
     }
 
     // MARK: - Walking
@@ -215,6 +280,7 @@ final class ParallaxBackdrop: SKNode {
         let distance = CGFloat(Self.stop(forFloor: next)) * Self.bay - start
         let duration = Self.walkDuration(toFloor: next)
         floor = next
+        finishLoadingRoom()   // usually long done, but a very quick fight can beat it
         let scroll = SKAction.customAction(withDuration: duration) { [weak self] _, elapsed in
             guard let self else { return }
             let t = min(1, elapsed / CGFloat(duration))
@@ -223,7 +289,7 @@ final class ParallaxBackdrop: SKNode {
             slideLayers()
             onStep(eased)
         }
-        run(.sequence([scroll, .run { [weak self] in self?.loadRoomIfNear() }]), withKey: "walk")
+        run(.sequence([scroll, .run { [weak self] in self?.loadRoomIfNear(gently: true) }]), withKey: "walk")
     }
 
     /// How far the ground under something standing at `height` points above the
@@ -256,10 +322,36 @@ final class ParallaxBackdrop: SKNode {
         SKAttribute(name: "a_slide",      type: .float),
         SKAttribute(name: "a_room_start", type: .float),
         SKAttribute(name: "a_is_room",    type: .float),
+        SKAttribute(name: "a_late",       type: .float),
+        SKAttribute(name: "a_edge",       type: .float),
+        SKAttribute(name: "a_soft",       type: .float),
+        SKAttribute(name: "a_keep",       type: .float),
     ]
 
-    /// Ordinary layers: slide sideways and repeat.
-    private static let layerShader: SKShader = {
+    /// The view outside: slides and repeats like the wall, but the room's side of it
+    /// starts behind the wall (`a_edge`) and runs on to the right for good.
+    ///
+    /// `a_soft` is how many pixels the change takes. Behind the wall it can be sudden.
+    /// The veil lies in front of the floor with nothing to hide behind, so its colors
+    /// melt into each other instead. `a_keep` is how long the hall's side holds on
+    /// while the room's comes in over it, so the view never goes see-through.
+    private static let viewShader: SKShader = {
+        let shader = SKShader(source: """
+        void main() {
+            float x = v_tex_coord.x * a_width - a_center;
+            float t = clamp((x - a_room_start - a_edge) / a_soft, 0.0, 1.0);
+            float inRoom = max(t * t * (3.0 - 2.0 * t), a_late);
+            float mine = mix(min(1.0, a_keep * (1.0 - inRoom)), inRoom, a_is_room);
+            vec4 c = texture2D(u_texture, vec2(fract((x + a_slide + 240.0) / 480.0), v_tex_coord.y));
+            gl_FragColor = vec4(c.rgb * a_brightness, c.a) * v_color_mix.a * mine;
+        }
+        """)
+        shader.attributes = attributes
+        return shader
+    }()
+
+    /// The wall: slides sideways and repeats.
+    private static let wallShader: SKShader = {
         let shader = SKShader(source: """
         void main() {
             float x = v_tex_coord.x * a_width - a_center;

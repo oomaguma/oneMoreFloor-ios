@@ -42,8 +42,13 @@ struct OfflineSummaryView: View {
                     if summary.floorsCleared > 0 {
                         summaryRow("Floors Cleared", "\(summary.floorsCleared)", .white)
                     }
-                    summaryRow("Deepest Floor", DungeonGame.stageLabel(floor: summary.deepestFloor),
+                    summaryRow("Deepest Floor", summary.reachedLastDoor ? "LAST" : DungeonGame.stageLabel(floor: summary.deepestFloor),
                                Color(red: 0.45, green: 0.72, blue: 1.00))
+                    if summary.reachedLastDoor {
+                        Label("Your hero is waiting at the last door.", systemImage: "door.left.hand.closed")
+                            .font(Theme.Fonts.label(14))
+                            .foregroundStyle(Theme.Palette.gold)
+                    }
                     if summary.deaths > 0 {
                         summaryRow("Deaths", "\(summary.deaths)",
                                    Color(red: 1.0, green: 0.38, blue: 0.38))
@@ -212,7 +217,7 @@ struct GameOverOverlay: View {
                         .font(Theme.Fonts.display(40))
                         .foregroundStyle(Theme.Palette.blood)
                         .gameShadow(4)
-                    Text("on floor \(game.currentFloor)")
+                    Text(game.isOnLastFloor ? "on \(Journey.lastFloorName)" : "on floor \(game.currentFloor)")
                         .font(Theme.Fonts.label(15))
                         .foregroundStyle(Theme.Palette.dust)
                     // Where this run ranks in the Hall of the Fallen.
@@ -339,6 +344,10 @@ struct BossVictoryOverlay: View {
     let victory: BossVictory
     let onDismiss: () -> Void
 
+    /// Someone still hammering STRIKE would close this before reading it, and
+    /// their next tap would land on the camp card (see Battle/BossDeath.swift).
+    @State private var mashGuard = MashGuard()
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.72).ignoresSafeArea()
@@ -414,7 +423,7 @@ struct BossVictoryOverlay: View {
             .overlayCardWidth()
             .padding(.horizontal, 28)
         }
-        .onTapGesture { onDismiss() }
+        .onTapGesture { if mashGuard.isDeliberate() { onDismiss() } }
         .task {
             try? await Task.sleep(for: .seconds(4))
             onDismiss()

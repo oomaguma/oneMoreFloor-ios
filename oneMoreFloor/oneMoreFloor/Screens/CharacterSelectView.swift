@@ -15,9 +15,10 @@ struct DynastySelectContext {
     var retiringCharacterName: String {
         CharacterClass.all.first { $0.id == retiringCharacterID }?.name ?? "Hero"
     }
-    // nil when the legacy for this character has already been claimed
-    var pendingLegacyBonus: LegacyBonus? {
-        guard !retiredCharacterIDs.contains(retiringCharacterID) else { return nil }
+    /// The bonus this hero earned by finishing their journey, or nil if
+    /// they're leaving before the end.
+    var earnedLegacyBonus: LegacyBonus? {
+        guard retiredCharacterIDs.contains(retiringCharacterID) else { return nil }
         return CharacterClass.all.first { $0.id == retiringCharacterID }?.legacyBonus
     }
 }
@@ -26,35 +27,24 @@ struct CharacterSelectView: View {
     let onCancel: (() -> Void)?
     let onSelect: (CharacterClass) -> Void
     var dynastyContext: DynastySelectContext? = nil
-    // True only for the title screen's "New Hero" flow, which really does wipe
-    // the save. Mid-run hero swaps (Change Hero) keep every soul shard,
-    // prestige upgrade, and deepest-floor record, so they get a reassuring
-    // message instead of the data-loss warning.
-    var isDestructiveReset: Bool = true
     var currentHeroID: String? = nil
 
     /// The hero being looked at. Nothing is chosen until the gold button.
     @State private var hero: CharacterClass
     @State private var scene = HeroCampScene()
-    /// The open space between the heading and the panel, measured on screen.
-    @State private var campArea: CGRect = .zero
 
     /// `currentHeroID` is who the player has now, so the camp opens on them.
     init(onCancel: (() -> Void)? = nil,
          onSelect: @escaping (CharacterClass) -> Void,
          dynastyContext: DynastySelectContext? = nil,
-         isDestructiveReset: Bool = true,
          currentHeroID: String? = nil) {
         self.onCancel = onCancel
         self.onSelect = onSelect
         self.dynastyContext = dynastyContext
-        self.isDestructiveReset = isDestructiveReset
         self.currentHeroID = currentHeroID
         let startID = currentHeroID ?? dynastyContext?.retiringCharacterID
         _hero = State(initialValue: CharacterClass.all.first { $0.id == startID } ?? .soldier)
     }
-
-    private static let space = "camp screen"
 
     var body: some View {
         GeometryReader { geo in
@@ -85,26 +75,21 @@ struct CharacterSelectView: View {
             }
             .overlay(alignment: .topLeading) { backButton }
         }
-        .coordinateSpace(.named(Self.space))
         // At prestige this is a sheet, and its grab handle needs room up top.
         .safeAreaPadding(.top, dynastyContext != nil ? 12 : 0)
         .preferredColorScheme(.dark)
-        .onAppear { scene.select(hero, showOff: false) }
+        .onAppear {
+            scene.select(hero, showOff: false)
+            // The first level's camp tune. Choose a hero and the drums join in.
+            MusicPlayer.shared.playRun(RunMusic.Cue(track: RunMusic.camp("entrance")))
+        }
     }
 
     // MARK: The camp
 
     /// The painting runs to every edge of the screen, behind everything else.
     private var campPicture: some View {
-        GeometryReader { full in
-            // The camp area was measured inside the safe area. The picture
-            // starts at the screen's real corner, so shift one onto the other.
-            let corner = full.frame(in: .named(Self.space)).origin
-            SpriteView(scene: scene)
-                .onChange(of: campArea.offsetBy(dx: -corner.x, dy: -corner.y), initial: true) { _, area in
-                    scene.update(layout: CampLayout(area: area))
-                }
-        }
+        SpriteView(scene: scene)
         .overlay(alignment: .top) {
             // Settles the bright mountains down behind the heading.
             LinearGradient(colors: [Theme.Palette.abyss.opacity(0.6), .clear],
@@ -116,10 +101,11 @@ struct CharacterSelectView: View {
         .accessibilityHidden(true)   // the hero buttons speak for it
     }
 
-    /// The names and tap areas, laid over the heroes in the picture.
+    /// The names and tap areas, laid over the heroes in the picture. The marker
+    /// tells the scene to put the heroes right here.
     private var camp: some View {
-        Color.clear
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { campArea = $0 }
+        SceneSpotMarker(spot: scene.spot)
+            .accessibilityHidden(true)
             .overlay {
                 GeometryReader { geo in
                     let layout = CampLayout(area: CGRect(origin: .zero, size: geo.size))
@@ -191,15 +177,14 @@ struct CharacterSelectView: View {
     /// to lose, so they see no note at all.
     private var note: (text: String, color: Color)? {
         if let ctx = dynastyContext {
-            if let bonus = ctx.pendingLegacyBonus {
-                return ("Retiring \(ctx.retiringCharacterName): \(bonus.description)", Theme.Palette.gold)
+            if let bonus = ctx.earnedLegacyBonus {
+                return ("\(ctx.retiringCharacterName)'s legacy: \(bonus.description), in Endless", Theme.Palette.gold)
             }
-            return ("\(ctx.retiringCharacterName)'s legacy already claimed.", Color.white.opacity(0.7))
+            return ("\(ctx.retiringCharacterName) turned back before the end. The next hero starts with nothing.",
+                    Color.white.opacity(0.85))
         }
         guard onCancel != nil else { return nil }
-        return isDestructiveReset
-            ? ("Warning: starting a new hero resets all progress.", Color(red: 1.00, green: 0.54, blue: 0.36))
-            : ("You'll restart at floor 1. Shards and prestige upgrades stay.", Color.white.opacity(0.85))
+        return ("A new hero starts with nothing. All you have now waits for you in Endless.", Color.white.opacity(0.85))
     }
 
     @ViewBuilder private var backButton: some View {
@@ -242,13 +227,13 @@ struct CharacterSelectView: View {
     /// restarts the run at floor 1, which would be a nasty surprise for someone
     /// who changed nothing, so the gold button simply goes back to the game.
     private var isStaying: Bool {
-        onCancel != nil && !isDestructiveReset && hero.id == currentHeroID
+        onCancel != nil && hero.id == currentHeroID
     }
 
     private var chooseLabel: String {
-        let verb = dynastyContext != nil ? "PRESTIGE AS"
+        let verb = dynastyContext != nil ? "START AS"
             : isStaying ? "STAY AS"
-            : (onCancel != nil && !isDestructiveReset) ? "SWITCH TO" : "START AS"
+            : onCancel != nil ? "SWITCH TO" : "START AS"
         return "\(verb) \(hero.name.uppercased())"
     }
 
@@ -319,7 +304,7 @@ private struct HeroPanel: View {
             }
 
             if let legacy {
-                Label("Legacy when retired: \(legacy)", systemImage: "crown.fill")
+                Label("Legacy for finishing: \(legacy)", systemImage: "crown.fill")
                     .font(Theme.Fonts.label(12))
                     .foregroundStyle(Theme.Palette.gold)
             }

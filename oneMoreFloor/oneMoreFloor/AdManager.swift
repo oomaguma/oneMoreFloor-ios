@@ -1,4 +1,5 @@
 import GoogleMobileAds
+import UserMessagingPlatform
 import UIKit
 
 // MARK: - Ad Manager
@@ -96,13 +97,54 @@ final class AdManager {
         [offline, revive, bonus, crate, chest].contains { $0.isShowing }
     }
 
+    // MARK: Privacy questions
+
+    /// Set by GameViewController around its two questions. Plain notes for the game
+    /// loop, which looks every tick, so no view has to watch them.
+    @ObservationIgnored var trackingPromptIsUp = false
+    @ObservationIgnored var consentFormMayBeUp = false
+
+    /// True while the player is answering one of them. They come up over the game, so
+    /// the fight has to hold still, or the hero could die behind a question.
+    ///
+    /// The consent form first has to download, or may not be due at all. The fight only
+    /// stops once something is really on screen.
+    var isAskingPlayer: Bool {
+        trackingPromptIsUp || (consentFormMayBeUp && Self.presentingViewController?.presentingViewController != nil)
+    }
+
+    /// Players in Europe (and wherever else Google's message asks for it) must be able to
+    /// change their ad choices later. Settings shows its row only for them.
+    static var offersPrivacyChoices: Bool {
+        ConsentInformation.shared.privacyOptionsRequirementStatus == .required
+    }
+
+    /// Opens Google's form with the player's current choices. Returns false if it
+    /// couldn't be shown, for instance without a connection.
+    func showPrivacyChoices() async -> Bool {
+        do {
+            try await ConsentForm.presentPrivacyOptionsForm(from: Self.presentingViewController)
+        } catch {
+            return false
+        }
+        // The ads already waiting were picked under the old answer. Swap them out.
+        if hasStarted, ConsentInformation.shared.canRequestAds {
+            [offline, revive, bonus, crate, chest].forEach { $0.replace() }
+        }
+        return true
+    }
+
     // MARK: Starting up
+
+    /// True once ads have been requested in this session.
+    @ObservationIgnored private var hasStarted = false
 
     /// Begin loading every spot's ad. Called once consent and tracking are
     /// settled (see the header). Remove Ads buyers never load anything:
     /// they get every reward for free and never see an ad button.
     func startLoading() {
         guard !StoreManager.shared.hasPurchasedRemoveAds else { return }
+        hasStarted = true
         offline.load()
         revive.load()
         bonus.load()
@@ -283,10 +325,15 @@ final class RewardedSlot: NSObject, FullScreenContentDelegate {
             // `===` asks "is the tray still holding this exact ad?" If it was
             // shown in the meantime, there's nothing to refresh.
             guard !Task.isCancelled, ad === loaded else { return }
-            ad = nil
-            isReady = false
-            load()
+            replace()
         }
+    }
+
+    /// Throw away the ad that's waiting and fetch a fresh one.
+    func replace() {
+        ad = nil
+        isReady = false
+        load()
     }
 
     // MARK: Showing

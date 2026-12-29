@@ -3,8 +3,8 @@
 //  oneMoreFloorTests
 //
 //  Mid-decision state must survive the app closing: a rest-site choice can't
-//  be skipped by quitting, a raid can't be escaped by quitting, and a death
-//  can't be dodged by quitting. Also covers how long the hero climbs while away.
+//  be skipped by quitting, and a death can't be dodged by quitting (hordes are
+//  in HordeGameTests). Also covers how long the hero climbs while away.
 //
 //  These go through the real save()/handleForeground() path. Each test saves
 //  into its own scratchDefaults(), so they can run in parallel and never
@@ -23,46 +23,6 @@ struct SaveStateTests {
     /// is what a relaunch looks like: it finds the first one's save.
     private func freshGame(_ defaults: UserDefaults) -> DungeonGame {
         DungeonGame(character: CharacterClass.all[0], defaults: defaults)
-    }
-
-    /// A game mid-raid with something on the line, saved to disk.
-    private func savedMidRaid(_ defaults: UserDefaults) -> DungeonGame {
-        let game = freshGame(defaults)
-        game.currentFloor = 10
-        game.atRiskGold = 80
-        game.activeEffects = [ActiveEffect(name: "War Surge", icon: "💥",
-                                           isBlessing: true, splashDamagePercent: 0.40)]
-        game.launchRaid()
-        game.save()
-        return game
-    }
-
-    // MARK: - Raids
-
-    @Test func closingTheAppMidRaidCountsAsALoss() {
-        let defaults = scratchDefaults()
-        _ = savedMidRaid(defaults)
-
-        // A brand-new game instance = a fresh launch after the app was closed.
-        let relaunched = freshGame(defaults)
-        _ = relaunched.handleForeground()
-
-        #expect(relaunched.isRaidActive == false)
-        #expect(relaunched.atRiskGold == 0)
-        #expect(relaunched.activeEffects.isEmpty)
-        #expect(relaunched.abandonedRaid == DungeonGame.AbandonedRaid(blessingsLost: 1, goldLost: 80))
-        // The alert explains it — no raid result screen should be left up.
-        #expect(relaunched.raidOutcome == nil)
-    }
-
-    @Test func backgroundingMidRaidKeepsTheRaidGoing() {
-        // Same instance coming back = the app was only backgrounded.
-        let game = savedMidRaid(scratchDefaults())
-        _ = game.handleForeground()
-
-        #expect(game.isRaidActive == true)
-        #expect(game.atRiskGold == 80)
-        #expect(game.abandonedRaid == nil)
     }
 
     // MARK: - Rest sites
@@ -95,6 +55,7 @@ struct SaveStateTests {
     private func setLevel(_ level: Int, of id: String, in game: DungeonGame) throws {
         let index = try #require(game.prestigeUpgrades.firstIndex { $0.id == id })
         game.prestigeUpgrades[index].level = level
+        game.usesCarriedPower = true   // shard upgrades do nothing on a journey
     }
 
     /// A hero who just died on floor 27 with 500 gold unbanked.
@@ -236,7 +197,12 @@ struct SaveStateTests {
     /// the most work a catch-up can ever be, so it prints how long that took.
     private func floorsClimbed(nightWatch: Bool, awayHours: Double, defaults: UserDefaults) throws -> Int {
         defaults.set(nightWatch, forKey: "com.oneMoreFloor.nightWatch")
+        // In Endless, because a journey would stop at the last door (JourneyTests).
+        var record = JourneyRecord()
+        record.unlockEndless()
+        record.save(to: defaults)
         let game = freshGame(defaults)
+        game.startRun(.endless)
         game.heroMaxHp = 1_000_000_000_000
         game.heroHp    = 1_000_000_000_000
         game.heroAtk   = 1_000_000_000_000

@@ -110,7 +110,7 @@ enum Theme {
 
 // MARK: - Overlay card width
 //
-// Pop-up cards (rest site, floor events, game over, raid results…) span the
+// Pop-up cards (floor events, game over, horde results…) span the
 // screen minus a little padding. On a phone that's about 400pt, a nice card.
 // On an iPad it's over 1000pt: one long slab with buttons a foot wide.
 //

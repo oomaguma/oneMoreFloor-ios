@@ -41,8 +41,10 @@ struct OfflineSummary {
     let deepestFloor: Int
     let duration: TimeInterval
     var stoppedByDeath: Bool = false
+    /// The hero climbed all the way to THE LAST FLOOR and is waiting outside.
+    var reachedLastDoor: Bool = false
 
-    var hasContent: Bool { goldEarned > 0 || deaths > 0 }
+    var hasContent: Bool { goldEarned > 0 || deaths > 0 || reachedLastDoor }
 
     var durationString: String {
         let s = Int(duration)
@@ -172,17 +174,31 @@ class DungeonGame {
     // combat and presents the Descend / Rest decision.
     var pendingRestSite: Bool = false
 
-    // Set true when the player launches a Raid from a rest site. Pauses the
-    // dungeon tick loop while RaidView runs the multi-enemy side combat.
-    var isRaidActive: Bool = false
+    /// Has this camp's pot been doubled yet, by an ad or by Remove Ads? It's
+    /// saved with the run: when only the screen remembered, quitting at camp and
+    /// coming straight back offered the same double again.
+    private(set) var isCampPotDoubled: Bool = false
 
-    /// Set when a raid was abandoned by closing the app; GameView shows a one-time
-    /// alert explaining the loss, then clears it.
-    struct AbandonedRaid: Equatable {
-        let blessingsLost: Int
-        let goldLost: Int
-    }
-    var abandonedRaid: AbandonedRaid?
+    /// Doubling stops here: a quadrillion gold. Someone who never rests doubles
+    /// the same pot at every camp, and about 50 of those in a row would run past
+    /// the biggest number an Int can hold, which crashes the app.
+    static let potDoublingCeiling = 1_000_000_000_000_000
+
+    // MARK: - Hordes (rules in Horde/HordeGame.swift)
+    //
+    // Stored here because Swift doesn't allow stored properties in extensions.
+
+    /// Floors until the horde arrives, or nil when it's quiet.
+    var hordeDrums: Int?
+    /// It's here: the stand or hide card is up.
+    var isHordeWaiting = false
+    /// One should start soon, because the player was away for hours.
+    var isHordeDue = false
+    var floorsSinceHorde = 0
+    /// The fight in progress. Saved, so quitting keeps the waves held.
+    var horde: HordeProgress?
+    /// The result card. Not saved: it only shows what was already paid.
+    var hordeOutcome: HordeOutcome?
 
     // Auto-battle: when on, the game loop takes a turn for the player each tick
     // (hands-off grinding). Mirrored from the UI's @AppStorage toggle so the
@@ -229,7 +245,7 @@ class DungeonGame {
     private var guardReduction: Double = 0
 
     var ability: Ability { character.signatureAbility }
-    var canUseAbility: Bool { abilityCooldownRemaining <= 0 && !isGameOver && !pendingRestSite }
+    var canUseAbility: Bool { abilityCooldownRemaining <= 0 && !isGameOver && !pendingRestSite && !isEndingPending }
     var isGuardActive: Bool { guardSecondsRemaining > 0 }
 
     // MARK: - Enemy heavy attacks / dodge (Phase 2b)
@@ -272,6 +288,19 @@ class DungeonGame {
         floor == 10 && deepestFloorEver <= 10
     }
 
+    // MARK: - Unlocking Auto
+    //
+    // AUTO is earned: it opens when the first boss falls. Until then the player
+    // learns to strike, dodge and rest by hand, which is the game AUTO then
+    // plays for them.
+    static let autoUnlockBossFloor = 10
+
+    /// Worked out from the best floor ever, not saved as a flag of its own. That
+    /// way every older save already knows the answer, and a new hero, a prestige
+    /// or a fall can't take AUTO away again. Winning the fight while the app is
+    /// closed counts too. (Progress while away never looks at AUTO.)
+    var isAutoUnlocked: Bool { deepestFloorEver > DungeonGame.autoUnlockBossFloor }
+
     private(set) var characterID: String
     var character: CharacterClass {
         CharacterClass.all.first { $0.id == characterID } ?? .soldier
@@ -283,12 +312,39 @@ class DungeonGame {
     // MARK: - Hall of the Fallen
     /// Every run that ended in death, newest first (see Legacy/HallOfTheFallen.swift).
     private(set) var fallenHeroes: [FallenHero]
+    // MARK: - Journey / Endless (see Journey/)
+    /// A journey ends on THE LAST FLOOR; Endless never does.
+    private(set) var runMode: RunMode = .journey
+    /// Who has finished, and whether Endless is open. Its own storage, so no
+    /// reset can take an ending away.
+    private(set) var journeyRecord: JourneyRecord
+    /// The Keeper has just fallen and the ending is on screen. The run stands
+    /// still until the player picks what's next. Saved, so closing the app
+    /// can't skip an ending.
+    private(set) var isEndingPending = false
+    /// Do shards, shard upgrades and legacy bonuses count in this run? Always in
+    /// Endless. Never on a journey, with one exception: a run that was already
+    /// going when journeys arrived keeps what it started with.
+    var usesCarriedPower = false
+    /// Gold and gear waiting for the next run in Endless (Journey/Vault.swift).
+    private(set) var vault = Vault()
+    /// How often the hero has fallen on this run and got back up. The ending
+    /// brings it up.
+    private(set) var runFalls = 0
+    /// The falls as the ending may tell them, or nil when we don't know. A run
+    /// from before journeys existed may have fallen many times without anyone
+    /// counting. It's the only journey that has carried power, which gives it away.
+    var knownFalls: Int? { runMode == .journey && usesCarriedPower ? nil : runFalls }
+    /// A hero who just retired before the end, for the short goodbye. Not saved:
+    /// it's a moment, and the Hall of the Fallen remembers the rest.
+    var farewell: FallenHero?
+
     /// The bestiary + gear codex. Survives New Hero; saved alongside the run
     /// in `save()` (not on every kill — the offline sim can rack up hundreds).
     private(set) var codex: Codex
     /// Slain enemies piling up in the bottle (Bottle/). Decoration only, and
     /// only visible on an unfolded iPhone Duo, but counted on every device.
-    /// Survives death and prestige; New Hero starts an empty one.
+    /// Survives death, prestige and New Hero; only erasing the save empties it.
     private(set) var slainBottle = SlainBottle()
     /// Full bottles, kept forever (Bottle/Cellar.swift). Survives New Hero;
     /// saved in `save()` alongside the run, so a crash can't lose or repeat one.
@@ -308,6 +364,9 @@ class DungeonGame {
     /// The enemy that killed the hero in the foreground; nil after an offline death.
     private var lastSlayer: String?
 
+    /// Retired heroes are in the Hall too, but they walked out on their own feet.
+    var hasFallenBefore: Bool { fallenHeroes.contains { $0.turnedBack != true } }
+
     /// The memorial entry this death *would* become — shown on the game-over
     /// screen (and its share card) before the player accepts it with RESTART.
     var currentFall: FallenHero? {
@@ -315,23 +374,28 @@ class DungeonGame {
         let anchored = Int(Double(atRiskGold) * soulAnchorFraction)
         return FallenHero(heroName: character.name, characterID: characterID,
                           floor: currentFloor, goldLost: atRiskGold - anchored,
-                          greed: greedMultiplier, slainBy: lastSlayer, date: .now)
+                          greed: greedMultiplier, slainBy: lastSlayer, date: .now,
+                          onLastFloor: isOnLastFloor)
     }
 
+    /// Whose legacy bonuses count in this run. Nobody's, on a journey that
+    /// started from nothing.
+    private var activeLegacyIDs: [String] { usesCarriedPower ? retiredCharacterIDs : [] }
+
     var legacyHpBonus: Int {
-        retiredCharacterIDs.reduce(0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.hp ?? 0) }
+        activeLegacyIDs.reduce(0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.hp ?? 0) }
     }
     var legacyAtkBonus: Int {
-        retiredCharacterIDs.reduce(0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.atk ?? 0) }
+        activeLegacyIDs.reduce(0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.atk ?? 0) }
     }
     var legacyDefBonus: Int {
-        retiredCharacterIDs.reduce(0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.def ?? 0) }
+        activeLegacyIDs.reduce(0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.def ?? 0) }
     }
     var legacyRegenBonus: Int {
-        retiredCharacterIDs.reduce(0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.regen ?? 0) }
+        activeLegacyIDs.reduce(0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.regen ?? 0) }
     }
     var legacyCritBonus: Double {
-        retiredCharacterIDs.reduce(0.0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.critChance ?? 0.0) }
+        activeLegacyIDs.reduce(0.0) { sum, id in sum + (CharacterClass.all.first { c in c.id == id }?.legacyBonus.critChance ?? 0.0) }
     }
     var heroCritChance: Double { character.critChance + legacyCritBonus }
 
@@ -441,7 +505,7 @@ class DungeonGame {
         Zone(id: "sunken",   name: "Sunken City",       shortName: "Sunken",    icon: "water.waves", minFloor: 31, maxFloor: 40),
         Zone(id: "abyss",    name: "The Abyss",         shortName: "Abyss",     icon: "tornado", minFloor: 41, maxFloor: 50),
         Zone(id: "citadel",  name: "Iron Citadel",      shortName: "Citadel",   icon: "building.columns.fill", minFloor: 51, maxFloor: 60),
-        Zone(id: "hellgate", name: "Hell's Gate",       shortName: "Hell Gate", icon: "flame.fill", minFloor: 61, maxFloor: nil),
+        Zone(id: "hellgate", name: "Hell's Gate",       shortName: "Hell Gate", icon: "flame.fill", minFloor: 61, maxFloor: 70),
     ]
 
     /// The ordinary enemies of each level. No one appears in two levels.
@@ -489,16 +553,19 @@ class DungeonGame {
 
     static func isBoss(floor: Int) -> Bool { floor % 10 == 0 }
 
-    static func zone(forFloor floor: Int) -> Zone {
-        zones.last(where: { floor >= $0.minFloor }) ?? zones[0]
+    /// Is there a boss on this floor of *this* run? The same as above, plus the
+    /// Keeper, who only exists on a journey.
+    func isBossFloor(_ floor: Int) -> Bool {
+        DungeonGame.isBoss(floor: floor) || (runMode == .journey && floor == Journey.lastFloor)
     }
 
     // MARK: - Who's on which floor
 
     /// Everyone who can turn up on this floor: just the level's boss on a boss
-    /// floor, and otherwise its whole pool.
-    static func residents(ofFloor floor: Int) -> [EnemyType] {
-        let zoneID = zone(forFloor: floor).id
+    /// floor, the Keeper on THE LAST FLOOR, and otherwise the level's whole pool.
+    static func residents(ofFloor floor: Int, mode: RunMode = .endless) -> [EnemyType] {
+        if mode == .journey && floor == Journey.lastFloor { return [Journey.keeperBody] }
+        let zoneID = Journey.zone(forFloor: floor, mode: mode).id
         if isBoss(floor: floor), let boss = zoneBossEnemies[zoneID] { return [boss] }
         return zoneEnemyPools[zoneID] ?? [.skeleton]
     }
@@ -507,21 +574,25 @@ class DungeonGame {
     /// or someone new if nobody was. Live and offline fights both ask here.
     private func enemyArriving(onFloor floor: Int) -> EnemyType {
         if floor == nextEnemyFloor, let waiting = nextEnemyType { return waiting }
-        return DungeonGame.residents(ofFloor: floor).randomElement()!
+        return DungeonGame.residents(ofFloor: floor, mode: runMode).randomElement()!
     }
 
     /// Picks who waits one floor below `floor`. Already picked? Then it stands,
     /// so reopening the app can't swap the enemy the player was looking at.
+    /// Behind a boss there's nobody, and behind the Keeper there never was.
     private func planNextEnemy(after floor: Int) {
         guard nextEnemyFloor != floor + 1 else { return }
         nextEnemyFloor = floor + 1
-        nextEnemyType  = DungeonGame.isBoss(floor: floor) ? nil : DungeonGame.residents(ofFloor: floor + 1).randomElement()!
+        nextEnemyType  = isBossFloor(floor) ? nil
+            : DungeonGame.residents(ofFloor: floor + 1, mode: runMode).randomElement()!
     }
 
     /// The name on the plate under the waiting enemy. On a boss floor it's the
-    /// next level instead.
+    /// next level instead, or THE LAST FLOOR once that's all there is.
     var nextEnemyLabel: String {
-        nextEnemyType?.name ?? DungeonGame.zone(forFloor: currentFloor + 1).name
+        if let waiting = nextEnemyType { return waiting.name }
+        if runMode == .journey && currentFloor >= Journey.numberedFloors { return Journey.lastFloorName }
+        return Journey.zone(forFloor: currentFloor + 1, mode: runMode).name
     }
     var nextEnemyIsBoss: Bool { nextEnemyType != nil && DungeonGame.isBoss(floor: nextEnemyFloor) }
 
@@ -530,7 +601,8 @@ class DungeonGame {
     // silhouette and a countdown — turns "just another floor" into a build-up.
 
     /// The boss floor at the end of the current zone (10, 20, 30…).
-    var nextBossFloor: Int { ((currentFloor - 1) / 10 + 1) * 10 }
+    /// The Keeper is the only boss without a multiple of 10.
+    var nextBossFloor: Int { isOnLastFloor ? currentFloor : ((currentFloor - 1) / 10 + 1) * 10 }
 
     /// Floors left before the boss. 0 means you're on the boss floor now.
     var floorsUntilBoss: Int { nextBossFloor - currentFloor }
@@ -545,24 +617,32 @@ class DungeonGame {
     /// Not private: shrine prices follow it too (ShrinePrice in FloorEvents.swift).
     var goldMultiplier: Double {
         let runLvl      = upgrades.first(where: { $0.id == "goldmult" })?.level ?? 0
-        let prestigeLvl = prestigeUpgrades.first(where: { $0.id == "goldrush" })?.level ?? 0
+        let prestigeLvl = shardUpgradeLevel("goldrush")
         return 1.0 + Double(runLvl) * 0.10 + Double(prestigeLvl) * 0.15
+    }
+
+    /// The level of a shard upgrade as far as *this run* is concerned. On a
+    /// journey that started from nothing, that's 0, whatever the player owns.
+    /// Every effect of a shard upgrade asks here, so none can sneak through.
+    private func shardUpgradeLevel(_ id: String) -> Int {
+        guard usesCarriedPower else { return 0 }
+        return prestigeUpgrades.first(where: { $0.id == id })?.level ?? 0
     }
 
     // MARK: - New-mechanic prestige bonuses (Phase 2 rework)
 
     /// Soul Anchor: the fraction of the at-risk pot you keep when you fall.
-    private var soulAnchorFraction: Double {
-        Double(prestigeUpgrades.first(where: { $0.id == "soulanchor" })?.level ?? 0) * 0.15
+    var soulAnchorFraction: Double {
+        Double(shardUpgradeLevel("soulanchor")) * 0.15
     }
     /// Avarice: raises the greed ceiling. Public so the descent-bar gauge scales.
     var effectiveGreedCap: Double {
-        DungeonGame.greedCap + Double(prestigeUpgrades.first(where: { $0.id == "avarice" })?.level ?? 0)
+        DungeonGame.greedCap + Double(shardUpgradeLevel("avarice"))
     }
     /// Adrenaline: scales ability cooldowns down (1.0 = unchanged). Also
-    /// handed to RaidScene so the upgrade works in raids too.
+    /// handed to HordeFight so the upgrade works in hordes too.
     var abilityCooldownScale: Double {
-        1.0 - Double(prestigeUpgrades.first(where: { $0.id == "adrenaline" })?.level ?? 0) * 0.10
+        1.0 - Double(shardUpgradeLevel("adrenaline")) * 0.10
     }
 
     // Gold awarded for slaying the enemy on a given floor. This formula used to
@@ -577,34 +657,34 @@ class DungeonGame {
     }
 
     var prestigeThreshold: Int {
-        let hungerLevel = prestigeUpgrades.first(where: { $0.id == "hunger" })?.level ?? 0
+        let hungerLevel = shardUpgradeLevel("hunger")
         return max(1, 5 - hungerLevel * 2)
     }
 
     func effectiveCost(for upgrade: Upgrade) -> Int {
-        let cunningLevel = prestigeUpgrades.first(where: { $0.id == "cunning" })?.level ?? 0
+        let cunningLevel = shardUpgradeLevel("cunning")
         let discount = 1.0 - Double(cunningLevel) * 0.10
         return max(1, Int(Double(upgrade.cost) * discount))
     }
 
     var autoRestartEnabled: Bool {
-        (prestigeUpgrades.first(where: { $0.id == "autorestart" })?.level ?? 0) > 0
+        shardUpgradeLevel("autorestart") > 0
     }
 
     var currentZone: Zone {
-        DungeonGame.zone(forFloor: currentFloor)
+        Journey.zone(forFloor: currentFloor, mode: runMode)
     }
 
-    var currentStageLabel: String { DungeonGame.stageLabel(floor: currentFloor) }
+    var currentStageLabel: String { isOnLastFloor ? "LAST" : DungeonGame.stageLabel(floor: currentFloor) }
 
     var displayIsBoss: Bool {
         guard displayMonsterMaxHp > 0 else { return false }
-        return DungeonGame.isBoss(floor: currentFightFloor)
+        return isBossFloor(currentFightFloor)
     }
 
     var tickInterval: Double {
         let runLvl      = upgrades.first(where: { $0.id == "speed" })?.level ?? 0
-        let prestigeLvl = prestigeUpgrades.first(where: { $0.id == "speed" })?.level ?? 0
+        let prestigeLvl = shardUpgradeLevel("speed")
         return max(0.30, 0.80 - Double(runLvl) * 0.05 - Double(prestigeLvl) * 0.06)
     }
 
@@ -640,6 +720,7 @@ class DungeonGame {
         fallenHeroes = HallOfTheFallen.load(from: defaults)
         codex        = Codex.load(from: defaults)
         cellar       = Cellar.load(from: defaults)
+        journeyRecord = JourneyRecord.load(from: defaults)
         characterID = character.id
         heroMaxHp   = character.baseHP
         heroHp      = character.baseHP
@@ -660,7 +741,7 @@ class DungeonGame {
     }
 
     func tick() {
-        guard !isGameOver else { return }
+        guard !isGameOver, !isEndingPending else { return }
 
         // Ability cooldown and the Shield Wall window count down in real time.
         if abilityCooldownRemaining > 0 { abilityCooldownRemaining = max(0, abilityCooldownRemaining - tickInterval) }
@@ -682,7 +763,7 @@ class DungeonGame {
             // fallenHeroes only grows on RESTART, so "empty" means this is the
             // first death this player has ever had (the FTUE's big moment).
             Analytics.heroDied(floor: currentFloor, deepestEver: deepestFloorEver,
-                               isFirstDeath: fallenHeroes.isEmpty)
+                               isFirstDeath: !hasFallenBefore)
             log("Hero has fallen. Tap Restart to try again.")
             onHeroDeath?()
             return
@@ -706,6 +787,7 @@ class DungeonGame {
         // (a Second Wind revive never reaches here, so it doesn't count).
         if let fall = currentFall {
             fallenHeroes = HallOfTheFallen.record(fall, in: defaults)
+            runFalls += 1
         }
         lastSlayer = nil
         stripActiveEffects()
@@ -726,11 +808,13 @@ class DungeonGame {
         inCombat            = false
         ticksUntilFight     = 3
         isGameOver          = false
+        isEndingPending     = false
         pendingBossVictory  = nil
         pendingZoneUnlock   = nil
         displayMonsterHp    = 0
         displayMonsterMaxHp = 0
         displayMonsterName  = ""
+        clearHorde()
         log("The hero rises again. Descending...")
         checkAndRefreshDailyQuests()
     }
@@ -739,13 +823,46 @@ class DungeonGame {
 
     /// Make camp: bank the at-risk gold (now safe + spendable), heal to full,
     /// and reset greed to 1.0. Safety costs you the greed you'd built up.
+    ///
+    /// Not on THE LAST FLOOR. REST works at any moment, even mid-fight, and a
+    /// full heal on tap would take all the danger out of the Keeper. The camp
+    /// before the door is the exception: that one is the last.
     func rest() {
+        guard canRest else { return }
         gold += atRiskGold
         atRiskGold = 0
         greedMultiplier = 1.0
         heroHp = heroMaxHp
         pendingRestSite = false
         log("⛺ You make camp — gold banked, wounds healed, greed reset.")
+    }
+
+    var canRest: Bool { !isOnLastFloor || pendingRestSite }
+
+    /// A boss fell: stop at the camp behind it. For Remove Ads owners the pot is
+    /// doubled right here, the same deal as their away gold and daily crate.
+    ///
+    /// This lives in the game and not on the camp screen on purpose. A screen can
+    /// appear many times for one camp (a relaunch, an overlay closing), but the
+    /// boss only falls once.
+    func openCamp() {
+        pendingRestSite  = true
+        isCampPotDoubled = false
+        // Read from this game's own storage (the app's is .standard, where
+        // StoreManager records the purchase), so tests can switch it on.
+        if defaults.bool(forKey: StoreManager.removeAdsID) { doubleCampPot() }
+    }
+
+    /// Double the pot, once per camp. It stays at risk: REST banks it, and
+    /// DESCEND carries the doubled pot on into the dark.
+    func doubleCampPot() {
+        guard pendingRestSite, !isCampPotDoubled, atRiskGold > 0 else { return }
+        // Up to the ceiling, and never down to it if the pot is already past.
+        if atRiskGold < DungeonGame.potDoublingCeiling {
+            atRiskGold = min(atRiskGold * 2, DungeonGame.potDoublingCeiling)
+        }
+        isCampPotDoubled = true
+        log("✨ The pot is doubled: \(atRiskGold)g at risk.")
     }
 
     /// Decline the rest site and push deeper. Greed keeps climbing, and so do
@@ -755,178 +872,128 @@ class DungeonGame {
         log("You press deeper into the dark...")
     }
 
-    // MARK: - Raid (side-scrolling multi-enemy combat challenge)
+    // MARK: - The end of a journey, and what comes after
 
-    /// Launch a raid from the current rest site. Clears the rest-site gate and
-    /// hands control to RaidView. The hero carries in their live HP and all
-    /// active blessings — clearing all waves earns soul shards, falling in
-    /// battle strips blessings and forfeits the at-risk gold pot.
-    /// Soul shards a won raid pays out. The single source of truth for both the
-    /// payout and the result screen — they used to disagree (the screen showed
-    /// floor/5, the payout was floor/3), so the player was told the wrong number.
-    /// Greed multiplies it, so a raid launched from a greedy descent pays more —
-    /// raids are part of the push-your-luck loop, not a side activity.
-    var raidShardReward: Int {
-        Int((Double(max(5, currentFloor / 3)) * greedMultiplier).rounded())
+    /// Standing on THE LAST FLOOR (or outside its door).
+    var isOnLastFloor: Bool { runMode == .journey && currentFloor == Journey.lastFloor }
+
+    /// The floor as players should see it: "34", or THE LAST FLOOR.
+    var floorLabel: String { isOnLastFloor ? Journey.lastFloorName : "\(currentFloor)" }
+
+    /// Which room to draw. THE LAST FLOOR is the far end of Hell's Gate, so it
+    /// uses that level's boss room.
+    var sceneryFloor: Int { isOnLastFloor ? Journey.numberedFloors : currentFloor }
+
+    var isEndlessUnlocked: Bool { journeyRecord.endlessUnlocked }
+
+    /// The Keeper is down. Bank everything (there's nobody left to lose it to),
+    /// write the ending into the record, and stop until the player chooses.
+    private func finishJourney() {
+        let earned = goldReward(floor: currentFloor, isBoss: true)
+        gold      += atRiskGold + earned
+        atRiskGold = 0
+        greedMultiplier = 1.0
+        inCombat        = false
+        incomingHeavy   = false
+        clearHorde()
+
+        updateQuestProgress(type: .killAny, value: 1)
+        updateQuestProgress(type: .clearFloors, value: 1)
+        updateQuestProgress(type: .earnGold, value: earned)
+        updateQuestProgress(type: .killBoss, value: 1)
+
+        // The Keeper isn't a monster, only wearing one's body, so there's no
+        // codex entry and nothing for the bottle.
+        let isFirstTime = !journeyRecord.hasFinished(characterID)
+        journeyRecord.finish(characterID, wearing: heroLook)
+        // The hero's legacy bonus, felt from the next run on, like always.
+        if !retiredCharacterIDs.contains(characterID) { retiredCharacterIDs.append(characterID) }
+        isEndingPending = true
+        Analytics.journeyFinished(heroID: characterID, finished: journeyRecord.finishedHeroIDs.count,
+                                  isFirstTime: isFirstTime)
+
+        onGoldEarned?(earned)
+        onMonsterDeath?()
+        displayMonsterHp    = 0
+        displayMonsterMaxHp = 0
+        displayMonsterName  = ""
+        log("The Keeper falls. \(character.name)'s journey is over.")
+        save()   // hours of work: don't trust it to the next floor change
     }
 
-    /// Share of the full reward you keep by escaping after wave 1 / wave 2.
-    /// Escaping keeps your blessings and pot; pressing on risks both for the rest.
-    static let raidEscapeShare: [Int: Double] = [1: 0.25, 2: 0.50]
-
-    /// Soul shards for escaping after `wavesCleared` waves (0 if you can't escape yet).
-    func raidEscapeReward(wavesCleared: Int) -> Int {
-        guard let share = Self.raidEscapeShare[wavesCleared] else { return 0 }
-        return max(1, Int((Double(raidShardReward) * share).rounded()))
+    /// From the ending: keep this hero, their gear and their upgrades, and go on
+    /// past the bottom. Everything in the vault comes along from here.
+    func continueIntoEndless() {
+        guard isEndingPending else { return }
+        isEndingPending = false
+        runMode         = .endless   // floor 71 is an ordinary floor again
+        nextEnemyFloor  = 0
+        if !usesCarriedPower { addCarriedPower() }
+        openVault()
+        heroHp          = heroMaxHp
+        currentFightFloor = 0
+        ticksUntilFight = 3
+        Analytics.runStarted(mode: .endless, heroID: characterID, floor: currentFloor)
+        log("There is always one more floor...")
+        save()
     }
 
-    // MARK: - Raid danger (briefing)
-
-    /// How a raid stacks up against the hero *on auto-attack*, for the briefing
-    /// card. A rough closed-form estimate (Tools/raid_balance_sim.py is the
-    /// careful version): damage the hero would take killing each wave's enemies
-    /// one by one, minus breather heals, compared to current HP.
-    enum RaidDanger: String {
-        case low = "LOW", moderate = "MODERATE", high = "HIGH", deadly = "DEADLY"
+    /// Give up the current run and start again from floor 1, on a journey or in
+    /// Endless. A journey starts from nothing and puts everything in the vault;
+    /// Endless takes everything out. Either way the pot is lost, like in a RESTART.
+    func startRun(_ mode: RunMode) {
+        guard mode == .journey || isEndlessUnlocked else { return }
+        restart()          // first, so a fall is recorded in the mode it happened in
+        if runMode == .endless && mode == .endless { save(); return }   // nothing to pack or unpack
+        // Leaving a journey for Endless: its gold comes along, like its gear.
+        if runMode == .journey && mode == .endless { vault.store(gold: gold, gear: []) }
+        runMode = mode
+        resetRunState()
+        Analytics.runStarted(mode: mode, heroID: characterID, floor: 1)
+        save()
     }
 
-    var raidDangerRatio: Double {
-        let zoneID = currentZone.id
-        let pool   = DungeonGame.zoneEnemyPools[zoneID] ?? [.skeleton]
-        let floor  = currentFloor
-        // Average raid-scaled enemy for this zone and floor.
-        let avgHp  = Double(pool.map { RaidScene.raidScaled($0.scaledHp(floor: floor, isBoss: false),  by: RaidScene.enemyHpScale) }.reduce(0, +)) / Double(pool.count)
-        let avgAtk = Double(pool.map { RaidScene.raidScaled($0.scaledAtk(floor: floor, isBoss: false), by: RaidScene.enemyAtkScale) }.reduce(0, +)) / Double(pool.count)
-        let atk    = Double(max(1, heroAtk))
-        let killTime = (avgHp / atk).rounded(.up) * 0.9                // auto swing every 0.9s
-        let enemyDps = max(1, avgAtk - Double(heroDef)) / 1.6           // each living enemy
-        var damage = 0.0
-        for wave in 1...3 {
-            let n = Double(RaidScene.enemyCount(wave: wave))
-            damage += enemyDps * killTime * n * (n + 1) / 2              // enemies fall one at a time
+    /// A save from before journeys existed. Nobody loses their place:
+    ///   • up to floor 71, the run becomes that hero's journey
+    ///   • deeper than that, it becomes an Endless run, and the hero has clearly
+    ///     been past the end, so they get their ending
+    /// `deepestFloor` starts over with every hero, so it speaks for this one.
+    /// `deepestFloorEver` is shared by all of them, so it can only open Endless.
+    private func adoptPreJourneyRun() {
+        runMode = currentFloor > Journey.lastFloor ? .endless : .journey
+        if max(currentFloor, deepestFloor) > Journey.lastFloor {
+            journeyRecord.finish(characterID)
         }
-        damage -= 2 * Double(RaidScene.raidScaled(heroMaxHp, by: RaidScene.breatherHealFraction))
-        return max(0, damage) / Double(max(1, heroHp))
-    }
-
-    var raidDanger: RaidDanger {
-        switch raidDangerRatio {
-        case ..<0.6: return .low
-        case ..<1.0: return .moderate
-        case ..<1.6: return .high
-        default:     return .deadly
+        // An ending comes with that hero's legacy bonus. That includes heroes
+        // the record found in the Hall of the Fallen (see JourneyRecord.load).
+        for id in journeyRecord.finishedHeroIDs where !retiredCharacterIDs.contains(id) {
+            retiredCharacterIDs.append(id)
         }
+        if deepestFloorEver > Journey.numberedFloors { journeyRecord.unlockEndless() }
+        // An ordinary monster can't stand in for the Keeper. Let them walk in.
+        if isOnLastFloor && inCombat { inCombat = false; ticksUntilFight = 3 }
     }
-
-    // MARK: - Raid outcome
-
-    /// How the last raid ended, for RaidView's result screen. The raid is
-    /// resolved (rewards paid / penalties applied) the moment it ends — not when
-    /// the player taps Continue — so closing the app on the result screen can't
-    /// be mistaken for abandoning a raid. Not saved: it's display-only.
-    struct RaidOutcome: Equatable {
-        enum Kind: Equatable { case cleared, escaped(afterWave: Int), lost }
-        let kind: Kind
-        let shards: Int
-        let loot: Equipment?
-        let blessingsLost: Int
-        let goldLost: Int
-    }
-    var raidOutcome: RaidOutcome?
-
-    /// True while RaidView should be on screen: the raid itself, then its result.
-    var isRaidScreenUp: Bool { isRaidActive || raidOutcome != nil }
-
-    func dismissRaidOutcome() { raidOutcome = nil }
 
     /// Blessing special effects, summed across stacks. Used by dungeon combat and
-    /// handed to RaidScene, so "carry your blessings into the raid" covers more
-    /// than flat stat mods. Formulas live in `BlessingCombat`.
+    /// handed to HordeFight, so blessings work in a horde too. Formulas live in `BlessingCombat`.
     var splashFraction:   Double { activeEffects.reduce(0.0) { $0 + $1.splashDamagePercent } }
     var thornsFraction:   Double { activeEffects.reduce(0.0) { $0 + $1.thornsDamagePercent } }
     var killHealFraction: Double { activeEffects.reduce(0.0) { $0 + $1.onKillHealPercent } }
-
-    func launchRaid() {
-        pendingRestSite = false
-        isRaidActive = true
-        log("⚔️ Into the RAID — blessings and gold ride on this...")
-    }
-
-    /// Resolve the raid. Called by RaidView after all waves are cleared (success)
-    /// or the hero falls (failure). Returns control to the dungeon loop.
-    /// `heroHpAfterRaid` is the HP the hero walked out with — on a win, damage
-    /// taken in the raid now sticks (before, a win quietly restored pre-raid HP).
-    func completeRaid(success: Bool, heroHpAfterRaid: Int) {
-        isRaidActive = false
-        if success {
-            heroHp = max(1, min(heroMaxHp, heroHpAfterRaid))
-            let earned = raidShardReward
-            soulShards += earned
-            // A full clear also drops boss-tier loot (Uncommon or better), with
-            // greed improving the odds like any other drop.
-            let loot = EquipmentDrop.rollBoss(floor: currentFloor, luck: greedMultiplier)
-            if let loot { receiveDrop(loot) }
-            raidOutcome = RaidOutcome(kind: .cleared, shards: earned, loot: loot,
-                                      blessingsLost: 0, goldLost: 0)
-            log("🏆 RAID COMPLETE — +\(earned) Soul Shard\(earned == 1 ? "" : "s")!")
-            Analytics.raidEnded(outcome: "cleared", wave: 0, floor: currentFloor, shards: earned,
-                                blessings: activeEffects.filter { $0.isBlessing }.count)
-        } else {
-            let blessingCount = activeEffects.filter { $0.isBlessing }.count
-            let goldLost      = atRiskGold
-            stripBlessings()
-            atRiskGold = 0
-            // Hero exits gravely wounded — alive but weakened by the defeat.
-            heroHp = max(1, heroMaxHp / 3)
-            raidOutcome = RaidOutcome(kind: .lost, shards: 0, loot: nil,
-                                      blessingsLost: blessingCount, goldLost: goldLost)
-            Analytics.raidEnded(outcome: "lost", wave: 0, floor: currentFloor, shards: 0,
-                                blessings: blessingCount)
-            log("💀 RAID FAILED — \(blessingCount) blessing\(blessingCount == 1 ? "" : "s") lost, \(goldLost)g forfeit.")
-        }
-    }
-
-    /// Cash out between waves: take a share of the shards and walk away with your
-    /// blessings and pot intact. The raid's own push-your-luck decision.
-    func escapeRaid(wavesCleared: Int, heroHpAfterRaid: Int) {
-        guard isRaidActive else { return }
-        isRaidActive = false
-        heroHp = max(1, min(heroMaxHp, heroHpAfterRaid))
-        let earned = raidEscapeReward(wavesCleared: wavesCleared)
-        soulShards += earned
-        raidOutcome = RaidOutcome(kind: .escaped(afterWave: wavesCleared), shards: earned, loot: nil,
-                                  blessingsLost: 0, goldLost: 0)
-        Analytics.raidEnded(outcome: "escaped", wave: wavesCleared, floor: currentFloor, shards: earned,
-                            blessings: activeEffects.filter { $0.isBlessing }.count)
-        log("🏃 Escaped the raid after wave \(wavesCleared) — +\(earned) Soul Shard\(earned == 1 ? "" : "s").")
-    }
-
-    /// Reverse and remove all blessing-type active effects. Curses stay since
-    /// their negative effects were already applied and should persist.
-    private func stripBlessings() {
-        for effect in activeEffects where effect.isBlessing {
-            heroAtk   = max(1, heroAtk   - effect.atkMod)
-            heroDef   = max(0, heroDef   - effect.defMod)
-            heroMaxHp = max(1, heroMaxHp - effect.maxHpMod)
-            heroRegen = max(0, heroRegen - effect.regenMod)
-        }
-        heroHp = min(heroHp, heroMaxHp)
-        activeEffects.removeAll { $0.isBlessing }
-    }
 
     private func spawnMonster() {
         let f      = currentFloor
         currentFightFloor = f
         incomingHeavy = false   // a fresh enemy starts clean, not mid-telegraph
-        let isBoss = DungeonGame.isBoss(floor: f)
+        let isBoss = isBossFloor(f)
 
-        let enemy  = enemyArriving(onFloor: f)
+        let enemy    = enemyArriving(onFloor: f)
+        let strength = Journey.strength(of: enemy, floor: f, isBoss: isBoss)
         planNextEnemy(after: f)
 
         currentEnemyType = enemy
-        monsterName      = enemy.name
-        monsterMaxHp     = enemy.scaledHp(floor: f, isBoss: isBoss)
-        monsterAtk       = enemy.scaledAtk(floor: f, isBoss: isBoss)
+        monsterName      = isOnLastFloor ? Journey.keeperName : enemy.name
+        monsterMaxHp     = strength.scaledHp(floor: f, isBoss: isBoss)
+        monsterAtk       = strength.scaledAtk(floor: f, isBoss: isBoss)
         // Phase 2c: a boss gets its zone's signature gimmick; normal enemies none.
         bossGimmick         = isBoss ? DungeonGame.bossGimmick(forZone: currentZone.id) : .none
         // The very first boss a player meets is softened (see firstBossHpScale).
@@ -946,7 +1013,7 @@ class DungeonGame {
         displayMonsterName  = monsterName
         onMonsterSpawn?(enemy)
         if isBoss {
-            log("⚔ BOSS \(DungeonGame.stageLabel(floor: f)): \(monsterName) [\(monsterHp) hp] — Defeat for rewards!")
+            log("⚔ BOSS \(currentStageLabel): \(monsterName) [\(monsterHp) hp] — Defeat for rewards!")
         } else {
             log("Stage \(DungeonGame.stageLabel(floor: f)): \(monsterName) [\(monsterHp) hp] appears!")
         }
@@ -975,7 +1042,10 @@ class DungeonGame {
             log("💢 \(monsterName) is ENRAGED!")
         }
 
-        if monsterHp <= 0 {
+        if monsterHp <= 0 && isOnLastFloor {
+            if isCrit { onHeroCrit?(heroDmg) } else { onMonsterDamageTaken?(heroDmg) }
+            finishJourney()
+        } else if monsterHp <= 0 {
             let killedOnFloor = currentFloor
             let isBossKill    = DungeonGame.isBoss(floor: killedOnFloor)
             recordKill(isBoss: isBossKill)
@@ -993,6 +1063,7 @@ class DungeonGame {
             // Boss floors hand out a rest-site decision (below) instead of a
             // random floor event, so only roll an event on non-boss floors.
             if !isBossKill { checkForFloorEvent() }
+            hordeFloorCleared()
             if currentFloor > deepestFloor {
                 deepestFloor = currentFloor
                 if deepestFloor > 1 && deepestFloor % 5 == 0 {
@@ -1045,7 +1116,7 @@ class DungeonGame {
             }
 
             if isBossKill {
-                let killedZone = DungeonGame.zones.last(where: { killedOnFloor >= $0.minFloor }) ?? DungeonGame.zones[0]
+                let killedZone = Journey.zone(forFloor: killedOnFloor, mode: runMode)
                 pendingBossVictory = BossVictory(
                     stageLabel: DungeonGame.stageLabel(floor: killedOnFloor),
                     zoneName:   killedZone.name,
@@ -1058,7 +1129,7 @@ class DungeonGame {
                     ? "⚡ CRITICAL BLOW! BOSS DEFEATED! +\(earned)g  |  Stage -> \(DungeonGame.stageLabel(floor: currentFloor))"
                     : "⚔ BOSS DEFEATED! +\(earned)g  |  Stage -> \(DungeonGame.stageLabel(floor: currentFloor))")
                 // Reaching a boss clears a rest site — pause for the Descend / Rest choice.
-                pendingRestSite = true
+                openCamp()
                 if let drop = EquipmentDrop.rollBoss(floor: killedOnFloor, luck: greedMultiplier) { receiveDrop(drop) }
             } else {
                 log(isCrit
@@ -1119,7 +1190,7 @@ class DungeonGame {
 
         // Phase 2c: on a cadence, a boss spends its turn on its gimmick instead
         // of attacking. (Enrage is passive — handled in the damage code.)
-        if DungeonGame.isBoss(floor: currentFightFloor) {
+        if isBossFloor(currentFightFloor) {
             bossTurnCount += 1
             if bossGimmick == .shield, bossTurnCount % DungeonGame.shieldEveryTurns == 0 {
                 bossShieldHits = DungeonGame.shieldHits
@@ -1135,7 +1206,7 @@ class DungeonGame {
             }
         }
 
-        let heavyChance = DungeonGame.isBoss(floor: currentFightFloor)
+        let heavyChance = isBossFloor(currentFightFloor)
             ? DungeonGame.heavyChanceBoss : DungeonGame.heavyChanceNormal
         if DungeonGame.heaviesAllowed(tutorialStep: TutorialStep.current),
            Double.random(in: 0...1) < heavyChance {
@@ -1222,16 +1293,80 @@ class DungeonGame {
         }
     }
 
+    // MARK: Buying gold upgrades
+    //
+    // Buying is split in two: `buyUpgradeLevel` changes the hero, and
+    // `reportUpgrade` tells the rest of the world. A tap does both. A hold
+    // buys up to 20 levels a second, so it reports once at the end; otherwise
+    // one long press would flood PostHog and push everything else out of the
+    // 60-line combat log.
+
+    /// A single tap: one level, reported right away.
     @discardableResult
     func buyUpgrade(id: String) -> Bool {
+        guard buyUpgradeLevel(id: id) else { return false }
+        reportUpgrade(id: id, levels: 1)
+        return true
+    }
+
+    /// Several levels in one go (the VoiceOver actions). Stops early when the
+    /// gold runs out. Returns how many it bought.
+    @discardableResult
+    func buyUpgrades(id: String, upTo limit: Int) -> Int {
+        var bought = 0
+        while bought < limit, buyUpgradeLevel(id: id) { bought += 1 }
+        if bought > 0 { reportUpgrade(id: id, levels: bought) }
+        return bought
+    }
+
+    /// How many levels the banked gold covers right now, and their total price.
+    /// Walks up the real prices one by one, because each level costs more than
+    /// the last and Cunning Mind's discount rounds every price separately.
+    func affordableLevels(id: String, limit: Int = .max) -> (levels: Int, cost: Int) {
+        guard var upgrade = upgrades.first(where: { $0.id == id }) else { return (0, 0) }
+        var levels = 0
+        var total = 0
+        while levels < limit {
+            let next = effectiveCost(for: upgrade)
+            guard total + next <= gold else { break }
+            total += next
+            levels += 1
+            upgrade.level += 1
+        }
+        return (levels, total)
+    }
+
+    /// Pays for one level and applies its stat. Says nothing to anyone:
+    /// whoever calls this must call `reportUpgrade` when they're done.
+    func buyUpgradeLevel(id: String) -> Bool {
         guard let i = upgrades.firstIndex(where: { $0.id == id }) else { return false }
         let cost = effectiveCost(for: upgrades[i])
         guard gold >= cost else { return false }
 
         gold -= cost
         upgrades[i].level += 1
-        let lvl = upgrades[i].level
-        Analytics.upgradePurchased(id: id, name: upgrades[i].name, newLevel: lvl)
+
+        switch id {
+        case "atk":
+            heroAtk += 1
+        case "def":
+            heroDef += 1
+        case "maxhp":
+            heroMaxHp += 10
+            heroHp = min(heroHp + 10, heroMaxHp)
+        case "regen":
+            heroRegen += 1
+        default:
+            break   // gold and speed are read from the level itself
+        }
+        return true
+    }
+
+    /// One analytics event and one combat-log line for `levels` new levels.
+    func reportUpgrade(id: String, levels: Int) {
+        guard levels > 0, let upgrade = upgrades.first(where: { $0.id == id }) else { return }
+        let lvl = upgrade.level
+        Analytics.upgradePurchased(id: id, name: upgrade.name, newLevel: lvl, levelsBought: levels)
         // FTUE funnel: the first upgrade this install ever buys. Did the
         // "spend your gold" hint land, and how deep were they when it did?
         if !defaults.bool(forKey: DungeonGame.firstUpgradeLoggedKey) {
@@ -1240,27 +1375,14 @@ class DungeonGame {
         }
 
         switch id {
-        case "atk":
-            heroAtk += 1
-            log("Blade honed -> ATK \(heroAtk)")
-        case "def":
-            heroDef += 1
-            log("Armor forged -> DEF \(heroDef)")
-        case "maxhp":
-            heroMaxHp += 10
-            heroHp = min(heroHp + 10, heroMaxHp)
-            log("Body fortified -> MaxHP \(heroMaxHp)")
-        case "regen":
-            heroRegen += 1
-            log("Mind honed -> Regen \(heroRegen)/s")
-        case "goldmult":
-            log("Eye trained -> Gold +\(lvl * 10)%")
-        case "speed":
-            log("Strikes quickened -> Speed +\(lvl * 5)%")
-        default:
-            break
+        case "atk":      log("Blade honed -> ATK \(heroAtk)")
+        case "def":      log("Armor forged -> DEF \(heroDef)")
+        case "maxhp":    log("Body fortified -> MaxHP \(heroMaxHp)")
+        case "regen":    log("Mind honed -> Regen \(heroRegen)/s")
+        case "goldmult": log("Eye trained -> Gold +\(lvl * 10)%")
+        case "speed":    log("Strikes quickened -> Speed +\(lvl * 5)%")
+        default:         break
         }
-        return true
     }
 
     @discardableResult
@@ -1283,12 +1405,22 @@ class DungeonGame {
     func prestige(switchingTo newCharacter: CharacterClass? = nil) {
         guard canPrestige() else { return }
 
-        // Handle dynasty retirement: earn each character's legacy bonus once
+        // Retiring used to hand out the hero's legacy bonus too, from as early
+        // as floor 5. That bonus is now the reward for finishing the hero's
+        // journey (finishJourney). Bonuses claimed the old way are kept.
         if let newChar = newCharacter {
-            if !retiredCharacterIDs.contains(characterID) {
-                retiredCharacterIDs.append(characterID)
+            // Leaving before the end: no ending and no legacy bonus, but they
+            // do get a goodbye and a place in the Hall. (Finished heroes have
+            // had their ending.)
+            if !isEndingPending {
+                let leaving = FallenHero(heroName: character.name, characterID: characterID,
+                                         floor: currentFloor, goldLost: atRiskGold,
+                                         greed: greedMultiplier, slainBy: nil, date: .now,
+                                         onLastFloor: isOnLastFloor, turnedBack: true, look: heroLook)
+                fallenHeroes = HallOfTheFallen.record(leaving, in: defaults)
+                farewell = leaving
             }
-            characterID = newChar.id
+            beginStory(of: newChar)
         }
 
         let earned = prestigeShardValue()
@@ -1316,15 +1448,33 @@ class DungeonGame {
 
     /// Swap the active hero without requiring a prestige-eligible run. Unlike
     /// `prestige(switchingTo:)`, this grants no soul shards, doesn't count as
-    /// a prestige, and doesn't add a dynasty legacy bonus — it's a free,
+    /// a prestige, and doesn't add a legacy bonus — it's a free,
     /// anytime convenience. Every piece of account-wide progress (soul
     /// shards, prestige upgrades, deepest floor ever, total prestiges,
     /// legacy bonuses, equipped gear, and inventory) survives untouched;
     /// only the current run resets, same as `restart()`.
+    ///
+    /// One exception: a hero who has just finished their journey has earned
+    /// that run's soul shards, so leaving the ending this way still pays them.
     func changeCharacter(to newCharacter: CharacterClass) {
-        characterID = newCharacter.id
+        if isEndingPending && canPrestige() {
+            prestige(switchingTo: newCharacter)
+            return
+        }
+        beginStory(of: newCharacter)
         log("Hero swapped to \(newCharacter.name). Resetting run...")
         resetRunState()
+    }
+
+    /// A new hero always starts with their own journey, whatever the last one
+    /// was doing.
+    private func beginStory(of newCharacter: CharacterClass) {
+        if !journeyRecord.finishedHeroIDs.isEmpty && newCharacter.id != characterID {
+            Analytics.heroStartedAfterEnding(heroID: newCharacter.id,
+                                             finished: journeyRecord.finishedHeroIDs.count)
+        }
+        characterID = newCharacter.id
+        runMode     = .journey
     }
 
     /// Resets the current run to a fresh start for whichever character is
@@ -1333,11 +1483,13 @@ class DungeonGame {
     /// equipped gear. Shared by `prestige(switchingTo:)` and
     /// `changeCharacter(to:)` — the two paths that swap the active hero.
     private func resetRunState() {
+        clearHorde()
         activeEffects      = []
         pendingFloorEvent  = nil
         atRiskGold         = 0
         greedMultiplier    = 1.0
         pendingRestSite    = false
+        isEndingPending    = false
         abilityCooldownRemaining = 0
         guardSecondsRemaining    = 0
         incomingHeavy            = false
@@ -1350,27 +1502,34 @@ class DungeonGame {
         pendingZoneUnlock  = nil
         ticksUntilFight    = 3
         upgrades           = upgrades.map { var u = $0; u.level = 0; return u }
+        nextEnemyFloor     = 0
+        runFalls           = 0
 
-        let warchestLevel     = prestigeUpgrades.first(where: { $0.id == "warchest" })?.level     ?? 0
-        let constitutionLevel = prestigeUpgrades.first(where: { $0.id == "constitution" })?.level ?? 0
-        let veteranLevel      = prestigeUpgrades.first(where: { $0.id == "veteran" })?.level      ?? 0
-
-        gold      = warchestLevel * 50
-        heroMaxHp = character.baseHP  + soulShards * 5 + constitutionLevel * 20 + legacyHpBonus
-        heroAtk   = character.baseATK + soulShards / 2 + legacyAtkBonus
-        heroDef   = character.baseDEF + legacyDefBonus
-        heroRegen = character.baseRegen + veteranLevel + legacyRegenBonus
-        for item in equippedItems.values {
-            heroAtk   += item.atkBonus
-            heroDef   += item.defBonus
-            heroMaxHp += item.hpBonus
-            heroRegen += item.regenBonus
-        }
-        // Re-apply set bonus from scratch
+        // Just the hero, first: no gear on, no bonuses.
+        let wornGear = Array(equippedItems.values)
+        equippedItems   = [:]
         appliedSetBonus = nil
-        if let bonus = equippedSetBonusRarity {
-            applySetBonusStats(bonus)
-            appliedSetBonus = bonus
+        heroMaxHp = character.baseHP
+        heroAtk   = character.baseATK
+        heroDef   = character.baseDEF
+        heroRegen = character.baseRegen
+
+        if runMode == .journey {
+            // Everything else goes into the vault, and off they go.
+            vault.store(gold: gold, gear: wornGear + inventory)
+            gold             = 0
+            inventory        = []
+            usableItems      = []
+            dismissDrop()
+            usesCarriedPower = false
+        } else {
+            gold = 0
+            // Put the same gear back on. (Not with equip(), which would log and
+            // report every piece as if it were new.)
+            for item in wornGear { equippedItems[item.slot.rawValue] = item; applyBonuses(of: item) }
+            updateSetBonus()
+            addCarriedPower()
+            openVault()
         }
         heroHp = heroMaxHp
         displayMonsterHp    = 0
@@ -1379,8 +1538,42 @@ class DungeonGame {
 
         var bonusParts = ["ATK \(heroAtk)", "MaxHP \(heroMaxHp)"]
         if heroRegen > 0 { bonusParts.append("Regen \(heroRegen)/s") }
-        if !retiredCharacterIDs.isEmpty { bonusParts.append("Legacy ×\(retiredCharacterIDs.count)") }
+        if !activeLegacyIDs.isEmpty { bonusParts.append("Legacy ×\(activeLegacyIDs.count)") }
         log("Bonuses: \(bonusParts.joined(separator: ", "))")
+    }
+
+    /// What shards and legacies are worth, added to the hero of this run.
+    private func addCarriedPower() {
+        usesCarriedPower = true
+        heroMaxHp += soulShards * 5 + shardUpgradeLevel("constitution") * 20 + legacyHpBonus
+        heroAtk   += soulShards / 2 + legacyAtkBonus
+        heroDef   += legacyDefBonus
+        heroRegen += shardUpgradeLevel("veteran") + legacyRegenBonus
+        gold      += shardUpgradeLevel("warchest") * 50
+    }
+
+    /// Endless: everything comes back out of the vault. The best gear goes on
+    /// and the rest goes in the bag.
+    ///
+    /// The bag may end up over its limit, because throwing gear away here would
+    /// break the promise that nothing is lost. So this doesn't use equip(), which
+    /// drops the oldest piece from a full bag. The weakest go in first: once new
+    /// loot starts pushing old pieces out, they're the ones to go.
+    private func openVault() {
+        guard !vault.isEmpty else { return }   // nothing new, so leave their outfit alone
+        let stored = vault.takeAll()
+        gold += stored.gold
+        inventory = (inventory + stored.gear).sorted { itemScore($0) < itemScore($1) }
+        for slot in EquipmentSlot.allCases {
+            let worn = equippedItems[slot.rawValue]
+            guard let best = inventory.last(where: { $0.slot == slot }),
+                  itemScore(best) > (worn.map(itemScore) ?? -1) else { continue }
+            inventory.removeAll { $0.id == best.id }
+            if let worn { stripBonuses(of: worn); inventory.append(worn) }
+            equippedItems[slot.rawValue] = best
+            applyBonuses(of: best)
+        }
+        updateSetBonus()
     }
 
     func revive() {
@@ -1397,17 +1590,34 @@ class DungeonGame {
     }
 
     func immediateSpawn() {
-        guard !inCombat && !isGameOver else { return }
+        guard !inCombat && !isGameOver && !isEndingPending else { return }
         spawnMonster()
     }
 
     #if DEBUG
     /// Respawns until this enemy turns up (-debugEnemy). The hero must already
     /// be on a floor where it lives. In this file because `spawnMonster` is private.
-    func debugSpawn(_ id: String) {
+    /// `weak` leaves it on its last hit point (-debugWeak).
+    func debugSpawn(_ id: String, weak: Bool = false) {
         // Forget who was waiting here, or they'd be the one to turn up every time.
         nextEnemyFloor = 0
         repeat { spawnMonster() } while currentEnemyType?.id != id
+        if weak { monsterHp = 1; displayMonsterHp = 1 }
+    }
+
+    /// -debugEnemy keeper: straight to THE LAST FLOOR.
+    func debugMeetKeeper(weak: Bool) {
+        runMode          = .journey
+        isEndingPending  = false
+        currentFloor     = Journey.lastFloor
+        deepestFloor     = max(deepestFloor, currentFloor)
+        deepestFloorEver = max(deepestFloorEver, currentFloor)
+        heroHp           = heroMaxHp
+        isGameOver       = false
+        pendingRestSite  = false
+        nextEnemyFloor   = 0
+        spawnMonster()
+        if weak { monsterHp = 1; displayMonsterHp = 1 }
     }
     #endif
 
@@ -1754,11 +1964,23 @@ class DungeonGame {
         codex.recordKill(enemyID: enemy.id, bossOfZone: isBoss ? currentZone.id : nil)
     }
 
+    /// An enemy killed in a horde. It counts exactly like any other: the codex, the
+    /// bottle and today's quests.
+    func recordHordeKill(_ enemyID: String, isBoss: Bool) {
+        bottle(enemyID, isBoss: isBoss, floor: currentFloor)
+        codex.recordKill(enemyID: enemyID, bossOfZone: isBoss ? currentZone.id : nil)
+        updateQuestProgress(type: .killAny, value: 1)
+        if isBoss { updateQuestProgress(type: .killBoss, value: 1) }
+    }
+
+    func recordBestHorde(_ waves: Int) { codex.recordHorde(waves: waves, zone: currentZone.id) }
+
     /// One enemy into the bottle. If that fills it, off it goes to the cellar.
-    private func bottle(_ enemyID: String, isBoss: Bool, floor: Int) {
+    func bottle(_ enemyID: String, isBoss: Bool, floor: Int) {
         guard let sealed = slainBottle.add(enemyID, isBoss: isBoss, floor: floor) else { return }
+        // Said nowhere on purpose: players can't see the cellar anymore
+        // (hidden since 2.1.0), so a "bottle full" line would only confuse them.
         cellar.store(sealed)
-        log("Bottle No. \(cellar.totalFilled) is full. It's in the cellar.")
     }
 
     func dismissBlessing() { pendingBlessing = nil }
@@ -1787,7 +2009,7 @@ class DungeonGame {
     /// Not private only so DEBUG launch shortcuts can hand out drops.
     func receiveDrop(_ item: Equipment, fromChest: Bool = false) {
         codex.recordGear(item)   // found counts, even if it's auto-sold below
-        let autoSellLevel = prestigeUpgrades.first(where: { $0.id == "autosell" })?.level ?? 0
+        let autoSellLevel = shardUpgradeLevel("autosell")
         if autoSellLevel > 0,
            let itemIdx      = ItemRarity.allCases.firstIndex(of: item.rarity),
            itemIdx <= autoSellLevel - 1 {
@@ -1968,7 +2190,7 @@ class DungeonGame {
         dailyCompletionBonusClaimed = false
     }
 
-    private func updateQuestProgress(type: DailyQuestType, value: Int) {
+    func updateQuestProgress(type: DailyQuestType, value: Int) {
         for i in dailyQuests.indices {
             guard dailyQuests[i].type == type, !dailyQuests[i].claimed else { continue }
             switch type {
@@ -2026,6 +2248,11 @@ class DungeonGame {
         25 + 5 * max(1, deepestFloorEver)
     }
 
+    /// How deep the crate thinks the player has been. A hero who started from
+    /// nothing gets a crate sized for their own climb: one sized for floor 190
+    /// would hand them most of their early upgrades on day one.
+    var supplyCrateFloor: Int { usesCarriedPower ? deepestFloorEver : deepestFloor }
+
     /// True when the crate hasn't been claimed on `today` (a yyyy-MM-dd key).
     static func canClaimSupplyCrate(lastClaimedDay: String?, today: String) -> Bool {
         lastClaimedDay != today
@@ -2048,7 +2275,7 @@ class DungeonGame {
     @discardableResult
     func claimSupplyCrate() -> Int? {
         guard canClaimSupplyCrate else { return nil }
-        let amount = DungeonGame.supplyCrateGold(deepestFloorEver: deepestFloorEver)
+        let amount = DungeonGame.supplyCrateGold(deepestFloorEver: supplyCrateFloor)
         defaults.set(DungeonGame.todayDateKey(), forKey: DungeonGame.supplyCrateDayKey)
         defaults.set(amount, forKey: DungeonGame.supplyCrateGoldKey)
         supplyCrateRevision += 1
@@ -2078,7 +2305,7 @@ class DungeonGame {
     /// before this key existed has none stored (0), so fall back to today's size.
     var supplyCrateBonusGold: Int {
         let stored = defaults.integer(forKey: DungeonGame.supplyCrateGoldKey)
-        return stored > 0 ? stored : DungeonGame.supplyCrateGold(deepestFloorEver: deepestFloorEver)
+        return stored > 0 ? stored : DungeonGame.supplyCrateGold(deepestFloorEver: supplyCrateFloor)
     }
 
     /// The player watched the ad: add today's crate gold again, once.
@@ -2131,9 +2358,10 @@ class DungeonGame {
         var greedMultiplier: Double?
         var atRiskGold: Int?
         // v10 additions (optional for backwards compatibility): mid-decision
-        // state, so quitting can't skip a rest-site choice or escape a raid.
+        // state, so quitting can't skip a rest-site choice. (Saves from before
+        // hordes also have isRaidActive here. It's ignored: a raid left open by
+        // the update simply never happened, and costs nothing.)
         var pendingRestSite: Bool?
-        var isRaidActive: Bool?
         // v11: who killed the hero, so a relaunch on the game-over screen
         // still records "slain by X" in the Hall of the Fallen.
         var lastSlayer: String?
@@ -2142,6 +2370,21 @@ class DungeonGame {
         // v13: who's waiting one floor down (the unfolded Duo shows them).
         var nextEnemyID: String?
         var nextEnemyFloor: Int?
+        // v14: hordes. The drums, the waiting card, and a fight in progress.
+        var hordeDrums: Int?
+        var isHordeWaiting: Bool?
+        var isHordeDue: Bool?
+        var floorsSinceHorde: Int?
+        var horde: HordeProgress?
+        // v15: journeys. A save without these is from before they existed.
+        var runMode: RunMode?
+        var isEndingPending: Bool?
+        var usesCarriedPower: Bool?
+        var vault: Vault?
+        var runFalls: Int?
+        // v16: this camp's pot was already doubled. Missing in older saves,
+        // which reads as "not yet".
+        var isCampPotDoubled: Bool?
     }
 
     private static let saveKey = "dungeonSave_v2"
@@ -2161,6 +2404,7 @@ class DungeonGame {
     func save() {
         codex.save(to: defaults)
         cellar.save(to: defaults)
+        journeyRecord.save(to: defaults)
         let data = SaveData(
             characterID: characterID,
             heroHp: heroHp, heroMaxHp: heroMaxHp, heroAtk: heroAtk,
@@ -2190,11 +2434,21 @@ class DungeonGame {
             greedMultiplier: greedMultiplier,
             atRiskGold: atRiskGold,
             pendingRestSite: pendingRestSite,
-            isRaidActive: isRaidActive,
             lastSlayer: lastSlayer,
             slainBottle: slainBottle,
             nextEnemyID: nextEnemyType?.id,
-            nextEnemyFloor: nextEnemyFloor
+            nextEnemyFloor: nextEnemyFloor,
+            hordeDrums: hordeDrums,
+            isHordeWaiting: isHordeWaiting,
+            isHordeDue: isHordeDue,
+            floorsSinceHorde: floorsSinceHorde,
+            horde: horde,
+            runMode: runMode,
+            isEndingPending: isEndingPending,
+            usesCarriedPower: usesCarriedPower,
+            vault: vault,
+            runFalls: runFalls,
+            isCampPotDoubled: isCampPotDoubled
         )
         if let encoded = try? JSONEncoder().encode(data) {
             defaults.set(encoded, forKey: Self.saveKey)
@@ -2263,17 +2517,31 @@ class DungeonGame {
         greedMultiplier      = data.greedMultiplier      ?? 1.0
         atRiskGold           = data.atRiskGold           ?? 0
         pendingRestSite      = data.pendingRestSite      ?? false
-        isRaidActive         = data.isRaidActive         ?? false
+        isCampPotDoubled     = data.isCampPotDoubled     ?? false
+        hordeDrums           = data.hordeDrums
+        isHordeWaiting       = data.isHordeWaiting       ?? false
+        isHordeDue           = data.isHordeDue           ?? false
+        floorsSinceHorde     = data.floorsSinceHorde     ?? 0
+        horde                = data.horde
         lastSlayer           = data.lastSlayer
         slainBottle          = data.slainBottle          ?? SlainBottle()
 
+        isEndingPending      = data.isEndingPending      ?? false
+        vault                = data.vault                ?? Vault()
+        runFalls             = data.runFalls             ?? 0
+        // A run from before journeys started with everything its player owned,
+        // and it keeps it to the end. Only the next hero starts from nothing.
+        usesCarriedPower     = data.usesCarriedPower     ?? true
+        if let mode = data.runMode { runMode = mode } else { adoptPreJourneyRun() }
+
+        // Who's waiting. (After the mode: it decides who lives where.)
         // An enemy an update has since moved to another level doesn't count, and
         // a save from before v13 has none: either way, pick a fresh one.
         nextEnemyFloor = data.nextEnemyFloor ?? 0
         nextEnemyType  = data.nextEnemyID.flatMap { id in
-            DungeonGame.residents(ofFloor: nextEnemyFloor).first { $0.id == id }
+            DungeonGame.residents(ofFloor: nextEnemyFloor, mode: runMode).first { $0.id == id }
         }
-        if nextEnemyType == nil && !DungeonGame.isBoss(floor: nextEnemyFloor - 1) { nextEnemyFloor = 0 }
+        if nextEnemyType == nil && !isBossFloor(nextEnemyFloor - 1) { nextEnemyFloor = 0 }
         if inCombat { planNextEnemy(after: currentFloor) }
 
         displayMonsterHp    = inCombat ? max(0, monsterHp) : 0
@@ -2329,6 +2597,14 @@ class DungeonGame {
             restart()
         }
 
+        // THE LAST FLOOR waits for the player. Nobody should sleep through their
+        // own ending, so the run is left exactly as it was: the pot, a
+        // half-finished fight with the Keeper, the last camp, or the ending.
+        if isOnLastFloor {
+            return OfflineSummary(goldEarned: 0, deaths: 0, floorsCleared: 0,
+                                 deepestFloor: deepestFloor, duration: elapsed)
+        }
+
         // While away, the hero makes camp: bank at-risk gold and let greed settle
         // back to 1.0. Offline never gambles, so it can't lose your gold to a
         // death you didn't choose. Earnings below accrue straight to banked gold.
@@ -2336,6 +2612,7 @@ class DungeonGame {
         atRiskGold = 0
         greedMultiplier = 1.0
         pendingRestSite = false
+        hordeMissedWhileAway(seconds: elapsed)
 
         // One turn per tickInterval for the whole window, so the most this can
         // ever be is 288,000 (24 hours at the fastest speed, 0.30 s). It used to
@@ -2343,7 +2620,10 @@ class DungeonGame {
         // The free 4 hours is at most 48,000 turns, so it never hit that limit.
         let tickCount = Int(elapsed / tickInterval)
         var goldEarned = 0; var deaths = 0; var floorsCleared = 0
+        // Floors climbed while away count toward the quiet stretch between hordes.
+        defer { floorsSinceHorde += floorsCleared }
         let startDeepest = deepestFloor
+        var reachedLastDoor = false
 
         for _ in 0..<tickCount {
             if heroHp <= 0 {
@@ -2367,13 +2647,20 @@ class DungeonGame {
             } else if inCombat {
                 monsterHp -= max(1, heroAtk)
                 if monsterHp <= 0 {
-                    recordKill(isBoss: DungeonGame.isBoss(floor: currentFloor))
-                    let earned = goldReward(floor: currentFloor, isBoss: DungeonGame.isBoss(floor: currentFloor))
+                    recordKill(isBoss: isBossFloor(currentFloor))
+                    let earned = goldReward(floor: currentFloor, isBoss: isBossFloor(currentFloor))
                     gold += earned; goldEarned += earned
                     inCombat = false; ticksUntilFight = 2
                     currentFloor += 1; floorsCleared += 1
                     deepestFloorEver = max(deepestFloorEver, currentFloor)
                     if currentFloor > deepestFloor { deepestFloor = currentFloor }
+                    if isOnLastFloor {
+                        // As far as they go alone. This is the last camp, so
+                        // they rest up and wait at the door.
+                        heroHp = heroMaxHp
+                        reachedLastDoor = true
+                        break
+                    }
                 } else {
                     heroHp = max(0, heroHp - max(1, monsterAtk - heroDef))
                 }
@@ -2381,13 +2668,14 @@ class DungeonGame {
                 if heroRegen > 0 { heroHp = min(heroMaxHp, heroHp + heroRegen) }
                 ticksUntilFight -= 1
                 if ticksUntilFight <= 0 {
-                    let isBoss = DungeonGame.isBoss(floor: currentFloor)
-                    let enemy  = enemyArriving(onFloor: currentFloor)
+                    let isBoss   = isBossFloor(currentFloor)
+                    let enemy    = enemyArriving(onFloor: currentFloor)
+                    let strength = Journey.strength(of: enemy, floor: currentFloor, isBoss: isBoss)
                     currentEnemyType = enemy
                     monsterName  = enemy.name
-                    monsterMaxHp = enemy.scaledHp(floor: currentFloor, isBoss: isBoss)
+                    monsterMaxHp = strength.scaledHp(floor: currentFloor, isBoss: isBoss)
                     monsterHp    = monsterMaxHp
-                    monsterAtk   = enemy.scaledAtk(floor: currentFloor, isBoss: isBoss)
+                    monsterAtk   = strength.scaledAtk(floor: currentFloor, isBoss: isBoss)
                     inCombat     = true
                 }
             }
@@ -2401,7 +2689,8 @@ class DungeonGame {
         if inCombat { planNextEnemy(after: currentFloor) }
 
         return OfflineSummary(goldEarned: goldEarned, deaths: deaths, floorsCleared: floorsCleared,
-                              deepestFloor: max(startDeepest, deepestFloor), duration: elapsed)
+                              deepestFloor: max(startDeepest, deepestFloor), duration: elapsed,
+                              reachedLastDoor: reachedLastDoor)
     }
 
     /// `adIsShowing`: tapping an ad can open the App Store, so the player can
@@ -2409,32 +2698,21 @@ class DungeonGame {
     func handleForeground(adIsShowing: Bool? = nil) -> OfflineSummary? {
         // nil means "ask the ad manager"; tests pass an answer instead.
         let adIsShowing = adIsShowing ?? AdManager.shared.isShowingAd
-        // Was a raid running in *this* session before we load? True only when the
-        // app was briefly backgrounded mid-raid (RaidView is still on screen).
-        // A fresh launch starts with no live raid, so a saved isRaidActive then
-        // means the app was closed mid-raid.
-        let raidWasLive = isRaidActive
+        // Is a horde on screen right now? Then the app was only in the background,
+        // and the fight carries on. A fresh launch has no fight to go back to.
+        let hordeWasLive = horde != nil
         guard let savedAt = load() else { return nil }
 
-        if isRaidActive && !raidWasLive {
-            // Closed mid-raid (force-quit, or the system killed the app): the raid
-            // counts as lost. Otherwise quitting would be a free escape from a
-            // losing raid with the pot and blessings intact.
-            abandonedRaid = AbandonedRaid(
-                blessingsLost: activeEffects.filter { $0.isBlessing }.count,
-                goldLost: atRiskGold)
-            completeRaid(success: false, heroHpAfterRaid: 0)
-            raidOutcome = nil   // the alert explains it; no result screen to show
-            log("🏳️ Raid abandoned — counted as a loss.")
-        }
+        // Closed in the middle of a horde: that counts as walking away. The waves
+        // held are paid, and the result card says so.
+        if horde != nil && !hordeWasLive { endHorde() }
 
         let elapsed = Date.now.timeIntervalSince(savedAt)
         save()
         guard elapsed > 10 else { return nil }
-        // A live raid just pauses while the app is away: no idle progress, and
-        // crucially no "make camp" auto-banking of the pot mid-raid (which was a
-        // second escape — background for 10s and your gold was safe).
-        guard !isRaidActive else { return nil }
+        // A live horde just pauses while the app is away: no idle progress, and
+        // no making camp in the middle of a fight.
+        guard horde == nil else { return nil }
         // Same for a dead hero with a Second Wind ad still on screen: the player
         // is busy earning that revive, so Undying Will mustn't restart the run
         // (and lose the pot) underneath it.
@@ -2446,11 +2724,12 @@ class DungeonGame {
         return summary.hasContent ? summary : nil
     }
 
-    // Returns estimated seconds until the hero first dies, within the
-    // offline window (4 hours, or 24 with Night Watch).
-    // Returns nil if the hero is expected to survive the full simulation window.
-    func estimatedSecondsUntilFirstDeath() -> Double? {
-        guard !isGameOver else { return nil }
+    /// Plays the climb ahead, roughly, to see what happens first within the
+    /// offline window (4 hours, or 24 with Night Watch): a death, or arriving
+    /// at the last door. nil when nothing will happen at all, because the hero
+    /// is dead or already standing at that door.
+    func awayForecast() -> AwayForecast? {
+        guard !isGameOver, !isOnLastFloor else { return nil }
 
         var hp      = heroHp
         var mHp     = monsterHp
@@ -2461,7 +2740,7 @@ class DungeonGame {
         let maxTicks = Int(DungeonGame.offlineCapSeconds / tickInterval)
 
         for i in 0..<maxTicks {
-            if hp <= 0 { return Double(i) * tickInterval }
+            if hp <= 0 { return .falls(after: Double(i) * tickInterval) }
 
             if fighting {
                 mHp -= max(1, heroAtk)
@@ -2469,6 +2748,9 @@ class DungeonGame {
                     floor += 1
                     fighting = false
                     ticks = 2
+                    if runMode == .journey && floor == Journey.lastFloor {
+                        return .reachesLastDoor(after: Double(i + 1) * tickInterval)
+                    }
                 } else {
                     hp = max(0, hp - max(1, mAtk - heroDef))
                 }
@@ -2476,16 +2758,22 @@ class DungeonGame {
                 if heroRegen > 0 { hp = min(heroMaxHp, hp + heroRegen) }
                 ticks -= 1
                 if ticks <= 0 {
-                    let zoneID = DungeonGame.zones.last(where: { floor >= $0.minFloor })?.id ?? "entrance"
-                    let pool   = DungeonGame.zoneEnemyPools[zoneID] ?? [.skeleton]
-                    let enemy  = pool[0]
-                    let isBoss = DungeonGame.isBoss(floor: floor)
+                    let zone   = Journey.zone(forFloor: floor, mode: runMode)
+                    let pool   = DungeonGame.zoneEnemyPools[zone.id] ?? [.skeleton]
+                    let isBoss = isBossFloor(floor)
+                    let enemy  = Journey.strength(of: pool[0], floor: floor, isBoss: isBoss)
                     mHp  = enemy.scaledHp(floor: floor, isBoss: isBoss)
                     mAtk = enemy.scaledAtk(floor: floor, isBoss: isBoss)
                     fighting = true
                 }
             }
         }
+        return .keepsClimbing
+    }
+
+    /// Seconds until the hero is expected to die, or nil if they won't.
+    func estimatedSecondsUntilFirstDeath() -> Double? {
+        if case .falls(let seconds)? = awayForecast() { return seconds }
         return nil
     }
 }
