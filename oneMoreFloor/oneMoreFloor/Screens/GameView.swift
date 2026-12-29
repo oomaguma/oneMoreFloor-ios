@@ -178,15 +178,6 @@ struct GameView: View {
                 // this on their own. No effect on iPhone.
                 .presentationSizing(.form)
         }
-        // One-time explanation when a raid was lost by closing the app mid-raid
-        // (see DungeonGame.handleForeground). Dismissing clears the notice.
-        .alert("Raid abandoned",
-               isPresented: Binding(get: { game.abandonedRaid != nil },
-                                    set: { if !$0 { game.abandonedRaid = nil } })) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(abandonedRaidMessage)
-        }
         .preferredColorScheme(.dark)
         .background(retentionObservers)
         .onAppear {
@@ -205,10 +196,11 @@ struct GameView: View {
                     offlineSummary = summary
                 }
                 #if DEBUG
-                // QA shortcuts (-debugRaid / -debugBlessings) — see Debug/DebugLaunch.swift.
+                // QA shortcuts (-debugCamp / -debugHorde / -debugBlessings) — see Debug/DebugLaunch.swift.
                 // Applied after the offline sim so it can't immediately undo them.
                 game.applyDebugLaunchArguments()
-                if UserDefaults.standard.integer(forKey: "debugRaid") > 0
+                if UserDefaults.standard.integer(forKey: "debugCamp") > 0
+                    || UserDefaults.standard.integer(forKey: "debugHorde") > 0
                     || UserDefaults.standard.string(forKey: "debugEnemy") != nil { offlineSummary = nil }
                 if let fake = DungeonGame.debugOfflineDeathSummary { offlineSummary = fake }
                 #endif
@@ -342,7 +334,7 @@ struct GameView: View {
             Analytics.tutorialStepReached(String(describing: step))
         }
         .onChange(of: game.pendingRestSite) { _, isUp in
-            // The first camp was just resolved (Rest, Descend, or Raid): the
+            // The first camp was just resolved (Rest or Descend): the
             // tutorial is done, and now is a fair moment to ask for permissions.
             if !isUp && tutorialStepRaw == TutorialStep.firstCamp.rawValue {
                 finishTutorial()
@@ -407,7 +399,7 @@ struct GameView: View {
                 // boss included, and could just as easily have died there.
                 let waitingOnPlayer = game.pendingFloorEvent != nil || adManager.isShowingAd
                     || offlineSummary != nil
-                if !isFading && !game.pendingRestSite && !game.isRaidScreenUp && !menuOpen && !waitingOnPlayer {
+                if !isFading && !game.pendingRestSite && !game.isHordeInTheWay && !menuOpen && !waitingOnPlayer {
                     game.tick()
                 }
             }
@@ -616,22 +608,24 @@ struct GameView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             .animation(.spring(response: 0.5, dampingFraction: 0.8), value: event.id)
-        } else if game.isRaidScreenUp {
-            // Full-screen raid takeover — shown above everything else while the
-            // side-scrolling arena combat plays out. Returns to dungeon when done.
-            RaidView(game: game)
+        } else if game.isHordeWaiting && !isFading {
+            // Waits for the walk to the next floor to finish.
+            ZStack {
+                Color.black.opacity(0.55).ignoresSafeArea()
+                HordeCardView(game: game, isAuto: autoBattle)
+            }
+            .transition(.opacity)
+        } else if game.horde != nil {
+            // The whole screen, until the hero leaves or falls.
+            HordeView(game: game)
                 .transition(.opacity)
+        } else if let outcome = game.hordeOutcome {
+            ZStack {
+                Color.black.opacity(0.75).ignoresSafeArea()
+                HordeResultView(outcome: outcome, zoneName: game.currentZone.name) { game.dismissHordeOutcome() }
+            }
+            .transition(.opacity)
         }
-    }
-
-    /// What the abandoned-raid alert says it cost, skipping anything that was zero.
-    private var abandonedRaidMessage: String {
-        guard let lost = game.abandonedRaid else { return "" }
-        var costs: [String] = []
-        if lost.blessingsLost > 0 { costs.append("\(lost.blessingsLost) blessing\(lost.blessingsLost == 1 ? "" : "s")") }
-        if lost.goldLost > 0      { costs.append("\(lost.goldLost) gold") }
-        let cost = costs.isEmpty ? "" : " You lost " + costs.joined(separator: " and ") + "."
-        return "Leaving mid-raid counts as a loss." + cost
     }
 
     // MARK: - Tutorial
@@ -676,6 +670,17 @@ struct GameView: View {
     private var retentionObservers: some View {
         Color.clear
             .task(id: isCampInFront) { await askForReviewAfterBoss() }
+            .onChange(of: game.hordeDrums) { _, floorsLeft in
+                // Two beats on every floor of the warning.
+                guard floorsLeft != nil else { return }
+                Task {
+                    for _ in 0..<2 {
+                        SoundManager.shared.play("horde_drum")
+                        Haptics.impact(.heavy)
+                        try? await Task.sleep(for: .milliseconds(420))
+                    }
+                }
+            }
             .onChange(of: game.abilityCooldownRemaining > 0) { _, cooling in
                 // The ability was just used: the ABILITY hint has done its job.
                 if cooling { finishHint(.ability, byAction: true) }
@@ -831,7 +836,7 @@ struct GameView: View {
         offlineSummary != nil ||
         game.pendingRestSite ||
         game.pendingFloorEvent != nil ||
-        game.isRaidScreenUp
+        game.isHordeInTheWay
     }
 
     private var showSheet: Binding<Bool> {

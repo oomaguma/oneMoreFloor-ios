@@ -172,17 +172,21 @@ class DungeonGame {
     // combat and presents the Descend / Rest decision.
     var pendingRestSite: Bool = false
 
-    // Set true when the player launches a Raid from a rest site. Pauses the
-    // dungeon tick loop while RaidView runs the multi-enemy side combat.
-    var isRaidActive: Bool = false
+    // MARK: - Hordes (rules in Horde/HordeGame.swift)
+    //
+    // Stored here because Swift doesn't allow stored properties in extensions.
 
-    /// Set when a raid was abandoned by closing the app; GameView shows a one-time
-    /// alert explaining the loss, then clears it.
-    struct AbandonedRaid: Equatable {
-        let blessingsLost: Int
-        let goldLost: Int
-    }
-    var abandonedRaid: AbandonedRaid?
+    /// Floors until the horde arrives, or nil when it's quiet.
+    var hordeDrums: Int?
+    /// It's here: the stand or hide card is up.
+    var isHordeWaiting = false
+    /// One should start soon, because the player was away for hours.
+    var isHordeDue = false
+    var floorsSinceHorde = 0
+    /// The fight in progress. Saved, so quitting keeps the waves held.
+    var horde: HordeProgress?
+    /// The result card. Not saved: it only shows what was already paid.
+    var hordeOutcome: HordeOutcome?
 
     // Auto-battle: when on, the game loop takes a turn for the player each tick
     // (hands-off grinding). Mirrored from the UI's @AppStorage toggle so the
@@ -560,7 +564,7 @@ class DungeonGame {
         DungeonGame.greedCap + Double(prestigeUpgrades.first(where: { $0.id == "avarice" })?.level ?? 0)
     }
     /// Adrenaline: scales ability cooldowns down (1.0 = unchanged). Also
-    /// handed to RaidScene so the upgrade works in raids too.
+    /// handed to HordeFight so the upgrade works in hordes too.
     var abilityCooldownScale: Double {
         1.0 - Double(prestigeUpgrades.first(where: { $0.id == "adrenaline" })?.level ?? 0) * 0.10
     }
@@ -731,6 +735,7 @@ class DungeonGame {
         displayMonsterHp    = 0
         displayMonsterMaxHp = 0
         displayMonsterName  = ""
+        clearHorde()
         log("The hero rises again. Descending...")
         checkAndRefreshDailyQuests()
     }
@@ -755,164 +760,11 @@ class DungeonGame {
         log("You press deeper into the dark...")
     }
 
-    // MARK: - Raid (side-scrolling multi-enemy combat challenge)
-
-    /// Launch a raid from the current rest site. Clears the rest-site gate and
-    /// hands control to RaidView. The hero carries in their live HP and all
-    /// active blessings — clearing all waves earns soul shards, falling in
-    /// battle strips blessings and forfeits the at-risk gold pot.
-    /// Soul shards a won raid pays out. The single source of truth for both the
-    /// payout and the result screen — they used to disagree (the screen showed
-    /// floor/5, the payout was floor/3), so the player was told the wrong number.
-    /// Greed multiplies it, so a raid launched from a greedy descent pays more —
-    /// raids are part of the push-your-luck loop, not a side activity.
-    var raidShardReward: Int {
-        Int((Double(max(5, currentFloor / 3)) * greedMultiplier).rounded())
-    }
-
-    /// Share of the full reward you keep by escaping after wave 1 / wave 2.
-    /// Escaping keeps your blessings and pot; pressing on risks both for the rest.
-    static let raidEscapeShare: [Int: Double] = [1: 0.25, 2: 0.50]
-
-    /// Soul shards for escaping after `wavesCleared` waves (0 if you can't escape yet).
-    func raidEscapeReward(wavesCleared: Int) -> Int {
-        guard let share = Self.raidEscapeShare[wavesCleared] else { return 0 }
-        return max(1, Int((Double(raidShardReward) * share).rounded()))
-    }
-
-    // MARK: - Raid danger (briefing)
-
-    /// How a raid stacks up against the hero *on auto-attack*, for the briefing
-    /// card. A rough closed-form estimate (Tools/raid_balance_sim.py is the
-    /// careful version): damage the hero would take killing each wave's enemies
-    /// one by one, minus breather heals, compared to current HP.
-    enum RaidDanger: String {
-        case low = "LOW", moderate = "MODERATE", high = "HIGH", deadly = "DEADLY"
-    }
-
-    var raidDangerRatio: Double {
-        let zoneID = currentZone.id
-        let pool   = DungeonGame.zoneEnemyPools[zoneID] ?? [.skeleton]
-        let floor  = currentFloor
-        // Average raid-scaled enemy for this zone and floor.
-        let avgHp  = Double(pool.map { RaidScene.raidScaled($0.scaledHp(floor: floor, isBoss: false),  by: RaidScene.enemyHpScale) }.reduce(0, +)) / Double(pool.count)
-        let avgAtk = Double(pool.map { RaidScene.raidScaled($0.scaledAtk(floor: floor, isBoss: false), by: RaidScene.enemyAtkScale) }.reduce(0, +)) / Double(pool.count)
-        let atk    = Double(max(1, heroAtk))
-        let killTime = (avgHp / atk).rounded(.up) * 0.9                // auto swing every 0.9s
-        let enemyDps = max(1, avgAtk - Double(heroDef)) / 1.6           // each living enemy
-        var damage = 0.0
-        for wave in 1...3 {
-            let n = Double(RaidScene.enemyCount(wave: wave))
-            damage += enemyDps * killTime * n * (n + 1) / 2              // enemies fall one at a time
-        }
-        damage -= 2 * Double(RaidScene.raidScaled(heroMaxHp, by: RaidScene.breatherHealFraction))
-        return max(0, damage) / Double(max(1, heroHp))
-    }
-
-    var raidDanger: RaidDanger {
-        switch raidDangerRatio {
-        case ..<0.6: return .low
-        case ..<1.0: return .moderate
-        case ..<1.6: return .high
-        default:     return .deadly
-        }
-    }
-
-    // MARK: - Raid outcome
-
-    /// How the last raid ended, for RaidView's result screen. The raid is
-    /// resolved (rewards paid / penalties applied) the moment it ends — not when
-    /// the player taps Continue — so closing the app on the result screen can't
-    /// be mistaken for abandoning a raid. Not saved: it's display-only.
-    struct RaidOutcome: Equatable {
-        enum Kind: Equatable { case cleared, escaped(afterWave: Int), lost }
-        let kind: Kind
-        let shards: Int
-        let loot: Equipment?
-        let blessingsLost: Int
-        let goldLost: Int
-    }
-    var raidOutcome: RaidOutcome?
-
-    /// True while RaidView should be on screen: the raid itself, then its result.
-    var isRaidScreenUp: Bool { isRaidActive || raidOutcome != nil }
-
-    func dismissRaidOutcome() { raidOutcome = nil }
-
     /// Blessing special effects, summed across stacks. Used by dungeon combat and
-    /// handed to RaidScene, so "carry your blessings into the raid" covers more
-    /// than flat stat mods. Formulas live in `BlessingCombat`.
+    /// handed to HordeFight, so blessings work in a horde too. Formulas live in `BlessingCombat`.
     var splashFraction:   Double { activeEffects.reduce(0.0) { $0 + $1.splashDamagePercent } }
     var thornsFraction:   Double { activeEffects.reduce(0.0) { $0 + $1.thornsDamagePercent } }
     var killHealFraction: Double { activeEffects.reduce(0.0) { $0 + $1.onKillHealPercent } }
-
-    func launchRaid() {
-        pendingRestSite = false
-        isRaidActive = true
-        log("⚔️ Into the RAID — blessings and gold ride on this...")
-    }
-
-    /// Resolve the raid. Called by RaidView after all waves are cleared (success)
-    /// or the hero falls (failure). Returns control to the dungeon loop.
-    /// `heroHpAfterRaid` is the HP the hero walked out with — on a win, damage
-    /// taken in the raid now sticks (before, a win quietly restored pre-raid HP).
-    func completeRaid(success: Bool, heroHpAfterRaid: Int) {
-        isRaidActive = false
-        if success {
-            heroHp = max(1, min(heroMaxHp, heroHpAfterRaid))
-            let earned = raidShardReward
-            soulShards += earned
-            // A full clear also drops boss-tier loot (Uncommon or better), with
-            // greed improving the odds like any other drop.
-            let loot = EquipmentDrop.rollBoss(floor: currentFloor, luck: greedMultiplier)
-            if let loot { receiveDrop(loot) }
-            raidOutcome = RaidOutcome(kind: .cleared, shards: earned, loot: loot,
-                                      blessingsLost: 0, goldLost: 0)
-            log("🏆 RAID COMPLETE — +\(earned) Soul Shard\(earned == 1 ? "" : "s")!")
-            Analytics.raidEnded(outcome: "cleared", wave: 0, floor: currentFloor, shards: earned,
-                                blessings: activeEffects.filter { $0.isBlessing }.count)
-        } else {
-            let blessingCount = activeEffects.filter { $0.isBlessing }.count
-            let goldLost      = atRiskGold
-            stripBlessings()
-            atRiskGold = 0
-            // Hero exits gravely wounded — alive but weakened by the defeat.
-            heroHp = max(1, heroMaxHp / 3)
-            raidOutcome = RaidOutcome(kind: .lost, shards: 0, loot: nil,
-                                      blessingsLost: blessingCount, goldLost: goldLost)
-            Analytics.raidEnded(outcome: "lost", wave: 0, floor: currentFloor, shards: 0,
-                                blessings: blessingCount)
-            log("💀 RAID FAILED — \(blessingCount) blessing\(blessingCount == 1 ? "" : "s") lost, \(goldLost)g forfeit.")
-        }
-    }
-
-    /// Cash out between waves: take a share of the shards and walk away with your
-    /// blessings and pot intact. The raid's own push-your-luck decision.
-    func escapeRaid(wavesCleared: Int, heroHpAfterRaid: Int) {
-        guard isRaidActive else { return }
-        isRaidActive = false
-        heroHp = max(1, min(heroMaxHp, heroHpAfterRaid))
-        let earned = raidEscapeReward(wavesCleared: wavesCleared)
-        soulShards += earned
-        raidOutcome = RaidOutcome(kind: .escaped(afterWave: wavesCleared), shards: earned, loot: nil,
-                                  blessingsLost: 0, goldLost: 0)
-        Analytics.raidEnded(outcome: "escaped", wave: wavesCleared, floor: currentFloor, shards: earned,
-                            blessings: activeEffects.filter { $0.isBlessing }.count)
-        log("🏃 Escaped the raid after wave \(wavesCleared) — +\(earned) Soul Shard\(earned == 1 ? "" : "s").")
-    }
-
-    /// Reverse and remove all blessing-type active effects. Curses stay since
-    /// their negative effects were already applied and should persist.
-    private func stripBlessings() {
-        for effect in activeEffects where effect.isBlessing {
-            heroAtk   = max(1, heroAtk   - effect.atkMod)
-            heroDef   = max(0, heroDef   - effect.defMod)
-            heroMaxHp = max(1, heroMaxHp - effect.maxHpMod)
-            heroRegen = max(0, heroRegen - effect.regenMod)
-        }
-        heroHp = min(heroHp, heroMaxHp)
-        activeEffects.removeAll { $0.isBlessing }
-    }
 
     private func spawnMonster() {
         let f      = currentFloor
@@ -993,6 +845,7 @@ class DungeonGame {
             // Boss floors hand out a rest-site decision (below) instead of a
             // random floor event, so only roll an event on non-boss floors.
             if !isBossKill { checkForFloorEvent() }
+            hordeFloorCleared()
             if currentFloor > deepestFloor {
                 deepestFloor = currentFloor
                 if deepestFloor > 1 && deepestFloor % 5 == 0 {
@@ -1384,6 +1237,7 @@ class DungeonGame {
     /// equipped gear. Shared by `prestige(switchingTo:)` and
     /// `changeCharacter(to:)` — the two paths that swap the active hero.
     private func resetRunState() {
+        clearHorde()
         activeEffects      = []
         pendingFloorEvent  = nil
         atRiskGold         = 0
@@ -1807,8 +1661,19 @@ class DungeonGame {
         codex.recordKill(enemyID: enemy.id, bossOfZone: isBoss ? currentZone.id : nil)
     }
 
+    /// An enemy killed in a horde. It counts exactly like any other: the codex, the
+    /// bottle and today's quests.
+    func recordHordeKill(_ enemyID: String, isBoss: Bool) {
+        bottle(enemyID, isBoss: isBoss, floor: currentFloor)
+        codex.recordKill(enemyID: enemyID, bossOfZone: isBoss ? currentZone.id : nil)
+        updateQuestProgress(type: .killAny, value: 1)
+        if isBoss { updateQuestProgress(type: .killBoss, value: 1) }
+    }
+
+    func recordBestHorde(_ waves: Int) { codex.recordHorde(waves: waves, zone: currentZone.id) }
+
     /// One enemy into the bottle. If that fills it, off it goes to the cellar.
-    private func bottle(_ enemyID: String, isBoss: Bool, floor: Int) {
+    func bottle(_ enemyID: String, isBoss: Bool, floor: Int) {
         guard let sealed = slainBottle.add(enemyID, isBoss: isBoss, floor: floor) else { return }
         cellar.store(sealed)
         log("Bottle No. \(cellar.totalFilled) is full. It's in the cellar.")
@@ -2021,7 +1886,7 @@ class DungeonGame {
         dailyCompletionBonusClaimed = false
     }
 
-    private func updateQuestProgress(type: DailyQuestType, value: Int) {
+    func updateQuestProgress(type: DailyQuestType, value: Int) {
         for i in dailyQuests.indices {
             guard dailyQuests[i].type == type, !dailyQuests[i].claimed else { continue }
             switch type {
@@ -2184,9 +2049,10 @@ class DungeonGame {
         var greedMultiplier: Double?
         var atRiskGold: Int?
         // v10 additions (optional for backwards compatibility): mid-decision
-        // state, so quitting can't skip a rest-site choice or escape a raid.
+        // state, so quitting can't skip a rest-site choice. (Saves from before
+        // hordes also have isRaidActive here. It's ignored: a raid left open by
+        // the update simply never happened, and costs nothing.)
         var pendingRestSite: Bool?
-        var isRaidActive: Bool?
         // v11: who killed the hero, so a relaunch on the game-over screen
         // still records "slain by X" in the Hall of the Fallen.
         var lastSlayer: String?
@@ -2195,6 +2061,12 @@ class DungeonGame {
         // v13: who's waiting one floor down (the unfolded Duo shows them).
         var nextEnemyID: String?
         var nextEnemyFloor: Int?
+        // v14: hordes. The drums, the waiting card, and a fight in progress.
+        var hordeDrums: Int?
+        var isHordeWaiting: Bool?
+        var isHordeDue: Bool?
+        var floorsSinceHorde: Int?
+        var horde: HordeProgress?
     }
 
     private static let saveKey = "dungeonSave_v2"
@@ -2243,11 +2115,15 @@ class DungeonGame {
             greedMultiplier: greedMultiplier,
             atRiskGold: atRiskGold,
             pendingRestSite: pendingRestSite,
-            isRaidActive: isRaidActive,
             lastSlayer: lastSlayer,
             slainBottle: slainBottle,
             nextEnemyID: nextEnemyType?.id,
-            nextEnemyFloor: nextEnemyFloor
+            nextEnemyFloor: nextEnemyFloor,
+            hordeDrums: hordeDrums,
+            isHordeWaiting: isHordeWaiting,
+            isHordeDue: isHordeDue,
+            floorsSinceHorde: floorsSinceHorde,
+            horde: horde
         )
         if let encoded = try? JSONEncoder().encode(data) {
             defaults.set(encoded, forKey: Self.saveKey)
@@ -2316,7 +2192,11 @@ class DungeonGame {
         greedMultiplier      = data.greedMultiplier      ?? 1.0
         atRiskGold           = data.atRiskGold           ?? 0
         pendingRestSite      = data.pendingRestSite      ?? false
-        isRaidActive         = data.isRaidActive         ?? false
+        hordeDrums           = data.hordeDrums
+        isHordeWaiting       = data.isHordeWaiting       ?? false
+        isHordeDue           = data.isHordeDue           ?? false
+        floorsSinceHorde     = data.floorsSinceHorde     ?? 0
+        horde                = data.horde
         lastSlayer           = data.lastSlayer
         slainBottle          = data.slainBottle          ?? SlainBottle()
 
@@ -2389,6 +2269,7 @@ class DungeonGame {
         atRiskGold = 0
         greedMultiplier = 1.0
         pendingRestSite = false
+        hordeMissedWhileAway(seconds: elapsed)
 
         // One turn per tickInterval for the whole window, so the most this can
         // ever be is 288,000 (24 hours at the fastest speed, 0.30 s). It used to
@@ -2396,6 +2277,8 @@ class DungeonGame {
         // The free 4 hours is at most 48,000 turns, so it never hit that limit.
         let tickCount = Int(elapsed / tickInterval)
         var goldEarned = 0; var deaths = 0; var floorsCleared = 0
+        // Floors climbed while away count toward the quiet stretch between hordes.
+        defer { floorsSinceHorde += floorsCleared }
         let startDeepest = deepestFloor
 
         for _ in 0..<tickCount {
@@ -2462,32 +2345,21 @@ class DungeonGame {
     func handleForeground(adIsShowing: Bool? = nil) -> OfflineSummary? {
         // nil means "ask the ad manager"; tests pass an answer instead.
         let adIsShowing = adIsShowing ?? AdManager.shared.isShowingAd
-        // Was a raid running in *this* session before we load? True only when the
-        // app was briefly backgrounded mid-raid (RaidView is still on screen).
-        // A fresh launch starts with no live raid, so a saved isRaidActive then
-        // means the app was closed mid-raid.
-        let raidWasLive = isRaidActive
+        // Is a horde on screen right now? Then the app was only in the background,
+        // and the fight carries on. A fresh launch has no fight to go back to.
+        let hordeWasLive = horde != nil
         guard let savedAt = load() else { return nil }
 
-        if isRaidActive && !raidWasLive {
-            // Closed mid-raid (force-quit, or the system killed the app): the raid
-            // counts as lost. Otherwise quitting would be a free escape from a
-            // losing raid with the pot and blessings intact.
-            abandonedRaid = AbandonedRaid(
-                blessingsLost: activeEffects.filter { $0.isBlessing }.count,
-                goldLost: atRiskGold)
-            completeRaid(success: false, heroHpAfterRaid: 0)
-            raidOutcome = nil   // the alert explains it; no result screen to show
-            log("🏳️ Raid abandoned — counted as a loss.")
-        }
+        // Closed in the middle of a horde: that counts as walking away. The waves
+        // held are paid, and the result card says so.
+        if horde != nil && !hordeWasLive { endHorde() }
 
         let elapsed = Date.now.timeIntervalSince(savedAt)
         save()
         guard elapsed > 10 else { return nil }
-        // A live raid just pauses while the app is away: no idle progress, and
-        // crucially no "make camp" auto-banking of the pot mid-raid (which was a
-        // second escape — background for 10s and your gold was safe).
-        guard !isRaidActive else { return nil }
+        // A live horde just pauses while the app is away: no idle progress, and
+        // no making camp in the middle of a fight.
+        guard horde == nil else { return nil }
         // Same for a dead hero with a Second Wind ad still on screen: the player
         // is busy earning that revive, so Undying Will mustn't restart the run
         // (and lose the pot) underneath it.

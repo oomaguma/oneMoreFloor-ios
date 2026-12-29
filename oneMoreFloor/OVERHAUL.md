@@ -129,7 +129,7 @@ The smallest change that fixes the dead first session. Ship it, watch D1/D7 move
 - [x] Title buttons → chunky (gold primary).
 - [x] Tab bar → stone/gold theme with glowing selected icon.
 - [x] Upgrades → icon tiles per stat, level badges, gold chunky buy buttons.
-- [x] Rest site card → pot as the headline number, chunky DESCEND / REST / RAID.
+- [x] Rest site card → pot as the headline number, chunky DESCEND / REST.
 - [x] Game over → "YOU FELL / on floor N", pot as headline, chunky Second Wind / Restart.
 - [x] **Token migration (pass 2):** every monospaced system font in the app → `Theme.Fonts`; cold blue-grey fills → stone palette (incl. Settings, Store, Raid).
 - [x] Character select → atmospheric backdrop, role-colored pedestal glow per hero, equal-height cards.
@@ -150,47 +150,11 @@ The smallest change that fixes the dead first session. Ship it, watch D1/D7 move
 - [x] **Merged Upgrades + Items into one HERO tab** (2026-10-30, `Tabs/HeroTab.swift`): an UPGRADES / GEAR picker over the existing pages, remembered between visits. The tab bar is down to four tabs: HERO · BATTLE · PRESTIGE · QUESTS. The pages lost their own titles, since the picker names them. The Codex button now sits on the GEAR page.
 - [ ] Hide Prestige until it unlocks: deliberately not done yet. The Prestige tab also holds the Hall of the Fallen and is where raid shards are spent, so hiding it needs a rule that covers those too.
 
-**3c-raid. Raid glow-up**
+**3c-raid. Raid glow-up — replaced by hordes (2026-12-28), see 3q**
 
-Diagnosis (2026-10-29): the raid is the game's most interesting gamble on paper (stake blessings + the pot for soul shards) but plays as a short auto-fight — taps are just extra auto-attacks, the class ability / dodge / boss gimmicks are absent, the arena is a 300×160 letterbox, and the rest card says "Win ◈ shards" with no number, so it's a blind bet.
-
-Bugs — ✅ fixed (unit-tested in `oneMoreFloorTests/RaidTests.swift`):
-- [x] Reward mismatch: the result screen showed `max(1, floor/5)` shards but `completeRaid` paid `max(5, floor/3)`. Now both read `DungeonGame.raidShardReward`.
-- [x] A win silently restored pre-raid HP (raid damage lived only in `RaidScene`). `completeRaid(success:heroHpAfterRaid:)` now carries it back, clamped to 1…max.
-- [x] Blessing special effects were ignored in raids — War Surge (splash, labelled "raid only") did nothing anywhere. `RaidScene` now applies War Surge splash, Thorn Mantle reflection, and Blood Rush kill-heals with the dungeon's formulas.
-- [x] Raid crits used the class base chance; now `game.heroCritChance` (includes the legacy bonus).
-- [x] Blessing formulas now live once in `BlessingCombat` (FloorEvents.swift), shared by dungeon and raid combat, with unit tests in `oneMoreFloorTests/BlessingCombatTests.swift` (incl. War Surge target selection via `RaidScene.splashTarget`).
-- [x] Seen in the simulator via the new DEBUG launch arguments (`Debug/DebugLaunch.swift`: `-debugRaid <floor>`, `-debugBlessings YES`): War Surge splash numbers visibly land on a second enemy.
-
-Raid playtest findings (2026-10-29, fresh Soldier, no upgrades, floor 10, full HP):
-- **Raids are close to unwinnable at their first opportunity.** No blessings: died mid-wave 1. All three special blessings: died early in wave 2. Raid enemies used full single-fight scaling but arrive 3–5 at a time. Blessings help (+1 wave), so the earlier worry that they'd make raids "easy" doesn't hold at this depth.
-- [x] **Raid tuning — first draft shipped.** Knobs are static constants at the top of `RaidScene` (unit-tested in `RaidTests`): enemies get **45% HP / 55% ATK** of a normal floor enemy, waves are **2-3-4** (was 3-4-5), and the breather between waves heals **15%** of max HP. Chosen with `Tools/raid_balance_sim.py` (Monte Carlo of the scene's timings, calibrated against two real runs). The first real raid is floor 11 (Crypts), right after the floor-10 boss. Fresh Soldier there:
-
-  - Entering at full HP: AUTO only 0% · tapping ~2/s 96% · tapping ~3/s 100% · AUTO + all three blessings 87%.
-  - Entering at 60% HP: AUTO only 0% · tapping ~2/s 52% · tapping ~3/s 100% · AUTO + all three blessings 57%.
-
-  Before tuning, every column was 0%. Design intent: idling loses, skill wins, and staking blessings pays off. Verified in the simulator: AUTO-only now dies in wave 3 (was wave 1). Open question: the jump from ~1 to ~2 taps/s is a steep cliff — revisit once the tap-to-target / ability ideas land.
-- [x] **Quit-to-escape exploits — fixed.** (1) `isRaidActive` / `pendingRestSite` weren't saved, so force-quitting a losing raid kept the pot and blessings. (2) Backgrounding 10s+ mid-raid ran the offline "make camp" sim, which banked the pot. Now both are saved (SaveData v10); a fresh launch with a saved raid resolves it as a loss and shows a "Raid abandoned" alert listing what was lost; a merely-backgrounded raid keeps running and skips the offline sim; a pending rest-site choice reappears after relaunch. Tested in `oneMoreFloorTests/SaveStateTests.swift` and verified in the simulator.
-- [x] The failure screen now lists only what was actually lost (it used to claim "All blessings lost" with none).
-
-Raid glow-up (2026-10-29):
-- [x] **Raid briefing** (`RaidBriefingView` in DecisionCards.swift): the rest card's RAID… button opens it first — zone, wave layout (2 / 3 / 3+boss), prize (+N ◈ + boss-tier loot, escape payouts), what's at stake (blessing icons + pot), and a DANGER read (`DungeonGame.raidDanger`, a closed-form estimate on auto-attack) with a hint that matches the rating. BEGIN RAID or BACK.
-- [x] **Cash out between waves**: after waves 1 and 2 the scene pauses (`RaidScene.onWaveCleared` / `continueToNextWave()`); ESCAPE pays `raidEscapeShare` (25% / 50% of the full reward) and keeps blessings + pot (`DungeonGame.escapeRaid`), PRESS ON risks both for the full prize.
-- [x] **Visual pass**: `RaidScene` uses the same `resizeFill` + `world` layout as CombatScene (enemies walk in from off-screen); `RaidView` runs it full-bleed via the shared `ArenaSceneView`, with wave pips (crown = boss wave), a stakes row, a hero HP panel, "WAVE n" / "BOSS WAVE" banners, shake on crits and the boss wave, red hurt flash, outlined damage numbers, crit hit-stop, chunkier enemy HP bars.
-- [x] **Tap-to-target**: tapping on/near an enemy focuses it (gold ring underfoot); the hero hits the focused enemy first while it's in range.
-- [x] **Rewards**: `raidShardReward` now scales with greed; a full clear also rolls boss-tier loot (`EquipmentDrop.rollBoss`), shown on the result screen in its rarity color.
-- [x] **Result screen** reads `DungeonGame.raidOutcome` (cleared / escaped / lost, shards, loot, what was lost). The raid resolves the instant it ends — Continue only dismisses — so closing the app on the result screen can't count as abandoning it.
-- [x] **Class ability + dodge in raids** (2026-10-30). Raids are real-time, so both got real-time versions:
-  - **Ability button** (under the hero's HP): the class's signature ability with its normal effect. Bursts are rapid strikes on the focused or nearest enemy in range (each can crit, splash and kill). Heals heal. Shield Wall cuts damage for its duration and tints the hero blue. It's ready when the raid starts and uses the hero's cooldown, including Adrenaline.
-  - **Heavies:** an enemy sometimes winds up a heavy (18%, boss 35%, same as the dungeon). It shows a pulsing red "!" and a red tint for 0.9s, then hits for 1.5×. DODGE glows red and buzzes while one is coming. Pressing it makes the hero hop back and be untouchable for 0.5s, with a 1.2s cooldown.
-  - **Why 1.5× and not the dungeon's 2×:** chosen with `Tools/raid_balance_sim.py`, now extended with heavies, dodge rate and a burst ability. Fresh Soldier, floor 11, entering at 60% HP:
-    - AUTO only: 0% → 0%.
-    - Tapping ~2/s (dodging 60%, using the ability): 52% → 88%.
-    - Tapping ~3/s: 100% → 100%.
-    - Blessings without tapping: 57% → 57% at 1.5×, versus 35% at 2×.
-  - So engaged players win far more often, and the blessing path isn't punished.
-  - Tests: `RaidTests` (damage formula, guard, ability wiring).
-- [ ] Still to do: a mid-wave Retreat at low HP; raid trophies for the codex. No paid raid entries or energy systems.
+The three-wave raid launched from camp is gone. Two lessons from it still hold:
+- An enemy that comes in a crowd needs a share of its normal stats (raids used 45% HP and 55% ATK). At full stats, the first raid was unwinnable however you played.
+- In real time a heavy hits for 1.5×, not the dungeon's 2×. At 2×, players who didn't tap were punished far too hard.
 
 **3d. Onboarding (FTUE) — ✅ done (2026-10-29)**
 - [x] The text-wall `IntroCardView` (with its stale "auto-battles on its own" copy) is gone. `Onboarding/Tutorial.swift` drives in-the-moment `CoachBubble`s through a persisted `TutorialStep` (strike → greed → atRisk → campAhead → firstCamp → done): **TAP TO STRIKE** over the STRIKE button the moment an enemy is up; **GREED RISING** under the gauge on floor 2; **GOLD AT RISK** on floor 3 (each advances on GOT IT or by reaching the next beat).
@@ -214,9 +178,9 @@ Raid glow-up (2026-10-29):
 **3e½. Analytics for the new features — ✅ done (2026-10-30, `AnalyticsManager.swift`)**
 So the glow-up can be judged by numbers, not vibes. Every new PostHog event and what it answers:
 - [x] `tutorial_step` (`step`: greed / atRisk / campAhead / firstCamp) plus the existing `character_selected` → `tutorial_completed` make up the **FTUE funnel**, showing which beat loses new players. The first step (strike) is where every run starts, so `character_selected` stands in for it.
-- [x] `rest_site_choice` (`choice`: rest / descend / raid, with `floor`, `greed`, `pot` logged *before* the choice resets them) answers **is the gamble tempting?** If nearly everyone rests, descending isn't worth it.
-- [x] `raid_briefing_opened` → `raid_started` / `raid_briefing_backed_out` (with `danger`) shows **whether the danger rating scares players off**.
-- [x] `raid_ended` (`outcome`: cleared / escaped / lost, `escaped_after_wave`, `shards`, `blessings`) answers **are raids winnable, and is escaping too attractive?** A raid abandoned by quitting the app logs as `lost`.
+- [x] `rest_site_choice` (`choice`: rest / descend, with `floor`, `greed`, `pot` logged *before* the choice resets them) answers **is the gamble tempting?** If nearly everyone rests, descending isn't worth it.
+- [x] `horde_choice` (`choice`: stand / hide / auto_hide, with `floor`, `greed`) answers **do players take the fight?** (It replaced the raid briefing events.)
+- [x] `horde_ended` (`overrun`, `waves`, `kills`, `floor`, `shards`) shows **how long players last**. Most should end around 5 to 7 waves.
 - [x] `notification_ask_shown` → `notification_ask_answered` (`granted`) shows **whether the soft ask converts**.
 - [x] `fall_share_tapped` (`source`: game_over / hall) counts **interest in the death card**. ShareLink can't report a completed share, so this counts taps that open the sheet, not sends.
 - No personal data: only game numbers and button choices. The hero name is never sent.
@@ -229,7 +193,7 @@ The game had 16 sounds. The hero's swing (every ~0.9 s) alternated between 2 fil
   - **ObsydianX Interface SFX Pack 1** (`ui_*`, CC0): confirm, back and tab tones.
   - Both mix with the old sounds: swing, enemy_hit, hero_hurt, heal and loot keep their original file as one take.
 - [x] **Processing:** `Tools/process_sounds.py` takes each file to mono, trims the trailing silence (with a 30 ms fade), peak-levels it by role (combat about −2 dB like the old hits, pings about −14 dB like the old jingles) and converts it to AAC. That's 69 files and 812 KB, against 3.8 GB of source WAVs.
-- [x] **New moments with sound:** crit, heavy wind-up, dodge, dodged heavy, ability ready, boss arrival, loot (brighter for Rare and up), tab switch, Rest/Descend/Raid confirm, and raid-briefing Back.
+- [x] **New moments with sound:** crit, heavy wind-up, dodge, dodged heavy, ability ready, boss arrival, loot (brighter for Rare and up), tab switch, Rest/Descend confirm, and the drums before a horde.
 - [x] **Credits** in Settings: Helton Yan, plus ObsydianX (a courtesy, since CC0 doesn't require it). Pixel Combat's [page](https://heltonyan.itch.io/pixelcombat) licenses it under CC BY 4.0 (checked 2026-12-28): commercial use is fine with credit. So its credit names Helton Yan and Beto Bezerra, links the pack and the license, and says the sounds were edited. Keep it as long as any `hy_*` file ships.
 - [ ] **Listen and adjust.** Every pick was made without hearing it. To swap one, change the family in `Tools/process_sounds.py`, rerun it, and keep the same output names.
 - [x] **Per-floor gold sound:** it was the 1.3 s `coin_collect` jingle on every kill, which Josh flagged as really annoying. It's now `gold_tick`, a 0.2 s Coin Zap tink with 6 takes, quiet (−16 dB) and pitch-varied. `coin_collect` is kept for quest claims.
@@ -243,7 +207,7 @@ Measured on a Release build in the simulator with macOS `sample` and `footprint`
   - Auto combat: the main thread was about 48% busy.
 - [x] **Sound playback moved off the main thread.** `AVAudioPlayer.play()` and seeks wait on the system audio service. That cost about 1.2 s of main-thread time per 15 s of combat, made worse by the sound pass adding more sounds per hit. `SoundManager` now does all loading and playback on its own serial queue. It also only rewinds a player that's still playing.
 - [x] **No more first-hit hitch.** Building about 90 players took about 140 ms and landed on the first sword swing. AppDelegate now starts the sound system at launch, and the loading runs on the sound queue.
-- [x] **Sprite frames are cached.** `buildFrames` rendered every sheet offscreen on every enemy spawn (every floor, and every raid enemy). It now caches by sheet name and frame count, so each sheet is built once per launch. Tests: `SpriteFrameCacheTests`.
+- [x] **Sprite frames are cached.** `buildFrames` rendered every sheet offscreen on every enemy spawn (every floor, and every horde enemy). It now caches by sheet name and frame count, so each sheet is built once per launch. Tests: `SpriteFrameCacheTests`.
 - **After:** the same auto-combat sample shows the main thread **about 29% busy (was 48%)**. `SoundManager.play` is gone from the main thread, and the enemy-spawn cost fell from about 160 samples to 26.
 - [ ] Left alone:
   - AVAudioPlayer's own "finished playing" callback, about 1% of the main thread. It always lands on main; AVAudioEngine would remove it.
@@ -299,10 +263,10 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **The next enemy (2026-12-28).** Unfolded and held sideways (951×669), the fight is on the left half. The HUD and buttons are on the right, and between them stands the enemy from one floor down. It gets hyped when the hero is hit and scared when the hero lands one, and says so in a bubble. When the fight ends, it's the one the hero walks up to. It replaced the bottle that used to stand beside the game, which felt tacked on. A Duo-only easter egg (Josh's call): no other device or pose shows it.
   - `DungeonGame.nextEnemyType` picks one floor ahead for everyone, live and offline, so the preview is always true. Saved with the run (`SaveData` v13, optional), so it survives a relaunch.
   - Behavior is in `Battle/WaitingEnemy.swift`, lines in `Battle/NextEnemyDialog.swift`: three hyped and three scared for each enemy. Reduce Motion keeps the words and drops the hopping and shaking.
-  - Raids use the same split, without a waiting enemy. Tests: `NextEnemyTests`.
+  - Hordes use the same split, without a waiting enemy. Tests: `NextEnemyTests`.
 - [x] One room, no seam: the fight's half is a leading *safe-area margin* (`GameView.fittedGame`, `@Environment(\.fightMargin)`), not a column. The dungeon, greed glow, hurt flash, tab bar stone and pop-up dimming ignore that margin and run the full width; text and buttons respect it. The scenes keep the fighters on the left with `DuoDevice.fightArea`. A new full-bleed layer must ignore the leading safe area too, or the seam comes back.
 - [x] Compact HUD in that half: it is phone-wide but only about 480 pt tall. Views read `isCompactHUD` and shrink: a two-row header, a slim greed gauge and shorter buttons. Health bars, effects and vials sit on the left, *below* the fighters (`BattleTabView.underTheFight`), who stand lower on the floor. Everywhere else keeps the full layout.
-- [x] Kills are counted on every device, live and offline, by `DungeonGame.recordKill`. Raid kills don't count (they don't go in the codex either).
+- [x] Kills are counted on every device, live and offline, by `DungeonGame.recordKill`. Horde kills count too, here and in the codex (`recordHordeKill`).
 - [x] A bottle holds 50. Filling it corks it and sends it to the cellar; the next kill starts a new one. It survives death and prestige; New Hero empties it. Saved with the run (`SaveData` v12). `SlainBottle` decodes field by field on purpose: a missing field must never make the whole run save fail to load.
 - [x] **Living bottle (2026-12-28).** Tilting the phone slides the pile (Core Motion gravity, no permission needed, never stored; off with Reduce Motion; the sensor only runs while a bottle is open in the cellar). The tilt sets the *direction* of the pull, never its strength, or a reclined phone makes bodies fall in slow motion. Refills pour straight down first, because tilting mid-pour jammed the neck. On iOS 27 gravity is read relative to the bottle's own view (`CMMotionManager.deviceMotionBody`): an unfolded Duo reports "landscape" while its body is upright, so turning the reading by the interface orientation made the pile fall left. The simulator has no sensor, so check tilt changes on a real Duo. Tapping the glass rattles the pile (and doesn't strike). Bosses are bigger, glow, and land with a thud.
 - [x] **The cellar (2026-12-28, `Bottle/Cellar.swift`, `CellarViews.swift`).** Every full bottle, numbered, with its floors and boss count. In the Prestige tab on every iPhone and iPad. Opening one gives a live bottle to tilt, tap and share as a picture (PostHog `bottle_share_tapped`, `deepest_floor` only). Keeps the newest 60 under its own UserDefaults key, so New Hero doesn't wipe it.
@@ -319,13 +283,13 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 
 **3i. Accessibility (started 2026-12-28)**
 
-- [x] VoiceOver can't reach the screen behind a pop-up: `GameView` hides the battle screen while `isAnyFullScreenOverlayActive`, and `RaidView` does the same behind its own cards. A new full-screen pop-up must be added to `isAnyFullScreenOverlayActive`.
-- [x] Reduce Motion turns off the screen shake (`ArenaSceneView`, battle and raids) and the bottle's tilt.
-- [x] VoiceOver names across the game: icon-only buttons (`iconButton` takes a `label`), health, gold, greed, raids, quests and upgrades. Decorative icons are hidden, and ◈ is spoken as "soul shards". `VoiceOverUITests` checks the battle buttons.
+- [x] VoiceOver can't reach the screen behind a pop-up: `GameView` hides the battle screen while `isAnyFullScreenOverlayActive`, and that covers hordes too. A new full-screen pop-up must be added to `isAnyFullScreenOverlayActive`.
+- [x] Reduce Motion turns off the screen shake (`ArenaSceneView`, battle and hordes) and the bottle's tilt.
+- [x] VoiceOver names across the game: icon-only buttons (`iconButton` takes a `label`), health, gold, greed, hordes, quests and upgrades. Decorative icons are hidden, and ◈ is spoken as "soul shards". `VoiceOverUITests` checks the battle buttons.
   - Behind a pop-up, the fight is out of VoiceOver's reach. Checked at camp by listing the app's accessibility elements. XCUITest and the simulator's element list also show hidden elements, so they can't check this.
 
 **3j. Scrolling levels and boss rooms (2026-12-28)**
-- [x] **New scenery for all seven levels.** `ParallaxBackdrop.swift` stacks nine layers per level; each slides by its own share of the walking distance, which is what gives it depth. It replaced the single flat picture in `CombatScene` and `RaidScene`.
+- [x] **New scenery for all seven levels.** `ParallaxBackdrop.swift` stacks nine layers per level; each slides by its own share of the walking distance, which is what gives it depth. It replaced the single flat picture in `CombatScene` and `HordeScene`.
 - [x] **It scrolls only between fights.** The hero walks one window to the next enemy. During a fight everything holds still (Josh's call after seeing it drift). A new level, a rest site, and Reduce Motion fade instead.
 - [x] **A boss room at the end of every level.** The far end of the same hall, with one huge opening and something gone wrong outside it. The hero walks three windows into it, and the view changes color on the way.
 - [x] **Pace:** a floor change now takes about 1.65 s with a sword and 2 s with an arrow (the old fade took 1.05 s), and about 3.3 s into a boss room.
@@ -370,15 +334,31 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **One effect, seven farewells** (`BossFarewell`): leaves (Elder Treant), bones (Greatsword Skeleton), dust (Elite Orc), bubbles (Anchor Shark), implosion (Star Eater), explosion (Furnace Golem), embers (Pit Lord). The pieces are read from the boss's own art, so a new boss works without extra drawing; it gets dust until you pick one.
 - [x] **A tap skips it, hammering STRIKE doesn't** (`MashGuard`): a tap only counts after half a second without one. ZONE CLEARED uses the same rule, so leftover taps can't reach the camp card.
 - [x] **Reduce Motion:** no freeze, shake or flying pieces. The boss topples and fades out.
-- [x] **Nothing is at stake.** Gold, loot and camp are settled and saved at the kill; only the screens wait. Away progress never plays it. Raids don't use it.
+- [x] **Nothing is at stake.** Gold, loot and camp are settled and saved at the kill; only the screens wait. Away progress never plays it. Hordes don't use it.
 - QA: `-debugEnemy pitLord -debugWeak YES`, then strike once. Tests: `BossDeathTests`.
 
 **3p. Resting by the fire (2026-12-28)**
 - [x] **The rest stop is a place, not a card.** After a boss, your hero stands by a fire in the room the boss just lost, with the pot and the choices under it (`Battle/RestCampView.swift`, `Battle/RestCampScene.swift`). It replaced `RestSiteCardView`. A new player's first camp, on floor 5, is in the ordinary hall, so the boss room stays a surprise.
 - [x] **REST moves in on the hero.** The buttons fade, the camera comes in until the hero and the fire fill the screen, they sit down, and the gold is shown going into the bank. It lasts two seconds and a tap moves on sooner. The game banks the gold when the moment ends, so closing the app halfway loses nothing and counts nothing twice.
-- [x] Only looks. What Rest, Descend, Raid and the doubled pot do is unchanged. The greed bar's REST stays instant, with no scene.
+- [x] Only looks. What Rest, Descend and the doubled pot do is unchanged. The greed bar's REST stays instant, with no scene.
 - [x] There's no sitting art: the log hides the hero's legs. The Lancer stays on the horse. The log on the right is empty on purpose, for heroes you've freed once journeys are in.
-- Art: `Tools/backdrops/rest_scene.py`, painted from the finished boss rooms. Tests: `RestCampTests`. QA: `-debugRaid 10` opens on the camp after floor 10.
+- Art: `Tools/backdrops/rest_scene.py`, painted from the finished boss rooms. Tests: `RestCampTests`. QA: `-debugCamp 10` opens on the camp after floor 10.
+
+**3q. Hordes replace raids (2026-12-28, branch `feature/hordes`)**
+
+Raids felt tacked on: a third button at camp, the same nine enemies every time, no record of having done it. Josh's idea was a random event that overwhelms you until you can't keep up. The mockup and the reasoning are in `one-more-floor-plans/horde-raid-mockup`.
+
+- [x] **Two promises.** A horde never touches the unbanked pot, because meeting one wasn't the player's choice. And the waves you held are yours however it ends: leaving, being overrun, or closing the app.
+- [x] **Drums (`HordeDrums`).** 8% per floor cleared, times greed, at least 8 floors apart: about one every 16 to 18 floors. Two floors of warning under the greed gauge, enough to rest first. Never arrives at a boss or right after a camp, and never during the tutorial.
+- [x] **Stand or hide.** Hiding is free. On AUTO the horde passes by itself after 15 seconds.
+- [x] **The fight (`HordeFight`, no drawing in it).** A wave every 13 seconds whether or not the last one is dead, each 14% stronger, growing from 4 enemies to 12. The level's boss leads every fifth. Ten fit in the room, six can reach you, the rest wait at the door. Clearing the room heals 6% and calls the next wave early. One heavy at a time, so there's only ever one "!" to answer.
+- [x] **Ending.** LEAVE works at any moment and shows what you'd take home. Overrun leaves a third of your health. Health is the real price: it's what lets you keep your greed.
+- [x] **Rewards.** Five waves pay what a whole raid did (a third of the floor, times greed); seven almost double it, ten 3.7 times. Boss loot for each boss wave held. Best wave per level with trophies at 5, 10 and 15, in the codex. Kills count in the codex, bottles and quests.
+- [x] **Away.** No hordes while the app is closed. After 4 hours away, or if one was already coming, the next is due soon.
+- **Balance:** Soldier on floor 16: nobody tapping holds 3 waves, casual tapping 5, busy tapping 7. Five times as strong, about 19. `HordeFightTests` plays 60 whole hordes for each of those and fails if a knob moves them.
+- QA: `-debugHorde 16` opens the stand or hide card on that floor. Add `-debugDrums YES` to start one floor earlier with the drums, or `-debugHordeTaps 3` to have it play itself. (`-debugRaid` is now `-debugCamp`.) Tests: `HordeFightTests`, `HordeGameTests`.
+- [ ] Unfolded Duo: the next wave gathering on the right (`HordeFight.upcoming` already knows who's in it).
+- [ ] The App Store text and screenshots still say "Raid for Glory".
 
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.

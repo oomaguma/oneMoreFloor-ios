@@ -99,6 +99,11 @@ struct BattleTabView: View {
                     GreedGaugeView(game: game, onRest: {
                         if let onRest { onRest() } else { game.rest() }
                     })
+                    if let floors = game.hordeDrums {
+                        HordeDrumsView(floorsLeft: floors)
+                            .allowsHitTesting(false)
+                            .transition(.scale.combined(with: .opacity))
+                    }
                     // Tutorial: explain greed and the at-risk pot right under
                     // the gauge, the moment each one starts to matter.
                     if tutorialStep == .greed {
@@ -146,6 +151,7 @@ struct BattleTabView: View {
                 }
                 .padding(.horizontal, 12)
                 .animation(.spring(response: 0.3), value: game.incomingHeavy)
+                .animation(.spring(response: 0.3), value: game.hordeDrums)
                 .animation(.spring(response: 0.35), value: tutorialStepRaw)
                 .animation(.spring(response: 0.35), value: hint)
             }
@@ -290,7 +296,7 @@ func greedFraction(_ game: DungeonGame) -> Double {
 /// The SpriteKit fight, stretched edge to edge and under the status bar. The
 /// bottom fades into the page so there's no hard "box" edge, and a dark wash
 /// at the top keeps the floating HUD readable.
-/// Shared by the battle screen (CombatScene) and raids (RaidScene).
+/// Shared by the battle screen (CombatScene) and hordes (HordeScene).
 ///
 /// It ignores the side safe areas as well as the top. On an unfolded iPhone Duo
 /// the fight's half is a leading margin (see GameView.fittedGame), and on a

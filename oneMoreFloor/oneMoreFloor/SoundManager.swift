@@ -36,6 +36,8 @@ final class SoundManager {
         "heal":          ["heart_collect"] + takes("hy_simple_heal", 3),
         "ability_ready": takes("hy_skill_ready", 3),
         "boss_arrives":  takes("hy_bass_hit", 3),
+        // The horde's drum. One take, so the two beats sound like one drum.
+        "horde_drum":    ["hy_bass_hit_1"],
         // Gold from every kill: a short, quiet tink. It used to be the 1.3 s
         // coin_collect jingle on every single floor, which got grating fast;
         // that jingle is kept for quest claims, where a reward sound fits.

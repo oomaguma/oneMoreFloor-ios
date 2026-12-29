@@ -1,7 +1,7 @@
 // RestCampView.swift
 // The camp after a boss (and the tutorial's scripted first camp): the hero by a
 // fire, and the choice the whole game is built on. REST banks the pot and heals.
-// DESCEND pushes on with greed climbing. RAID opens a briefing first.
+// DESCEND pushes on with greed climbing.
 //
 // The picture behind it all is RestCampScene.swift.
 
@@ -17,8 +17,6 @@ struct RestCampView: View {
     @State private var didDouble  = false
     /// The gold being banked, once REST is pressed. nil while still choosing.
     @State private var banking: Int?
-    /// RAID opens a briefing first, so the gamble is an informed one.
-    @State private var showRaidBriefing = false
     /// The tutorial's scripted first camp keeps the choice to Rest vs. Descend.
     @AppStorage(TutorialStep.storageKey) private var tutorialStepRaw = 0
     private var isFirstCamp: Bool { tutorialStepRaw == TutorialStep.firstCamp.rawValue }
@@ -26,11 +24,10 @@ struct RestCampView: View {
     /// The camp wants that half back, for the fire.
     @Environment(\.fightMargin) private var fightMargin
 
-    // The three paths, each with its own color so the choice reads instantly:
-    // green = safe, flame = greedy, violet = the raid side-gamble.
+    // The two paths, each with its own color so the choice reads instantly:
+    // green = safe, flame = greedy.
     private let accentRest    = Theme.Palette.life
     private let accentDescend = Theme.Palette.flame
-    private let accentRaid    = Color(red: 0.75, green: 0.35, blue: 1.00)
 
     /// How long the resting hero stays on screen. A tap moves on sooner.
     static let restSeconds = 2.0
@@ -73,7 +70,6 @@ struct RestCampView: View {
         }
         .padding(.leading, -fightMargin)
         .overlay { if banking != nil { goOnLayer } }
-        .overlay { if showRaidBriefing { raidBriefing } }
         .opacity(hasArrived ? 1 : 0)
         .onAppear { withAnimation(.easeOut(duration: 0.35)) { hasArrived = true } }
         .task(id: banking != nil) {
@@ -151,10 +147,7 @@ struct RestCampView: View {
                              accent: accentRest, action: rest)
             }
             .frame(height: 72)
-            if !isFirstCamp {
-                if game.atRiskGold > 0 { doubleButton }
-                raidButton
-            }
+            if !isFirstCamp, game.atRiskGold > 0 { doubleButton }
         }
         .padding(14)
         .gamePanel(tint: Theme.Palette.frost.opacity(0.7), cornerRadius: 20)
@@ -162,7 +155,7 @@ struct RestCampView: View {
         .opacity(banking == nil ? 1 : 0)
         .animation(.easeOut(duration: 0.25), value: banking)
         .allowsHitTesting(banking == nil)
-        .accessibilityHidden(banking != nil || showRaidBriefing)
+        .accessibilityHidden(banking != nil)
     }
 
     /// The pot is the star: it's what you'd lose by pushing on and dying. Beside
@@ -252,17 +245,6 @@ struct RestCampView: View {
         didDouble = true
     }
 
-    /// A lateral gamble: carry in your blessings and fight for soul shards.
-    /// Losing strips the blessings and forfeits the pot, so there's real risk.
-    private var raidButton: some View {
-        quietButton("RAID · WIN +\(game.raidShardReward) ◈", icon: "flag.2.crossed.fill", color: accentRaid) {
-            SoundManager.shared.play("ui_confirm")
-            Analytics.raidBriefingOpened(floor: game.currentFloor, danger: game.raidDanger.rawValue)
-            withAnimation(.spring(response: 0.35)) { showRaidBriefing = true }
-        }
-        .accessibilityLabel("Raid. Win \(game.raidShardReward) soul shards. Opens the briefing")
-    }
-
     private func quietButton(_ title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
@@ -273,27 +255,6 @@ struct RestCampView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private var raidBriefing: some View {
-        ZStack {
-            Color.black.opacity(0.55).ignoresSafeArea()
-            RaidBriefingView(game: game,
-                             onBegin: {
-                                 trackChoice("raid")
-                                 Analytics.raidStarted(floor: game.currentFloor,
-                                                       danger: game.raidDanger.rawValue,
-                                                       blessings: game.activeEffects.filter { $0.isBlessing }.count)
-                                 game.launchRaid()
-                             },
-                             onBack: {
-                                 SoundManager.shared.play("ui_back")
-                                 Analytics.raidBriefingBackedOut(floor: game.currentFloor,
-                                                                 danger: game.raidDanger.rawValue)
-                                 withAnimation(.spring(response: 0.35)) { showRaidBriefing = false }
-                             })
-        }
-        .transition(.opacity)
     }
 
     // MARK: - Resting
