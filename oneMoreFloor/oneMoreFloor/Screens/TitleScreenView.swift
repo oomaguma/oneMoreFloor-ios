@@ -7,6 +7,11 @@ import SwiftUI
 
 // MARK: - Title Screen
 
+extension Notification.Name {
+    /// The player pressed CONTINUE or NEW HERO.
+    static let titleDone = Notification.Name("com.oneMoreFloor.titleDone")
+}
+
 struct TitleScreenView: View {
     let hasSave: Bool
     let onContinue: () -> Void
@@ -147,6 +152,8 @@ struct TitleScreenView: View {
             Haptics.impact(.medium)
             show.finish()   // the music fades as the screen does
             action()
+            // The ad consent and tracking prompts wait for this (GameViewController).
+            NotificationCenter.default.post(name: .titleDone, object: nil)
         } label: {
             Text(label)
                 .font(Theme.Fonts.display(22))

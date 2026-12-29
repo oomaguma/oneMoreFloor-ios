@@ -17,6 +17,16 @@ class GameViewController: UIViewController {
         view.addSubview(vc.view)
         vc.didMove(toParent: self)
 
+        // The prompts below also stay off the title screen: nothing should cover
+        // the prologue. This hears about CONTINUE and NEW HERO.
+        NotificationCenter.default.addObserver(
+            forName: .titleDone, object: nil, queue: .main
+        ) { [weak self] _ in
+            // A moment for the next screen to fade in, so the prompt comes
+            // after the button has visibly done its job.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.titleIsGone() }
+        }
+
         // Ad consent + the tracking (ATT) prompt wait until the first-session
         // tutorial is done: two system dialogs before the player has tapped
         // anything is a fast way to lose them. No ads are shown during the
@@ -43,18 +53,59 @@ class GameViewController: UIViewController {
     /// Waits for the tutorial to finish (first launch only).
     private var tutorialObserver: NSObjectProtocol?
 
+    // MARK: - Keeping prompts off the title screen
+
+    /// True once the player has pressed the title's button in this launch.
+    private var hasLeftTitle = false
+    /// Whatever is waiting for that.
+    private var afterTitle: [() -> Void] = []
+
+    private func titleIsGone() {
+        hasLeftTitle = true
+        let waiting = afterTitle
+        afterTitle = []
+        waiting.forEach { $0() }
+    }
+
+    /// Runs `next` once the title is gone, or right away if it already is.
+    private func offTheTitle(_ next: @escaping () -> Void) {
+        if hasLeftTitle { next() } else { afterTitle.append(next) }
+    }
+
+    /// Tracking hasn't been answered, or the ad consent form (Europe) is still due.
+    nonisolated static func mayAsk(tracking: ATTrackingManager.AuthorizationStatus,
+                                   consent: ConsentStatus) -> Bool {
+        tracking == .notDetermined || consent == .required
+    }
+
+    // MARK: - The prompt chain
+
+    /// Asking Google whether a consent form is due shows nothing and requests no ads,
+    /// so that part still happens at launch.
+    ///
+    /// With nothing left to ask, the chain runs straight through, so ads are ready early
+    /// for players who answered long ago. If a prompt may come up it waits for the title
+    /// to be gone, and ads wait with it, because they start at the end.
     private func requestConsentThenStartAds() {
         ConsentInformation.shared.requestConsentInfoUpdate(with: nil) { [weak self] error in
-            guard let self, error == nil else {
-                // UMP failed — still need to handle ATT before starting ads.
-                self?.requestATTIfNeeded { self?.startAdsThenGameCenter() }
-                return
+            let chain: () -> Void = {
+                guard let self, error == nil else {
+                    // UMP failed — still need to handle ATT before starting ads.
+                    self?.requestATTIfNeeded { self?.startAdsThenGameCenter() }
+                    return
+                }
+                // UMP 3.x requests ATT automatically for non-EEA users when
+                // NSUserTrackingUsageDescription is present, but we add an explicit
+                // fallback so ads always start even if UMP skips the ATT prompt.
+                ConsentForm.loadAndPresentIfRequired(from: self) { [weak self] _ in
+                    self?.requestATTIfNeeded { self?.startAdsThenGameCenter() }
+                }
             }
-            // UMP 3.x requests ATT automatically for non-EEA users when
-            // NSUserTrackingUsageDescription is present, but we add an explicit
-            // fallback so ads always start even if UMP skips the ATT prompt.
-            ConsentForm.loadAndPresentIfRequired(from: self) { [weak self] _ in
-                self?.requestATTIfNeeded { self?.startAdsThenGameCenter() }
+            if Self.mayAsk(tracking: ATTrackingManager.trackingAuthorizationStatus,
+                           consent: ConsentInformation.shared.consentStatus) {
+                self?.offTheTitle(chain)
+            } else {
+                chain()
             }
         }
     }
@@ -73,7 +124,9 @@ class GameViewController: UIViewController {
     private func startAdsThenGameCenter() {
         MobileAds.shared.start()
         AdManager.shared.startLoading()
-        GameCenterManager.shared.authenticate()
+        // Its banner stays off the title screen too. Anything earned before sign-in
+        // is reported again afterwards (DungeonGame.syncGameCenter).
+        offTheTitle { GameCenterManager.shared.authenticate() }
     }
 
     private func requestATTIfNeeded(then completion: @escaping () -> Void) {
