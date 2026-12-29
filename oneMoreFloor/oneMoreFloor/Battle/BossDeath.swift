@@ -122,6 +122,10 @@ enum BossFarewell: CaseIterable {
         let wait: CGFloat = self == .embers ? height * 0.35 + a * 0.15 : a * 0.3
         let t = min(1, max(0, (time - wait) / (1 - wait)))
 
+        // The room has depth, so what lands is spread over the floor, front to
+        // back. On one exact height it would draw a ruler line across it.
+        let ground = floor - b * 10
+
         var at = start
         // Solid until the last third, unless a farewell fades sooner.
         var alpha = min(1, (1 - t) * 3)
@@ -131,11 +135,11 @@ enum BossFarewell: CaseIterable {
         case .leaves:
             // Tossed up, then rocking side to side on the way down.
             at.x += (a - 0.5) * 70 * t + sin(t * 9 + b * 6.28) * 7 * t
-            at.y += (floor - start.y) * t + sin(.pi * t) * (22 + 34 * b)
+            at.y += (ground - start.y) * t + sin(.pi * t) * (22 + 34 * b)
         case .bones:
             // A drop and two bounces, each lower than the last.
             at.x += (a - 0.5) * 60 * t
-            at.y += (floor - start.y) * min(1, t * 2) + abs(sin(.pi * 2.5 * t)) * (1 - t) * (12 + 26 * b)
+            at.y += (ground - start.y) * min(1, t * 2) + abs(sin(.pi * 2.5 * t)) * (1 - t) * (12 + 26 * b)
         case .dust:
             // The wind takes it, away from the hero.
             at.x += t * t * (50 + 60 * a)
@@ -155,7 +159,7 @@ enum BossFarewell: CaseIterable {
         case .explosion:
             // Outward from the middle, then gravity wins. Rubble stays on the floor.
             at.x += (start.x * 1.6 + (a - 0.5) * 60) * t
-            at.y = max(floor, start.y + (45 + 90 * b) * t - 170 * t * t)
+            at.y = max(ground, start.y + (45 + 90 * b) * t - 170 * t * t)
             tint = max(0, 1 - t * 1.4) * min(1, t * 8)   // white-hot at first, then it cools
         case .embers:
             at.x += sin(t * 7 + a * 6.28) * 5 * t

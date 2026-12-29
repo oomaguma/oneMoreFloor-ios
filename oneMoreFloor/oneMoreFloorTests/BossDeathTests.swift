@@ -66,8 +66,12 @@ struct BossDeathTests {
     @Test("Hammering STRIKE never skips; a tap after a pause does")
     func mashingIsNotSkipping() {
         var mash = MashGuard(now: 0)
-        for tap in 1...20 { #expect(!mash.isDeliberate(now: Double(tap) * 0.2)) }
-        #expect(mash.isDeliberate(now: 4.6))
+        for tap in 1...20 {
+            let skipped = mash.isDeliberate(now: Double(tap) * 0.2)
+            #expect(!skipped, "tap \(tap)")
+        }
+        let afterAPause = mash.isDeliberate(now: 4.6)
+        #expect(afterAPause)
     }
 
     // MARK: - Rewards
