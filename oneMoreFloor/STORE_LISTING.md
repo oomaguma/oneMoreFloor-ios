@@ -68,7 +68,7 @@ for apps built with the iOS 27.1 SDK or later.
   other captures have the fight on the right. It's on the left now, with the next enemy on the right.
   Order: Keep the Slain, Line the Shelves, Push Your Luck, Raid for Glory, Grow Stronger, Descend the Dungeon.
 - **Outer screen** (1398 × 2034, closed and upright): Battles on Auto, Push Your Luck, Raid for Glory, Hunt for Loot, One More Floor?
-- **Retake "Raid for Glory"** on both screens: hordes replaced raids (OVERHAUL.md 3p).
+- **Retake "Raid for Glory"** on both screens: hordes replaced raids (OVERHAUL.md 3q).
 - Upload the captioned files in `AppStore/Marketing/iPhone-Duo-inner` and `iPhone-Duo-outer`. The raw captures in
   `AppStore/Screenshots` have a transparency channel, which App Store Connect rejects.
 - To change a caption, edit `AppStore/Tools/make-marketing.swift` and run it with the folder name:

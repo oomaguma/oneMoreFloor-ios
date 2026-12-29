@@ -150,7 +150,7 @@ The smallest change that fixes the dead first session. Ship it, watch D1/D7 move
 - [x] **Merged Upgrades + Items into one HERO tab** (2026-10-30, `Tabs/HeroTab.swift`): an UPGRADES / GEAR picker over the existing pages, remembered between visits. The tab bar is down to four tabs: HERO · BATTLE · PRESTIGE · QUESTS. The pages lost their own titles, since the picker names them. The Codex button now sits on the GEAR page.
 - [ ] Hide Prestige until it unlocks: deliberately not done yet. The Prestige tab also holds the Hall of the Fallen and is where raid shards are spent, so hiding it needs a rule that covers those too.
 
-**3c-raid. Raid glow-up — replaced by hordes (2026-12-28), see 3p**
+**3c-raid. Raid glow-up — replaced by hordes (2026-12-28), see 3q**
 
 The three-wave raid launched from camp is gone. Two lessons from it still hold:
 - An enemy that comes in a crowd needs a share of its normal stats (raids used 45% HP and 55% ATK). At full stats, the first raid was unwinnable however you played.
@@ -308,6 +308,7 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **Change Hero is honest about the cost.** The note says the run restarts at floor 1. Picking the hero you already have reads STAY AS and just goes back; it used to restart the run.
 - [x] **One layout for every screen.** `CampLayout` centers the ring of heroes in whatever space is left. The panel goes under the camp on tall screens and to its right on wide ones. Reduce Motion holds the camp still.
 - [x] The heroes are the battle sprites, so new hero art shows up here by itself. The one thing painted into the ground is each hero's shadow, so moving a hero means changing `CampLayout.spots` *and* `HEROES` in `Tools/backdrops/camp_scene.py`. Tests: `HeroCampTests`.
+- [x] **The camp survives a fold.** Folding or turning a closed Duo moved the names but not the painting. The scene now asks where the free space is on every frame (`SceneSpot`), instead of being told. `HeroCampTests` turns and folds the real screen.
 - [ ] A banner by the name of each hero who has finished their journey, once journeys are in.
 
 **3m. Title music and prologue (2026-12-28)**
@@ -336,7 +337,14 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **Nothing is at stake.** Gold, loot and camp are settled and saved at the kill; only the screens wait. Away progress never plays it. Hordes don't use it.
 - QA: `-debugEnemy pitLord -debugWeak YES`, then strike once. Tests: `BossDeathTests`.
 
-**3p. Hordes replace raids (2026-12-28, branch `feature/hordes`)**
+**3p. Resting by the fire (2026-12-28)**
+- [x] **The rest stop is a place, not a card.** After a boss, your hero stands by a fire in the room the boss just lost, with the pot and the choices under it (`Battle/RestCampView.swift`, `Battle/RestCampScene.swift`). It replaced `RestSiteCardView`. A new player's first camp, on floor 5, is in the ordinary hall, so the boss room stays a surprise.
+- [x] **REST moves in on the hero.** The buttons fade, the camera comes in until the hero and the fire fill the screen, they sit down, and the gold is shown going into the bank. It lasts two seconds and a tap moves on sooner. The game banks the gold when the moment ends, so closing the app halfway loses nothing and counts nothing twice.
+- [x] Only looks. What Rest, Descend and the doubled pot do is unchanged. The greed bar's REST stays instant, with no scene.
+- [x] There's no sitting art: the log hides the hero's legs. The Lancer stays on the horse. The log on the right is empty on purpose, for heroes you've freed once journeys are in.
+- Art: `Tools/backdrops/rest_scene.py`, painted from the finished boss rooms. Tests: `RestCampTests`. QA: `-debugCamp 10` opens on the camp after floor 10.
+
+**3q. Hordes replace raids (2026-12-28, branch `feature/hordes`)**
 
 Raids felt tacked on: a third button at camp, the same nine enemies every time, no record of having done it. Josh's idea was a random event that overwhelms you until you can't keep up. The mockup and the reasoning are in `one-more-floor-plans/horde-raid-mockup`.
 

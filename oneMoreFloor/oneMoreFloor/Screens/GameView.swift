@@ -590,17 +590,12 @@ struct GameView: View {
                 onDismiss: { offlineSummary = nil }
             )
         } else if game.pendingRestSite {
-            ZStack {
-                Color.black.opacity(0.55)
-                    .ignoresSafeArea()
-                VStack {
-                    Spacer()
-                    RestSiteCardView(game: game, adManager: adManager)
-                    Spacer()
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-            .animation(.spring(response: 0.5, dampingFraction: 0.8), value: game.pendingRestSite)
+            // The camp covers the battle, so VoiceOver shouldn't find the STRIKE
+            // button and a second REST behind it.
+            RestCampView(game: game, adManager: adManager)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+                .transition(.opacity)
         } else if let event = game.pendingFloorEvent {
             ZStack {
                 Color.black.opacity(0.55)
