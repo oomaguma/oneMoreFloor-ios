@@ -325,7 +325,7 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **A boss room at the end of every level.** The far end of the same hall, with one huge opening and something gone wrong outside it. The hero walks three windows into it, and the view changes color on the way.
 - [x] **Pace:** a floor change now takes about 1.65 s with a sword and 2 s with an arrow (the old fade took 1.05 s), and about 3.3 s into a boss room.
 - [x] Placed by level and floor within the level, so levels can repeat. Art: `Tools/backdrops/build.py`. Tests: `ParallaxBackdropTests`.
-- [ ] Title screen in the same style (design drawn, not built in yet).
+- [x] **Title screen (2026-12-28).** A Knight breathes on a cliff while twelve layers of scenery race past, under a gold logo on fire. Everything loops without a visible jump, and Reduce Motion holds it all still. `TitleBackdrop` and `LogoFire` in `TitleScreenView.swift`; art in `Tools/backdrops/title_*.py`. It replaced the doorway painting, so `title_bg` and `title_wall_left/right` are no longer used.
 
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.

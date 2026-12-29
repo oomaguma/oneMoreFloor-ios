@@ -29,7 +29,7 @@
   - Sheets get `.presentationSizing(.form)`: a centered card on iPad, no effect on iPhone.
   - The SpriteKit scenes cap their `world` scale (`maxWorldScale`), so sprites don't grow with the screen width.
   - `IPadTopInset` (`ContentView.swift`) adds top headroom, since an iPad with the status bar hidden has no top safe area.
-  - The title backdrop (`TitleBackdrop`) shows the whole painting at full height and tiles its brick walls out to the edges.
+  - The title screen (`TitleBackdrop`) sizes its scenery, Knight and logo from the screen's height, so wide screens simply see more of the landscape. Its art comes from `Tools/backdrops/title_*.py`, run by the same `build.py`.
 - **Monetization:** Google Mobile Ads, UMP (consent), StoreKit (IAP via `StoreManager`)
 - **Analytics:** PostHog (`AnalyticsManager`)
 - **Persistence:** Custom JSON save/load in `DungeonGame`. `GameView` saves on every floor change and whenever the app goes inactive, so a crash loses at most one fight.

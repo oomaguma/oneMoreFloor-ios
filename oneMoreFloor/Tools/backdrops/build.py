@@ -15,6 +15,13 @@ The art is code, so a color or a shape is a one-line change:
   crypts_boss.py    The Crypts' boss room
   bosses.py         the other six boss rooms
 
+The title screen (see TitleBackdrop in TitleScreenView.swift) has its own four:
+
+  title_scene.py    the cliff and the twelve layers racing past it
+  title_knight.py   the Knight, a 48-frame loop
+  title_logo.py     the gold ONE MORE FLOOR lettering
+  title_fire.py     the flames behind it, shaped to the lettering
+
 Rules the art has to keep, or the scrolling shows a seam:
   * every picture tiles sideways after 480 pixels; the wall has a window every 120
   * the floor is the bottom 76 rows, painted unrolled (1440 wide, 360 per window)
@@ -61,6 +68,26 @@ rows  = np.arange(76)[:, None]
 bays  = (np.arange(480)[None] + .5 - 240) / ((1 + rows / 40) * 120) + 2.5
 flat[194:] = floor[rows, (bays * 360).astype(int) % 1440]
 Image.fromarray(flat).save(f'{CATALOG}/bg_entrance.imageset/bg_entrance.png')
+
+# The title screen. The logo comes before the fire, which is drawn to fit it.
+for script in 'title_scene.py title_knight.py title_logo.py title_fire.py'.split(): paint(script)
+folder = os.path.join(CATALOG, 'Title')
+os.makedirs(folder, exist_ok=True)
+json.dump({'info': INFO}, open(f'{folder}/Contents.json', 'w'), indent=2)
+for file in sorted(os.listdir(f'{work}/layers/title')):
+    picture = Image.open(f'{work}/layers/title/{file}')
+    if file == 'logo.png':                       # keeps its own place in the catalog
+        picture.save(f'{CATALOG}/title_logo.imageset/title_logo.png', optimize=True)
+        continue
+    layer = file[:-4].lstrip('0123456789_')      # 05_far_peaks.png -> far_peaks
+    if file[0].isdigit() and layer not in ('sky', 'moon', 'cliff'):
+        # Scrolling layers hold the scenery twice, so the loop has no visible join.
+        picture = Image.fromarray(np.concatenate([np.array(picture)] * 2, 1))
+    name = f'title_{layer}'; dest = f'{folder}/{name}.imageset'
+    os.makedirs(dest, exist_ok=True)
+    picture.save(f'{dest}/{name}.png', optimize=True)
+    json.dump({'images': [{'filename': f'{name}.png', 'idiom': 'universal'}], 'info': INFO},
+              open(f'{dest}/Contents.json', 'w'), indent=2)
 
 shutil.rmtree(work)
 print('Backdrops painted.')
