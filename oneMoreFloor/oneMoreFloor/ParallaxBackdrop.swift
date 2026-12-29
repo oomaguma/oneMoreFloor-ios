@@ -137,9 +137,13 @@ final class ParallaxBackdrop: SKNode {
 
     /// Fills `size` from the bottom up. A window is centered on `centerX`, the
     /// middle of the fight (which isn't the middle of the screen when the
-    /// iPhone Duo shows the bottle).
-    func layout(size: CGSize, centerX: CGFloat) {
-        artScale = size.height / Self.artHeight
+    /// iPhone Duo shows the next enemy).
+    ///
+    /// `artScale` zooms the scenery in past an exact fit, and `sunkBy` slides it
+    /// down by that many points, so the extra comes off the top and the bottom.
+    func layout(size: CGSize, centerX: CGFloat, artScale zoom: CGFloat? = nil, sunkBy: CGFloat = 0) {
+        artScale = zoom ?? size.height / Self.artHeight
+        position.y = -sunkBy
         for sprites in [hall, room] {
             for (sprite, layer) in zip(sprites, Self.layers) {
                 let rows = layer.name == "floor" ? Self.floorRows : Self.artHeight
@@ -226,9 +230,16 @@ final class ParallaxBackdrop: SKNode {
     /// bottom of the scene moves on the walk to `next`. Nearer ground moves
     /// further, matching the floor shader below. Ask before calling walk().
     func walkDistance(toFloor next: Int, atHeight height: CGFloat) -> CGFloat {
-        let row = max(0, Self.floorRows - height / artScale)
-        let distance = CGFloat(Self.stop(forFloor: next)) * Self.bay - camera
-        return distance * (1 + row / 40) * artScale
+        let windows = CGFloat(Self.stop(forFloor: next)) - camera / Self.bay
+        return windows * windowWidth(atHeight: height)
+    }
+
+    /// How wide one window's stretch of floor is, in points, for something
+    /// standing at `height` points above the bottom of the scene. One ordinary
+    /// walk covers exactly this much.
+    func windowWidth(atHeight height: CGFloat) -> CGFloat {
+        let row = max(0, Self.floorRows - (height - position.y) / artScale)
+        return Self.bay * (1 + row / 40) * artScale
     }
 
     // MARK: - Shaders

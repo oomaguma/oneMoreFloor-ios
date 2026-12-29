@@ -337,6 +337,16 @@ class DungeonGame {
 
     var currentEnemyType: EnemyType?
 
+    /// Who's waiting one floor further down, decided as soon as this floor's
+    /// fight starts. An unfolded iPhone Duo shows them watching the fight
+    /// (Battle/WaitingEnemy.swift), so when the hero gets there it has to be
+    /// that very enemy. Nil on a boss floor: the next level begins after a rest
+    /// site, so nobody from there is standing around yet.
+    private(set) var nextEnemyType: EnemyType?
+    /// The floor `nextEnemyType` belongs to. Dying or starting over sends the
+    /// hero somewhere else, and then the plan simply doesn't match and is ignored.
+    private var nextEnemyFloor = 0
+
     private var monsterHp: Int = 0
     private var monsterMaxHp: Int = 0
     private var monsterAtk: Int = 0
@@ -479,6 +489,42 @@ class DungeonGame {
 
     static func isBoss(floor: Int) -> Bool { floor % 10 == 0 }
 
+    static func zone(forFloor floor: Int) -> Zone {
+        zones.last(where: { floor >= $0.minFloor }) ?? zones[0]
+    }
+
+    // MARK: - Who's on which floor
+
+    /// Everyone who can turn up on this floor: just the level's boss on a boss
+    /// floor, and otherwise its whole pool.
+    static func residents(ofFloor floor: Int) -> [EnemyType] {
+        let zoneID = zone(forFloor: floor).id
+        if isBoss(floor: floor), let boss = zoneBossEnemies[zoneID] { return [boss] }
+        return zoneEnemyPools[zoneID] ?? [.skeleton]
+    }
+
+    /// Who the hero meets on arriving at `floor`: whoever was waiting there,
+    /// or someone new if nobody was. Live and offline fights both ask here.
+    private func enemyArriving(onFloor floor: Int) -> EnemyType {
+        if floor == nextEnemyFloor, let waiting = nextEnemyType { return waiting }
+        return DungeonGame.residents(ofFloor: floor).randomElement()!
+    }
+
+    /// Picks who waits one floor below `floor`. Already picked? Then it stands,
+    /// so reopening the app can't swap the enemy the player was looking at.
+    private func planNextEnemy(after floor: Int) {
+        guard nextEnemyFloor != floor + 1 else { return }
+        nextEnemyFloor = floor + 1
+        nextEnemyType  = DungeonGame.isBoss(floor: floor) ? nil : DungeonGame.residents(ofFloor: floor + 1).randomElement()!
+    }
+
+    /// The name on the plate under the waiting enemy. On a boss floor it's the
+    /// next level instead.
+    var nextEnemyLabel: String {
+        nextEnemyType?.name ?? DungeonGame.zone(forFloor: currentFloor + 1).name
+    }
+    var nextEnemyIsBoss: Bool { nextEnemyType != nil && DungeonGame.isBoss(floor: nextEnemyFloor) }
+
     // MARK: - Next-boss preview
     // Every zone ends in a boss on its 10th floor. Showing it coming — a
     // silhouette and a countdown — turns "just another floor" into a build-up.
@@ -545,7 +591,7 @@ class DungeonGame {
     }
 
     var currentZone: Zone {
-        DungeonGame.zones.last(where: { currentFloor >= $0.minFloor }) ?? DungeonGame.zones[0]
+        DungeonGame.zone(forFloor: currentFloor)
     }
 
     var currentStageLabel: String { DungeonGame.stageLabel(floor: currentFloor) }
@@ -873,13 +919,8 @@ class DungeonGame {
         incomingHeavy = false   // a fresh enemy starts clean, not mid-telegraph
         let isBoss = DungeonGame.isBoss(floor: f)
 
-        let enemy: EnemyType
-        if isBoss, let bossEnemy = DungeonGame.zoneBossEnemies[currentZone.id] {
-            enemy = bossEnemy
-        } else {
-            let pool = DungeonGame.zoneEnemyPools[currentZone.id] ?? [.skeleton]
-            enemy = pool.randomElement()!
-        }
+        let enemy  = enemyArriving(onFloor: f)
+        planNextEnemy(after: f)
 
         currentEnemyType = enemy
         monsterName      = enemy.name
@@ -1363,6 +1404,8 @@ class DungeonGame {
     /// Respawns until this enemy turns up (-debugEnemy). The hero must already
     /// be on a floor where it lives. In this file because `spawnMonster` is private.
     func debugSpawn(_ id: String) {
+        // Forget who was waiting here, or they'd be the one to turn up every time.
+        nextEnemyFloor = 0
         repeat { spawnMonster() } while currentEnemyType?.id != id
     }
     #endif
@@ -2095,6 +2138,9 @@ class DungeonGame {
         var lastSlayer: String?
         // v12: the bottle of slain enemies.
         var slainBottle: SlainBottle?
+        // v13: who's waiting one floor down (the unfolded Duo shows them).
+        var nextEnemyID: String?
+        var nextEnemyFloor: Int?
     }
 
     private static let saveKey = "dungeonSave_v2"
@@ -2145,7 +2191,9 @@ class DungeonGame {
             pendingRestSite: pendingRestSite,
             isRaidActive: isRaidActive,
             lastSlayer: lastSlayer,
-            slainBottle: slainBottle
+            slainBottle: slainBottle,
+            nextEnemyID: nextEnemyType?.id,
+            nextEnemyFloor: nextEnemyFloor
         )
         if let encoded = try? JSONEncoder().encode(data) {
             defaults.set(encoded, forKey: Self.saveKey)
@@ -2217,6 +2265,15 @@ class DungeonGame {
         isRaidActive         = data.isRaidActive         ?? false
         lastSlayer           = data.lastSlayer
         slainBottle          = data.slainBottle          ?? SlainBottle()
+
+        // An enemy an update has since moved to another level doesn't count, and
+        // a save from before v13 has none: either way, pick a fresh one.
+        nextEnemyFloor = data.nextEnemyFloor ?? 0
+        nextEnemyType  = data.nextEnemyID.flatMap { id in
+            DungeonGame.residents(ofFloor: nextEnemyFloor).first { $0.id == id }
+        }
+        if nextEnemyType == nil && !DungeonGame.isBoss(floor: nextEnemyFloor - 1) { nextEnemyFloor = 0 }
+        if inCombat { planNextEnemy(after: currentFloor) }
 
         displayMonsterHp    = inCombat ? max(0, monsterHp) : 0
         displayMonsterMaxHp = inCombat ? monsterMaxHp : 0
@@ -2323,15 +2380,8 @@ class DungeonGame {
                 if heroRegen > 0 { heroHp = min(heroMaxHp, heroHp + heroRegen) }
                 ticksUntilFight -= 1
                 if ticksUntilFight <= 0 {
-                    let zoneID = DungeonGame.zones.last(where: { currentFloor >= $0.minFloor })?.id ?? "entrance"
                     let isBoss = DungeonGame.isBoss(floor: currentFloor)
-                    let enemy: EnemyType
-                    if isBoss, let bossEnemy = DungeonGame.zoneBossEnemies[zoneID] {
-                        enemy = bossEnemy
-                    } else {
-                        let pool = DungeonGame.zoneEnemyPools[zoneID] ?? [.skeleton]
-                        enemy = pool.randomElement()!
-                    }
+                    let enemy  = enemyArriving(onFloor: currentFloor)
                     currentEnemyType = enemy
                     monsterName  = enemy.name
                     monsterMaxHp = enemy.scaledHp(floor: currentFloor, isBoss: isBoss)
@@ -2346,6 +2396,8 @@ class DungeonGame {
         displayMonsterMaxHp = inCombat ? monsterMaxHp : 0
         displayMonsterName  = inCombat ? monsterName : ""
         currentFightFloor   = inCombat ? currentFloor : 0
+        // The hero may have come back mid-fight, many floors from where they left.
+        if inCombat { planNextEnemy(after: currentFloor) }
 
         return OfflineSummary(goldEarned: goldEarned, deaths: deaths, floorsCleared: floorsCleared,
                               deepestFloor: max(startDeepest, deepestFloor), duration: elapsed)

@@ -384,7 +384,7 @@ class RaidScene: SKScene {
 
         // Capped like the battle scene, so raid sprites don't turn into
         // giants on iPad (see CombatScene.maxWorldScale).
-        // Beside the bottle (iPhone Duo) the fight uses only the right half.
+        // On an open, sideways iPhone Duo the fight uses only the left half.
         let fight = DuoDevice.fightArea(in: size)
         backdrop.layout(size: size, centerX: fight.midX)
         let k = min(fight.width / Self.designWidth, size.height / 130, Self.maxWorldScale)

@@ -99,6 +99,16 @@ class CombatScene: SKScene {
     private var backdrop: ParallaxBackdrop!
     private var heroNode: SKSpriteNode!
     private var enemyNode: SKSpriteNode!
+    /// The next enemy, watching from across the room. Hidden unless this is an
+    /// unfolded iPhone Duo held sideways.
+    private let waiting = WaitingEnemy()
+    private var nextEnemy: (type: EnemyType?, label: String, isBoss: Bool)?
+    private var showsNextEnemy: Bool { DuoDevice.showsNextEnemy(in: size) }
+
+    /// Where the enemy fights, and where the next one waits: exactly one window
+    /// apart (layoutForSize), so walking there carries it into the right spot.
+    private static let enemyX: CGFloat = 150
+    private var waitingX: CGFloat = 0
 
     private(set) var currentZoneID: String
     /// The floor the scenery is showing.
@@ -168,9 +178,12 @@ class CombatScene: SKScene {
         loadEnemyFrames(currentEnemy)
         enemyNode = SKSpriteNode(texture: enemyIdleFrames.first)
         enemyNode.setScale(2.5)
-        enemyNode.position = CGPoint(x: 150, y: 76)
+        enemyNode.position = CGPoint(x: Self.enemyX, y: 76)
         enemyNode.xScale   = -2.5
         world.addChild(enemyNode)
+        waiting.removeFromParent()
+        waiting.isHidden = true
+        world.addChild(waiting)
 
         isReady = true
         layoutForSize()
@@ -200,8 +213,12 @@ class CombatScene: SKScene {
         // Capped by maxWorldScale too: a portrait iPad is tall, so the height
         // cap never kicks in there, and scaling to the width alone made the
         // sprites 5×+ — giants that dwarfed the HUD. An iPhone is ~2.2×.
-        // Beside the bottle (iPhone Duo) the fight uses only the right half.
         let fight = DuoDevice.fightArea(in: size)
+        if showsNextEnemy {
+            layoutWithNextEnemy(fight: fight)
+            return
+        }
+        waiting.isHidden = true
         // 1. Backdrop. It repeats sideways, so any width is covered.
         backdrop.layout(size: size, centerX: fight.midX)
         let k = min(fight.width / Self.designWidth, size.height / 170, Self.maxWorldScale)
@@ -215,6 +232,33 @@ class CombatScene: SKScene {
         let lowered: CGFloat = DuoDevice.needsCompactHUD(in: size) ? 24 : 0
         world.position = CGPoint(x: fight.midX - Self.designWidth * k / 2,
                                  y: feetY - (Self.designFeetY + lowered) * k)
+    }
+
+    /// The open, sideways Duo: the fight on the left, the next enemy on the right.
+    ///
+    /// The scenery is zoomed in until one window is as wide as the gap between
+    /// the two enemies. Its extra height is cropped, mostly off the top, where
+    /// the HUD's shadow hides it anyway.
+    private func layoutWithNextEnemy(fight: CGRect) {
+        // Two points per world unit on today's 951-point screen.
+        let k = fight.width / 237.75
+        let artScale = k * 1.25
+        let feetY = size.height * 0.2125
+        // The fighters' feet belong on the floor's 55th row from the bottom.
+        backdrop.layout(size: size, centerX: fight.midX, artScale: artScale, sunkBy: 55 * artScale - feetY)
+
+        world.setScale(k)
+        // (24 design points is the gap most sprites leave under their feet.)
+        world.position = CGPoint(x: fight.midX - 107 * k, y: feetY - (Self.designFeetY + 24) * k)
+
+        waitingX = Self.enemyX + backdrop.windowWidth(atHeight: feetY) / k
+        waiting.position = CGPoint(x: waitingX, y: 76)
+        waiting.setWorldScale(k)
+        // Just unfolded, or just launched: bring in whoever's next.
+        if waiting.isHidden {
+            waiting.isHidden = false
+            showNextEnemy()
+        }
     }
 
     private func frames(_ spec: AnimationSpec) -> [SKTexture] { buildFrames(spec) }
@@ -251,6 +295,18 @@ class CombatScene: SKScene {
         // Reset scale in case a tap-pop or telegraph pulse was mid-flight.
         enemyNode?.xScale = -2.5
         enemyNode?.yScale = 2.5
+    }
+
+    /// Who's waiting one floor down. Every device is told, but only the unfolded
+    /// Duo loads the art and shows it.
+    func updateNextEnemy(_ enemy: EnemyType?, label: String, isBoss: Bool) {
+        nextEnemy = (enemy, label, isBoss)
+        if isReady, showsNextEnemy { showNextEnemy() }
+    }
+
+    private func showNextEnemy() {
+        guard let nextEnemy else { return }
+        waiting.show(nextEnemy.type, label: nextEnemy.label, isBoss: nextEnemy.isBoss)
     }
 
     /// Swaps the hero sprite's class — used when the player retires or
@@ -308,11 +364,26 @@ class CombatScene: SKScene {
         // design points of empty space under them) and turned into world units.
         let feet     = world.position.y + (Self.designFeetY + 24) * world.yScale
         let distance = backdrop.walkDistance(toFloor: floor, atHeight: feet) / world.xScale
-        let homeX: CGFloat = 150
-        enemyNode.position.x = homeX + distance
+        let homeX = Self.enemyX
+        // On an unfolded Duo this enemy has been standing in plain view, so it
+        // starts from there, and whoever is after it follows from off screen.
+        // An ordinary walk covers exactly that gap. The boss's room is three
+        // windows away, so there it backs off ahead of the hero instead.
+        let watched   = showsNextEnemy
+        let nextHomeX = waitingX
+        let approach  = watched ? nextHomeX - homeX : distance
+        enemyNode.position.x = homeX + approach
+        if watched {
+            waiting.position.x = nextHomeX + approach
+            waiting.hidePlate()
+        }
         backdrop.walk(toFloor: floor) { [weak self] walked in
-            self?.enemyNode.position.x = homeX + distance * (1 - walked)
+            self?.enemyNode.position.x = homeX + approach * (1 - walked)
             fallen.position.x          = homeX - distance * walked
+            if watched { self?.waiting.position.x = nextHomeX + approach * (1 - walked) }
+        }
+        if watched {
+            run(.sequence([.wait(forDuration: duration), .run { [weak self] in self?.waiting.revealPlate() }]))
         }
         fallen.run(.sequence([.wait(forDuration: duration), .removeFromParent()]))
 
@@ -357,6 +428,7 @@ class CombatScene: SKScene {
     func playHeroDeath() {
         guard isReady else { return }
         isHeroDeathPlaying = true
+        waiting.gloat()
         heroNode.removeAction(forKey: "anim")
         heroNode.run(.animate(with: heroDeathFrames, timePerFrame: 0.15), withKey: "anim")
     }
@@ -419,6 +491,7 @@ class CombatScene: SKScene {
     func playEnemyDeath() {
         guard isReady else { return }
         isEnemyDeathPlaying = true
+        waiting.calmDown()   // their turn is coming: stand up straight
         let gen = enemyGeneration
         run(.sequence([
             .wait(forDuration: heroHitDelay),
@@ -511,6 +584,7 @@ class CombatScene: SKScene {
     // MARK: - Floating combat text
 
     func showHeroDamage(_ amount: Int) {
+        waiting.react(.hyped)
         floatText("-\(amount)", at: CGPoint(x: 44, y: 81),
                   color: UIColor(red: 1.0, green: 0.28, blue: 0.28, alpha: 1))
     }
@@ -519,6 +593,7 @@ class CombatScene: SKScene {
         run(.sequence([
             .wait(forDuration: heroHitDelay),
             .run { [weak self] in
+                self?.enemyWasHit()
                 self?.floatText("-\(amount)", at: CGPoint(x: 156, y: 81),
                                 color: UIColor(red: 1.0, green: 0.60, blue: 0.15, alpha: 1))
             }
@@ -529,6 +604,7 @@ class CombatScene: SKScene {
         run(.sequence([
             .wait(forDuration: heroHitDelay),
             .run { [weak self] in
+                self?.enemyWasHit()
                 self?.floatText("\(amount)!", at: CGPoint(x: 156, y: 86),
                                 color: UIColor(red: 1.0, green: 0.88, blue: 0.12, alpha: 1),
                                 fontSize: 22)
@@ -536,6 +612,12 @@ class CombatScene: SKScene {
                 self?.hitStop(0.07)
             }
         ]))
+    }
+
+    /// Bad news for whoever's next, unless this was the last blow: then they've
+    /// already pulled themselves together for the hero's arrival.
+    private func enemyWasHit() {
+        if !isEnemyDeathPlaying { waiting.react(.scared) }
     }
 
     func showHeroHeal(_ amount: Int) {

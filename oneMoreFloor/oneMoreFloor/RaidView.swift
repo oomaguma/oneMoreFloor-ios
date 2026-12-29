@@ -33,6 +33,12 @@ struct RaidView: View {
     /// An enemy is winding up a heavy: the DODGE button lights up.
     @State private var heavyIncoming = false
 
+    /// An open, sideways iPhone Duo fights on the left, with everything else on
+    /// the right. As on the battle screen, the arena then runs on behind the
+    /// hero panel instead of stopping above it.
+    @Environment(\.fightMargin) private var fightMargin
+    @State private var panelHeight: CGFloat = 0
+
     private let accentRaid = Color(red: 0.75, green: 0.35, blue: 1.00)
 
     // MARK: - Init
@@ -67,23 +73,27 @@ struct RaidView: View {
 
             VStack(spacing: 0) {
                 ZStack(alignment: .top) {
-                    // 1. The arena, edge to edge.
-                    ArenaSceneView(scene: raidScene, opacity: 1, shakeTrigger: shakeTrigger)
+                    ZStack {
+                        // 1. The arena, edge to edge.
+                        ArenaSceneView(scene: raidScene, opacity: 1, shakeTrigger: shakeTrigger)
 
-                    // 2. Red edge flash when the hero is hit.
-                    HurtFlashOverlay(trigger: hurtTrigger)
+                        // 2. Red edge flash when the hero is hit.
+                        HurtFlashOverlay(trigger: hurtTrigger)
 
-                    // 3. Tap catcher — same frame as the SpriteView, so tap
-                    //    locations map straight into the scene for targeting.
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .ignoresSafeArea(edges: [.top, .horizontal])
-                        .gesture(
-                            SpatialTapGesture().onEnded { tap in
-                                guard isFighting else { return }
-                                raidScene.playerTap(atViewPoint: tap.location)
-                            }
-                        )
+                        // 3. Tap catcher — same frame as the SpriteView, so tap
+                        //    locations map straight into the scene for targeting.
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .ignoresSafeArea(edges: [.top, .horizontal])
+                            .gesture(
+                                SpatialTapGesture().onEnded { tap in
+                                    guard isFighting else { return }
+                                    raidScene.playerTap(atViewPoint: tap.location)
+                                }
+                            )
+                    }
+                    // A negative margin: this much taller than the space it's given.
+                    .padding(.bottom, fightMargin > 0 ? -panelHeight : 0)
 
                     // 4. Floating HUD.
                     VStack(spacing: 10) {
@@ -108,6 +118,7 @@ struct RaidView: View {
                     .padding(.horizontal, 14)
                     .padding(.top, 8)
                     .padding(.bottom, 14)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
             }
             // Behind the wave-cleared and result cards, VoiceOver shouldn't be
             // able to reach the ability and DODGE buttons (see GameView too).

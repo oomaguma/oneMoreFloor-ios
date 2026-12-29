@@ -14,7 +14,7 @@ struct NextBossPreview: View {
     /// Within this many floors, the plate starts glowing red and pulsing.
     private let closeRange = 3
 
-    /// Beside the bottle the plate is a single thin line.
+    /// With the compact HUD the plate is a single thin line.
     @Environment(\.isCompactHUD) private var compact
 
     var body: some View {
@@ -103,15 +103,15 @@ enum SpriteFrames {
         // The monster only fills a small part of its frame (and how small
         // varies per monster), so trim the see-through border before showing it.
         let frame = first.cgImage()
-        let image = UIImage(cgImage: trimmedToContent(frame) ?? frame)
+        let image = UIImage(cgImage: visibleBox(of: frame).flatMap { frame.cropping(to: $0) } ?? frame)
         cache[spec.imageName] = image
         return image
     }
 
-    /// Crops away fully transparent rows and columns around the drawing.
-    /// Redraws the image into a known RGBA layout so we can read each pixel's
-    /// alpha, finds the box that holds every visible pixel, and cuts to it.
-    private static func trimmedToContent(_ image: CGImage) -> CGImage? {
+    /// The box that holds every visible pixel, counted from the top left: what's
+    /// left once the fully transparent rows and columns around the drawing go.
+    /// Redraws the image into a known RGBA layout to read each pixel's alpha.
+    static func visibleBox(of image: CGImage) -> CGRect? {
         let width = image.width, height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         guard let context = CGContext(data: &pixels, width: width, height: height,
@@ -130,7 +130,6 @@ enum SpriteFrames {
         }
         guard maxX >= minX, maxY >= minY else { return nil }   // fully transparent
         // The buffer's rows run top-to-bottom, the same as CGImage cropping.
-        return image.cropping(to: CGRect(x: minX, y: minY,
-                                         width: maxX - minX + 1, height: maxY - minY + 1))
+        return CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
     }
 }
