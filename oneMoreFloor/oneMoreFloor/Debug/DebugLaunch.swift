@@ -24,6 +24,8 @@
 //                         rare, epic, legendary) to see the loot reveal.
 //   -debugEnemy <id>      Fight that enemy now (an EnemyType id, e.g. reefCrab),
 //                         on its own level, or in its boss room if it's a boss.
+//   -debugWeak YES        With -debugEnemy: it has 1 HP left, so the first strike
+//                         kills it. The quick way to watch a boss die.
 //   -debugBottle <count>  Drop that many random enemies in the bottle, every
 //                         tenth one a boss. Each 50 fills a bottle for the
 //                         cellar. (The live bottle needs an iPhone Duo,
@@ -118,7 +120,7 @@ extension DungeonGame {
         heroHp           = heroMaxHp
         isGameOver       = false
         pendingRestSite  = false
-        debugSpawn(id)
+        debugSpawn(id, weak: UserDefaults.standard.bool(forKey: "debugWeak"))
     }
 
     // MARK: - Screenshot showcase

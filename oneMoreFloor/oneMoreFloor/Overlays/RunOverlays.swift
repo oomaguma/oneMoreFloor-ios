@@ -339,6 +339,10 @@ struct BossVictoryOverlay: View {
     let victory: BossVictory
     let onDismiss: () -> Void
 
+    /// Someone still hammering STRIKE would close this before reading it, and
+    /// their next tap would land on the camp card (see Battle/BossDeath.swift).
+    @State private var mashGuard = MashGuard()
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.72).ignoresSafeArea()
@@ -414,7 +418,7 @@ struct BossVictoryOverlay: View {
             .overlayCardWidth()
             .padding(.horizontal, 28)
         }
-        .onTapGesture { onDismiss() }
+        .onTapGesture { if mashGuard.isDeliberate() { onDismiss() } }
         .task {
             try? await Task.sleep(for: .seconds(4))
             onDismiss()

@@ -1455,10 +1455,12 @@ class DungeonGame {
     #if DEBUG
     /// Respawns until this enemy turns up (-debugEnemy). The hero must already
     /// be on a floor where it lives. In this file because `spawnMonster` is private.
-    func debugSpawn(_ id: String) {
+    /// `weak` leaves it on its last hit point (-debugWeak).
+    func debugSpawn(_ id: String, weak: Bool = false) {
         // Forget who was waiting here, or they'd be the one to turn up every time.
         nextEnemyFloor = 0
         repeat { spawnMonster() } while currentEnemyType?.id != id
+        if weak { monsterHp = 1; displayMonsterHp = 1 }
     }
     #endif
 

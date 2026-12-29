@@ -364,6 +364,14 @@ Tuned with `Tools/first_run_sim.py`, a Monte Carlo of a fresh Soldier's first ru
 - [x] **Soul shard upgrades stay tap-only.** They have 1 to 5 levels, so a hold saves little and a slip costs shards.
 - Tests: `HoldToBuyTests`, `HoldToBuyUITests`.
 
+**3o. Bosses die in slow motion (2026-12-28, `Battle/BossDeath.swift`)**
+- [x] **Before ZONE CLEARED, the boss gets a death.** The last blow freezes everything for a moment, the dungeon darkens, the boss topples at quarter speed, and then its body comes apart into the pixels it's drawn with. About 2.5 s with a sword, 2.8 s with an arrow. It used to be covered by ZONE CLEARED before the blow even landed.
+- [x] **One effect, seven farewells** (`BossFarewell`): leaves (Elder Treant), bones (Greatsword Skeleton), dust (Elite Orc), bubbles (Anchor Shark), implosion (Star Eater), explosion (Furnace Golem), embers (Pit Lord). The pieces are read from the boss's own art, so a new boss works without extra drawing; it gets dust until you pick one.
+- [x] **A tap skips it, hammering STRIKE doesn't** (`MashGuard`): a tap only counts after half a second without one. ZONE CLEARED uses the same rule, so leftover taps can't reach the camp card.
+- [x] **Reduce Motion:** no freeze, shake or flying pieces. The boss topples and fades out.
+- [x] **Nothing is at stake.** Gold, loot and camp are settled and saved at the kill; only the screens wait. Away progress never plays it. Raids don't use it.
+- QA: `-debugEnemy pitLord -debugWeak YES`, then strike once. Tests: `BossDeathTests`.
+
 **3f. ASO**
 - [x] **Review prompt (2026-12-24, `Onboarding/ReviewPrompt.swift`).** Asks once per app version, at the camp right after a live boss win (`GameView.askForReviewAfterBoss`). The game is paused there, so the hero can't die behind Apple's dialog. PostHog `review_requested` (`floor`) counts asks; Apple never reports whether the dialog appeared. Debug builds always show it, TestFlight never does. Tests: `ReviewPromptTests`.
 - [ ] New screenshots that show the greed tension (the new battle screen is the hero shot), keyword/title pass. (Partly outside the code.)
