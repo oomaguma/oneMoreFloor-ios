@@ -247,7 +247,7 @@ Measured on a Release build in the simulator with macOS `sample` and `footprint`
   - AVAudioPlayer's own "finished playing" callback, about 1% of the main thread. It always lands on main; AVAudioEngine would remove it.
   - The title screen's 16 SwiftUI embers plus 3 looping animations, about 36% CPU in the simulator. They could be a single SpriteKit emitter or a `Canvas`.
   - The ad web view's display link running while hidden (ads SDK).
-  - The offline catch-up simulation (up to 50k ticks on the main thread when the app reopens), which hasn't been timed yet.
+  - The offline catch-up simulation, which runs on the main thread when the app reopens. Timed 2026-12-28 at its largest (24 hours at top speed, 288,000 turns): 0.13 s optimized, 0.4 s in a debug build, on the Mac's simulator. Not timed on a phone.
   - Running the unit tests on a simulator wipes that simulator's game save (`clearSave()` in the save tests). The tests should get their own UserDefaults suite.
   - Same root cause, and it shows up as a flaky test: `SaveStateTests` is `.serialized`, but `CodexTests` and `HallOfTheFallenTests` also call `save()` / `clearSave()` on the same key, in parallel. `SaveStateTests/restSiteChoiceSurvivesARelaunch` fails about one full run in two and passes alone (seen 2026-12-11). Giving `DungeonGame` an injectable UserDefaults suite fixes both.
 
@@ -330,6 +330,10 @@ Started early (2026-06-22, by request — both rewarded, both reinforce the loop
   - Remove Ads buyers get a free DOUBLE THE POT button at camp, matching their crate and chest. The Store card lists every free reward.
   - `AdManager` moved into the source folder; the per-spot `isXAdReady` / `showXAd` pairs became `isReady(_:)` and `show(_:onReward:)`.
   - Tests use `scratchDefaults()`: `DungeonGame(character:defaults:)`, `Codex` and `HallOfTheFallen` take the UserDefaults to use. This fixed the flaky `SaveStateTests` (parallel suites shared one save) and stops test runs from wiping the simulator's real save. The `.serialized` suites aren't needed anymore.
+- [x] **Away-progress fixes (2026-12-28).** Both bugs are in 2.0.0.
+  - **Dying, then leaving the app for 10+ seconds, banked the pot.** `simulateOffline` made camp before checking whether the hero was dead. Now a death is settled first, including one caught in the single turn between 0 HP and the game-over screen. The game-over screen waits with pot and greed intact. With Undying Will, the hero restarts through `restart()`, so the pot is lost (minus Soul Anchor's share) and the fall goes in the Hall. A Second Wind ad on screen holds that restart off.
+  - **Night Watch stopped at 50,000 turns,** 4 to 11 hours depending on speed. It now plays out the full 24. The free 4 hours is at most 48,000 turns, so it never changed.
+  - The result of a trip away is saved immediately. The save format is unchanged. Tests: `SaveStateTests`.
 
 Still to do:
 - ~~Boss-victory double-gold~~ dropped (2026-12-18): boss gold joins the at-risk pot, and the rest card's double-the-pot ad comes up a second later and already doubles it. A second ad there would mostly move views from double-the-pot and stack two ad prompts every 10 floors.
@@ -351,7 +355,7 @@ Combat rules are currently written **three times**: `doCombatTick()` (live), `si
 `SaveData` is versioned with optional fields for backward compatibility. New state (`greedMultiplier`, `bankedGold`, `atRiskGold`) is added as **optional** fields so existing saves load cleanly. Migration: an old save with a single `gold` value maps to `bankedGold = gold`, `atRiskGold = 0`.
 
 ### Offline sim under the new model
-Offline play is the idle baseline (no taps). Decision: the offline sim **auto-rests at every rest site** — it banks conservatively rather than gambling on the player's behalf. So offline can't lose at-risk gold to a death it didn't choose. (Tunable; the alternative is an "auto-push" prestige upgrade later.)
+Offline play is the idle baseline (no taps). Decision: the offline sim **auto-rests at every rest site** — it banks conservatively rather than gambling on the player's behalf. So offline can't lose at-risk gold to a death it didn't choose. A hero who was already dead when the player left doesn't get this: that death still costs the pot. (Tunable; the alternative is an "auto-push" prestige upgrade later.)
 
 ---
 

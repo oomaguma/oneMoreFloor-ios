@@ -2202,6 +2202,34 @@ class DungeonGame {
     }
 
     private func simulateOffline(seconds: TimeInterval) -> OfflineSummary {
+        // Read from this game's own storage (the app's is .standard, where
+        // StoreManager records the purchase), so tests can switch it on.
+        let cap     = DungeonGame.offlineCapSeconds(nightWatch: defaults.bool(forKey: StoreManager.nightWatchID))
+        let elapsed = min(seconds, cap)
+
+        // First, was the hero already dead when the player left? A death costs
+        // the at-risk pot, and leaving the app must not be a way around that.
+        // (It was, up to 2.0.0: camp was made below before anyone checked, so
+        // dying and stepping out for 10 seconds banked the whole pot.)
+        //
+        // 0 HP without the game-over screen means the app closed in the one
+        // turn between the killing blow and the death. tick() settles that turn
+        // exactly as it would have live: a Phoenix Charm saves the hero, or
+        // it's game over.
+        if heroHp <= 0 { tick() }
+        if isGameOver {
+            // Normally the game-over screen just waits, pot and greed intact,
+            // so the player can still revive for the pot or restart without it.
+            guard autoRestartEnabled else {
+                return OfflineSummary(goldEarned: 0, deaths: 0, floorsCleared: 0,
+                                     deepestFloor: deepestFloor, duration: elapsed)
+            }
+            // Undying Will gets up and farms on. That's the same as pressing
+            // RESTART, so it goes through restart(): the pot is lost except for
+            // Soul Anchor's share, and the hero joins the Hall of the Fallen.
+            restart()
+        }
+
         // While away, the hero makes camp: bank at-risk gold and let greed settle
         // back to 1.0. Offline never gambles, so it can't lose your gold to a
         // death you didn't choose. Earnings below accrue straight to banked gold.
@@ -2210,19 +2238,13 @@ class DungeonGame {
         greedMultiplier = 1.0
         pendingRestSite = false
 
-        let elapsed    = min(seconds, DungeonGame.offlineCapSeconds)
-        let tickCount = min(Int(elapsed / tickInterval), 50_000)
+        // One turn per tickInterval for the whole window, so the most this can
+        // ever be is 288,000 (24 hours at the fastest speed, 0.30 s). It used to
+        // stop at 50,000, which cut Night Watch's 24 hours to between 4 and 11.
+        // The free 4 hours is at most 48,000 turns, so it never hit that limit.
+        let tickCount = Int(elapsed / tickInterval)
         var goldEarned = 0; var deaths = 0; var floorsCleared = 0
         let startDeepest = deepestFloor
-
-        if isGameOver {
-            guard autoRestartEnabled else {
-                return OfflineSummary(goldEarned: 0, deaths: 0, floorsCleared: 0,
-                                     deepestFloor: deepestFloor, duration: elapsed)
-            }
-            isGameOver = false; heroHp = heroMaxHp
-            currentFloor = 1; inCombat = false; ticksUntilFight = 3
-        }
 
         for _ in 0..<tickCount {
             if heroHp <= 0 {
@@ -2288,7 +2310,11 @@ class DungeonGame {
                               deepestFloor: max(startDeepest, deepestFloor), duration: elapsed)
     }
 
-    func handleForeground() -> OfflineSummary? {
+    /// `adIsShowing`: tapping an ad can open the App Store, so the player can
+    /// "come back" to a Second Wind ad that's still playing.
+    func handleForeground(adIsShowing: Bool? = nil) -> OfflineSummary? {
+        // nil means "ask the ad manager"; tests pass an answer instead.
+        let adIsShowing = adIsShowing ?? AdManager.shared.isShowingAd
         // Was a raid running in *this* session before we load? True only when the
         // app was briefly backgrounded mid-raid (RaidView is still on screen).
         // A fresh launch starts with no live raid, so a saved isRaidActive then
@@ -2315,11 +2341,19 @@ class DungeonGame {
         // crucially no "make camp" auto-banking of the pot mid-raid (which was a
         // second escape — background for 10s and your gold was safe).
         guard !isRaidActive else { return nil }
+        // Same for a dead hero with a Second Wind ad still on screen: the player
+        // is busy earning that revive, so Undying Will mustn't restart the run
+        // (and lose the pot) underneath it.
+        guard !(isGameOver && adIsShowing) else { return nil }
         let summary = simulateOffline(seconds: elapsed)
+        // Keep the result right away. The save above is already stamped "now",
+        // so a crash before the next one would lose the whole night's climb.
+        save()
         return summary.hasContent ? summary : nil
     }
 
-    // Returns estimated seconds until the hero first dies, capped at 4 hours.
+    // Returns estimated seconds until the hero first dies, within the
+    // offline window (4 hours, or 24 with Night Watch).
     // Returns nil if the hero is expected to survive the full simulation window.
     func estimatedSecondsUntilFirstDeath() -> Double? {
         guard !isGameOver else { return nil }
