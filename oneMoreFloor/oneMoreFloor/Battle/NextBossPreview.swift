@@ -14,15 +14,20 @@ struct NextBossPreview: View {
     /// Within this many floors, the plate starts glowing red and pulsing.
     private let closeRange = 3
 
+    /// Beside the bottle the plate is a single thin line.
+    @Environment(\.isCompactHUD) private var compact
+
     var body: some View {
         let left = game.floorsUntilBoss
         // Hidden on the boss floor itself — the boss is right there on screen.
         if left > 0, let boss = game.nextBossEnemy {
             let isClose = left <= closeRange
             HStack(spacing: 8) {
-                BossSilhouette(enemy: boss, isClose: isClose)
+                BossSilhouette(enemy: boss, isClose: isClose, size: compact ? 20 : 38)
 
-                VStack(alignment: .leading, spacing: 1) {
+                let layout = compact ? AnyLayout(HStackLayout(spacing: 6))
+                                     : AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+                layout {
                     Text(left == 1 ? "BOSS NEXT FLOOR" : "BOSS IN \(left)")
                         .font(Theme.Fonts.label(11))
                         .foregroundStyle(isClose ? Theme.Palette.blood : Theme.Palette.dust)
@@ -35,10 +40,12 @@ struct NextBossPreview: View {
             }
             .padding(.leading, 4)
             .padding(.trailing, 10)
-            .padding(.vertical, 4)
+            .padding(.vertical, compact ? 1 : 4)
             .gamePanel(tint: isClose ? Theme.Palette.blood : Theme.Palette.stoneEdge,
                        cornerRadius: 10, translucent: true)
             .animation(.spring(response: 0.4), value: left)
+            // One stop: the countdown, then the hint.
+            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -50,6 +57,7 @@ struct NextBossPreview: View {
 private struct BossSilhouette: View {
     let enemy: EnemyType
     let isClose: Bool
+    let size: CGFloat
     @State private var pulse = false
 
     var body: some View {
@@ -64,10 +72,11 @@ private struct BossSilhouette: View {
                     // The rim light that makes the black shape readable on a dark panel.
                     .shadow(color: (isClose ? Theme.Palette.blood : Theme.Palette.ash).opacity(0.9), radius: 1.5)
                     .shadow(color: isClose ? Theme.Palette.blood.opacity(pulse ? 0.8 : 0.2) : .clear, radius: 6)
-                    .padding(3)
+                    .padding(size > 30 ? 3 : 1)
             }
         }
-        .frame(width: 38, height: 38)
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)   // a silhouette on purpose: no spoilers
         .scaleEffect(isClose && pulse ? 1.08 : 1)
         .onAppear { startPulse() }
         .onChange(of: isClose) { _, _ in startPulse() }

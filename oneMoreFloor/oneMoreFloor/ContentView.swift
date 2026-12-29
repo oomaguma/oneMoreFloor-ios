@@ -25,7 +25,10 @@ struct ContentView: View {
     var body: some View {
         // Every screen fills the whole display, on iPhone and iPad alike.
         // iPadTopInset only adds a little headroom on iPad (see below).
-        router.modifier(IPadTopInset())
+        // DuoFoldedFit only does anything on a folded iPhone Duo.
+        router
+            .modifier(IPadTopInset())
+            .modifier(DuoFoldedFit())
     }
 
     /// No save and the tutorial has never started: the very first launch.

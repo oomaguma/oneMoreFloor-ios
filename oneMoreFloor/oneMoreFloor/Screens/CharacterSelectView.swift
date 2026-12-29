@@ -40,9 +40,18 @@ struct CharacterSelectView: View {
         self.isDestructiveReset = isDestructiveReset
     }
 
-    private let columns = [GridItem(.flexible()), GridItem(.flexible())]
-
     var body: some View {
+        GeometryReader { geo in
+            // An unfolded, sideways iPhone Duo is wide but short. Two columns
+            // hid half the heroes below the edge there, so it gets four across
+            // and all eight fit at once. Everywhere else keeps the tall,
+            // two-column grid.
+            picker(isWide: geo.size.width > geo.size.height && geo.size.width >= 800)
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func picker(isWide: Bool) -> some View {
         ZStack {
             // Atmosphere: the entrance art, dimmed way down behind the grid.
             Theme.Palette.abyss.ignoresSafeArea()
@@ -67,8 +76,8 @@ struct CharacterSelectView: View {
                     .font(Theme.Fonts.display(26))
                     .foregroundStyle(Theme.Palette.parchment)
                     .gameShadow(3)
-                    .padding(.top, 52)
-                    .padding(.bottom, 12)
+                    .padding(.top, isWide ? 6 : 52)
+                    .padding(.bottom, isWide ? 4 : 12)
 
                 if let ctx = dynastyContext {
                     if let bonus = ctx.pendingLegacyBonus {
@@ -109,19 +118,22 @@ struct CharacterSelectView: View {
                 }
 
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 12) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: isWide ? 4 : 2), spacing: 12) {
                         ForEach(CharacterClass.all) { character in
                             CharacterCardView(
                                 character: character,
-                                legacyBonusLabel: dynastyContext != nil ? character.legacyBonus.description : nil
+                                legacyBonusLabel: dynastyContext != nil ? character.legacyBonus.description : nil,
+                                isCompact: isWide
                             ) {
                                 onSelect(character)
                             }
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 32)
+                    .padding(.bottom, isWide ? 0 : 32)
                 }
+                // Only scrolls (and bounces) when there's more to see.
+                .scrollBounceBehavior(.basedOnSize)
             }
 
             if let onCancel {
@@ -133,13 +145,13 @@ struct CharacterSelectView: View {
                                 .foregroundStyle(Color.white.opacity(0.60))
                                 .padding(16)
                         }
+                        .accessibilityLabel("Back")
                         Spacer()
                     }
                     Spacer()
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
 
@@ -147,12 +159,16 @@ struct CharacterCardView: View {
     let character: CharacterClass
     let onTap: () -> Void
     var legacyBonusLabel: String? = nil
+    /// A shorter card, for where the whole grid has to fit on screen.
+    var isCompact = false
 
     @State private var previewScene: IdlePreviewScene
 
-    init(character: CharacterClass, legacyBonusLabel: String? = nil, onTap: @escaping () -> Void) {
+    init(character: CharacterClass, legacyBonusLabel: String? = nil, isCompact: Bool = false,
+         onTap: @escaping () -> Void) {
         self.character = character
         self.legacyBonusLabel = legacyBonusLabel
+        self.isCompact = isCompact
         self.onTap = onTap
         _previewScene = State(initialValue: IdlePreviewScene(idleSpec: character.idle))
     }
@@ -174,14 +190,14 @@ struct CharacterCardView: View {
                 // The hero on a glowing pedestal in its role color.
                 ZStack {
                     RadialGradient(colors: [roleColor.opacity(0.35), .clear],
-                                   center: .center, startRadius: 4, endRadius: 80)
+                                   center: .center, startRadius: 4, endRadius: isCompact ? 62 : 80)
                     Ellipse()
                         .fill(Color.black.opacity(0.45))
                         .frame(width: 90, height: 14)
                         .offset(y: 26)
                     SpriteView(scene: previewScene, options: [.allowsTransparency])
                 }
-                .frame(height: 150)
+                .frame(height: isCompact ? 124 : 150)
                 .frame(maxWidth: .infinity)
                 .clipped()
 
@@ -201,11 +217,11 @@ struct CharacterCardView: View {
                         .clipShape(Capsule())
                 }
 
-                // Fixed to three lines so every card in the grid is the same height.
+                // A fixed number of lines, so every card in the grid is the same height.
                 Text(character.description)
                     .font(Theme.Fonts.body(11))
                     .foregroundStyle(Color.white.opacity(0.60))
-                    .lineLimit(3, reservesSpace: true)
+                    .lineLimit(isCompact ? 2 : 3, reservesSpace: true)
 
                 Divider().background(Color.white.opacity(0.10))
 

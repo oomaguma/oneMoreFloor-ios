@@ -61,6 +61,15 @@ struct HallOfTheFallenTests {
         #expect(game.currentFall == nil)
     }
 
+    // MARK: - Sharing
+
+    @Test func theShareMessageSaysHowDeepAndLinksToTheGame() {
+        let game = deadHero(floor: 23, pot: 0, in: scratchDefaults())
+        let message = game.currentFall?.shareMessage ?? ""
+        #expect(message.contains("floor 23"))
+        #expect(message.hasSuffix("https://apps.apple.com/app/id6772283575"))
+    }
+
     // MARK: - Persistence
 
     @Test func theHallSurvivesStartingANewHero() {

@@ -286,11 +286,24 @@ class DungeonGame {
     /// The bestiary + gear codex. Survives New Hero; saved alongside the run
     /// in `save()` (not on every kill — the offline sim can rack up hundreds).
     private(set) var codex: Codex
+    /// Slain enemies piling up in the bottle (Bottle/). Decoration only, and
+    /// only visible on an unfolded iPhone Duo, but counted on every device.
+    /// Survives death and prestige; New Hero starts an empty one.
+    private(set) var slainBottle = SlainBottle()
+    /// Full bottles, kept forever (Bottle/Cellar.swift). Survives New Hero;
+    /// saved in `save()` alongside the run, so a crash can't lose or repeat one.
+    private(set) var cellar: Cellar
 
     #if DEBUG
     /// QA only (-debugShowcase): swap in a pre-filled codex. `codex` stays
     /// read-only everywhere else, so real play can only add to it by playing.
     func debugReplaceCodex(_ newCodex: Codex) { codex = newCodex }
+    /// QA only (-debugBottle <count>): add that many random enemies.
+    func debugFillBottle(_ count: Int) {
+        for kill in 1...max(1, count) where count > 0 {
+            bottle(EnemyType.all.randomElement()!.id, isBoss: kill % 10 == 0, floor: kill)
+        }
+    }
     #endif
     /// The enemy that killed the hero in the foreground; nil after an offline death.
     private var lastSlayer: String?
@@ -575,6 +588,7 @@ class DungeonGame {
         self.defaults = defaults
         fallenHeroes = HallOfTheFallen.load(from: defaults)
         codex        = Codex.load(from: defaults)
+        cellar       = Cellar.load(from: defaults)
         characterID = character.id
         heroMaxHp   = character.baseHP
         heroHp      = character.baseHP
@@ -918,7 +932,7 @@ class DungeonGame {
         if monsterHp <= 0 {
             let killedOnFloor = currentFloor
             let isBossKill    = DungeonGame.isBoss(floor: killedOnFloor)
-            recordKillInCodex(isBoss: isBossKill)
+            recordKill(isBoss: isBossKill)
             let earned = goldReward(floor: killedOnFloor, isBoss: isBossKill)
             atRiskGold += earned   // earnings join the at-risk pot, not banked gold
             inCombat        = false
@@ -1675,12 +1689,22 @@ class DungeonGame {
         pendingDropIsFromChest = false
     }
 
-    /// Logs the monster on screen in the bestiary. Bosses also count toward
-    /// their zone's boss entry.
-    private func recordKillInCodex(isBoss: Bool) {
+    /// Logs the monster on screen in the bestiary and drops it in the bottle.
+    /// Bosses also count toward their zone's boss entry. Live and offline
+    /// kills both come through here.
+    private func recordKill(isBoss: Bool) {
         guard let enemy = currentEnemyType else { return }
+        bottle(enemy.id, isBoss: isBoss, floor: currentFloor)
         codex.recordKill(enemyID: enemy.id, bossOfZone: isBoss ? currentZone.id : nil)
     }
+
+    /// One enemy into the bottle. If that fills it, off it goes to the cellar.
+    private func bottle(_ enemyID: String, isBoss: Bool, floor: Int) {
+        guard let sealed = slainBottle.add(enemyID, isBoss: isBoss, floor: floor) else { return }
+        cellar.store(sealed)
+        log("Bottle No. \(cellar.totalFilled) is full. It's in the cellar.")
+    }
+
     func dismissBlessing() { pendingBlessing = nil }
     func dismissBossVictory() { pendingBossVictory = nil }
 
@@ -2057,6 +2081,8 @@ class DungeonGame {
         // v11: who killed the hero, so a relaunch on the game-over screen
         // still records "slain by X" in the Hall of the Fallen.
         var lastSlayer: String?
+        // v12: the bottle of slain enemies.
+        var slainBottle: SlainBottle?
     }
 
     private static let saveKey = "dungeonSave_v2"
@@ -2075,6 +2101,7 @@ class DungeonGame {
 
     func save() {
         codex.save(to: defaults)
+        cellar.save(to: defaults)
         let data = SaveData(
             characterID: characterID,
             heroHp: heroHp, heroMaxHp: heroMaxHp, heroAtk: heroAtk,
@@ -2105,7 +2132,8 @@ class DungeonGame {
             atRiskGold: atRiskGold,
             pendingRestSite: pendingRestSite,
             isRaidActive: isRaidActive,
-            lastSlayer: lastSlayer
+            lastSlayer: lastSlayer,
+            slainBottle: slainBottle
         )
         if let encoded = try? JSONEncoder().encode(data) {
             defaults.set(encoded, forKey: Self.saveKey)
@@ -2176,6 +2204,7 @@ class DungeonGame {
         pendingRestSite      = data.pendingRestSite      ?? false
         isRaidActive         = data.isRaidActive         ?? false
         lastSlayer           = data.lastSlayer
+        slainBottle          = data.slainBottle          ?? SlainBottle()
 
         displayMonsterHp    = inCombat ? max(0, monsterHp) : 0
         displayMonsterMaxHp = inCombat ? monsterMaxHp : 0
@@ -2268,7 +2297,7 @@ class DungeonGame {
             } else if inCombat {
                 monsterHp -= max(1, heroAtk)
                 if monsterHp <= 0 {
-                    recordKillInCodex(isBoss: DungeonGame.isBoss(floor: currentFloor))
+                    recordKill(isBoss: DungeonGame.isBoss(floor: currentFloor))
                     let earned = goldReward(floor: currentFloor, isBoss: DungeonGame.isBoss(floor: currentFloor))
                     gold += earned; goldEarned += earned
                     inCombat = false; ticksUntilFight = 2

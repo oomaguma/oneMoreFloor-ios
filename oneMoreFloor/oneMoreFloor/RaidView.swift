@@ -77,7 +77,7 @@ struct RaidView: View {
                     //    locations map straight into the scene for targeting.
                     Color.clear
                         .contentShape(Rectangle())
-                        .ignoresSafeArea(edges: .top)
+                        .ignoresSafeArea(edges: [.top, .horizontal])
                         .gesture(
                             SpatialTapGesture().onEnded { tap in
                                 guard isFighting else { return }
@@ -109,6 +109,9 @@ struct RaidView: View {
                     .padding(.top, 8)
                     .padding(.bottom, 14)
             }
+            // Behind the wave-cleared and result cards, VoiceOver shouldn't be
+            // able to reach the ability and DODGE buttons (see GameView too).
+            .accessibilityHidden(clearedWave != nil || game.raidOutcome != nil)
 
             // Between waves: Escape or Press On.
             if let wave = clearedWave, game.raidOutcome == nil {
@@ -181,6 +184,7 @@ struct RaidView: View {
                     .foregroundStyle(accentRaid)
                     .gameShadow(2)
                 Text("\(Image(systemName: game.currentZone.icon)) \(game.currentZone.shortName) · floor \(game.currentFloor)")
+                    .accessibilityLabel("\(game.currentZone.name), floor \(game.currentFloor)")
                     .font(Theme.Fonts.label(12))
                     .foregroundStyle(Theme.Palette.dust)
                     .gameShadow(1)
@@ -200,6 +204,8 @@ struct RaidView: View {
             .padding(.horizontal, 12)
             .frame(height: 32)
             .gamePanel(tint: accentRaid.opacity(0.6), cornerRadius: 16, translucent: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(currentWave == 3 ? "Boss wave, 3 of 3" : "Wave \(currentWave) of 3")
         }
     }
 
@@ -210,6 +216,8 @@ struct RaidView: View {
             if !blessings.isEmpty {
                 chip {
                     HStack(spacing: 2) { ForEach(blessings) { Text($0.icon).font(.system(size: 12)) } }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Blessings at stake: " + blessings.map(\.name).joined(separator: ", "))
                 }
             }
             if game.atRiskGold > 0 {
@@ -217,11 +225,13 @@ struct RaidView: View {
                     Label("\(game.atRiskGold)", systemImage: "bag.fill")
                         .font(Theme.Fonts.number(13))
                         .foregroundStyle(Theme.Palette.gold)
+                        .accessibilityLabel("\(game.atRiskGold) gold at stake")
                 }
             }
             Spacer()
             chip {
                 Text("WIN +\(game.raidShardReward) ◈")
+                    .accessibilityLabel("Win \(game.raidShardReward) soul shards")
                     .font(Theme.Fonts.label(12))
                     .foregroundStyle(Theme.Palette.shard)
             }
@@ -256,6 +266,9 @@ struct RaidView: View {
                     .font(Theme.Fonts.number(13))
                     .foregroundStyle(Theme.Palette.parchment.opacity(0.8))
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(game.character.name)
+            .accessibilityValue("\(max(0, heroHp)) of \(heroMaxHp) health")
             GameBar(fraction: pct,
                     color: pct > 0.5 ? Theme.Palette.life : pct > 0.25 ? Theme.Palette.warning : Theme.Palette.blood,
                     height: 14)
@@ -379,6 +392,7 @@ struct RaidView: View {
                     }
                     .buttonStyle(ChunkyButtonStyle(face: Theme.Palette.life.mix(with: .black, by: 0.3),
                                                    lip: Theme.Palette.lifeDeep.mix(with: .black, by: 0.5)))
+                    .accessibilityLabel("Escape with \(escape) soul shards and keep it all")
 
                     Button {
                         clearedWave = nil
@@ -390,6 +404,7 @@ struct RaidView: View {
                     }
                     .buttonStyle(ChunkyButtonStyle(face: accentRaid.mix(with: .black, by: 0.25),
                                                    lip: accentRaid.mix(with: .black, by: 0.7)))
+                    .accessibilityLabel("Press on. A full clear wins \(game.raidShardReward) soul shards and loot")
                 }
                 .frame(height: 76)
             }
@@ -467,6 +482,7 @@ struct RaidView: View {
                 .foregroundStyle(color)
                 .gameShadow(3)
                 .symbolEffect(.bounce, options: .nonRepeating)
+                .accessibilityHidden(true)
             Text(title)
                 .font(Theme.Fonts.display(32))
                 .foregroundStyle(color)
@@ -476,6 +492,7 @@ struct RaidView: View {
 
     private func shardsEarned(_ shards: Int) -> some View {
         Text("+\(shards) ◈")
+            .accessibilityLabel("\(shards) soul shards earned")
             .font(Theme.Fonts.number(40))
             .foregroundStyle(Theme.Palette.shard)
             .gameShadow(3)
@@ -502,6 +519,7 @@ struct RaidView: View {
             VStack(spacing: 2) {
                 Image(systemName: wasEquipped ? "checkmark.shield.fill" : "bag.fill")
                     .font(.system(size: 15, weight: .bold))
+                    .accessibilityHidden(true)
                 Text(wasEquipped ? "EQUIPPED" : "TO BAG")
                     .font(Theme.Fonts.label(9))
             }
@@ -524,7 +542,7 @@ struct RaidView: View {
     private func lossParts(blessings: Int, gold: Int) -> String {
         var parts: [String] = []
         if blessings > 0 { parts.append("\(blessings) blessing\(blessings == 1 ? "" : "s")") }
-        if gold > 0      { parts.append("\(gold) gold") }
+        if gold > 0      { parts.append("\(gold.formatted()) gold") }
         return parts.joined(separator: " and ")
     }
 }

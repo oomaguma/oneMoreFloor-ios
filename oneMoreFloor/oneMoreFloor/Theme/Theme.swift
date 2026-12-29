@@ -66,31 +66,38 @@ enum Theme {
     // MARK: - Type
     //
     // Two voices instead of one monospaced drone:
-    //   • display + number — Pixelify Sans, a pixel font that matches the
+    //   • display + number — Jersey 10, a pixel font that matches the
     //     sprite art. Headings, floor numbers, multipliers, button labels.
     //     Paired with `.gameShadow()` it echoes the title logo's hard shadow.
     //   • label + body — friendly rounded system text for everything you
     //     actually *read* (descriptions, stats), where a pixel font gets tiring.
     //
+    // Jersey 10 replaced Pixelify Sans, whose C/O, G/B and 2/5/S looked so
+    // alike that 48,620 gold read as 48,680. Test any future font on those
+    // letters first.
+    //
     // The font ships in Theme/Fonts/ (SIL Open Font License, copy alongside)
-    // and is registered under UIAppFonts in Info.plist. It's a variable font,
-    // so `.weight()` picks Regular…Bold. If it ever fails to load, SwiftUI
-    // quietly falls back to the system font — nothing breaks.
+    // and is registered under UIAppFonts in Info.plist. It has one weight,
+    // already bold, so never add `.weight(.bold)`: iOS would smear it to fake
+    // a heavier one. If the file ever fails to load, SwiftUI quietly falls
+    // back to the system font — nothing breaks.
 
-    static let pixelFontFamily = "Pixelify Sans"
-    /// Pixelify Sans looks smaller than the heavy rounded font it replaced at
-    /// the same point size, so sizes are nudged up to keep every existing
-    /// layout looking the same weight. One knob instead of editing 200 call sites.
-    static let pixelFontScale: CGFloat = 1.12
+    static let pixelFontName = "Jersey10-Regular"
+    /// Jersey 10 draws small for its point size, so every size is nudged up.
+    /// Matching the old font's letter height exactly takes 1.46, but that also
+    /// makes each line of text taller and grows every card. 1.35 is the balance.
+    /// One knob instead of editing 200 call sites.
+    static let pixelFontScale: CGFloat = 1.35
 
     enum Fonts {
         static func display(_ size: CGFloat) -> Font {
-            .custom(Theme.pixelFontFamily, size: size * Theme.pixelFontScale).weight(.bold)
+            .custom(Theme.pixelFontName, size: size * Theme.pixelFontScale)
         }
         static func number(_ size: CGFloat) -> Font {
-            // Pixel digits are already fixed-width, so numbers don't jitter
-            // as they count up (what .monospacedDigit() did for the old font).
-            .custom(Theme.pixelFontFamily, size: size * Theme.pixelFontScale).weight(.bold)
+            // Jersey's 1 is half the width of its other digits, so gold would
+            // jitter as it counts up. monospacedDigit() switches on the font's
+            // own fixed-width digits.
+            .custom(Theme.pixelFontName, size: size * Theme.pixelFontScale).monospacedDigit()
         }
         static func label(_ size: CGFloat) -> Font {
             .system(size: size, weight: .bold, design: .rounded)
@@ -111,10 +118,54 @@ enum Theme {
 // a card centered over the full-screen game. Phones are narrower than the
 // cap, so nothing changes there. Put it after .gamePanel(...) and before the
 // card's outer .padding(.horizontal, …).
+//
+// It also shrinks cards on a closed iPhone Duo held sideways. That screen is
+// only 466 pt tall and the camp card alone needs over 500. Doing it here means
+// every card fits, including ones added later.
 
 extension View {
     func overlayCardWidth() -> some View {
-        frame(maxWidth: 560)
+        modifier(OverlayCardFit())
+    }
+}
+
+private struct OverlayCardFit: ViewModifier {
+    @Environment(\.isFoldedSideways) private var foldedSideways
+
+    func body(content: Content) -> some View {
+        let scale: CGFloat = foldedSideways ? 0.74 : 1
+        // scaleEffect only changes how a view is *drawn*. The layout around it
+        // still reserves the full-size space, so ScaledLayout does the same
+        // sum for the layout. At a scale of 1 neither changes anything.
+        ScaledLayout(scale: scale) {
+            content
+                .frame(maxWidth: 560)
+                .scaleEffect(scale)
+        }
+    }
+}
+
+/// Lays its one child out in a bigger space, then reports the shrunken size.
+/// Pair it with `.scaleEffect` of the same scale on the child.
+private struct ScaledLayout: Layout {
+    let scale: CGFloat
+
+    private func enlarged(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width.map { $0 / scale },
+                         height: proposal.height.map { $0 / scale })
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let full = child.sizeThatFits(enlarged(proposal))
+        return CGSize(width: full.width * scale, height: full.height * scale)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // Centered, because scaleEffect shrinks toward the child's center.
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+                              proposal: ProposedViewSize(width: bounds.width / scale,
+                                                         height: bounds.height / scale))
     }
 }
 
@@ -268,6 +319,8 @@ struct GameBar: View {
             .overlay(Capsule().strokeBorder(Color.black.opacity(0.9), lineWidth: 1.5))
         }
         .frame(height: height)
+        // Every bar sits next to the number it draws, and that's what VoiceOver reads.
+        .accessibilityHidden(true)
         .onAppear { ghost = fraction }
         .onChange(of: fraction) { old, new in
             if new >= old {

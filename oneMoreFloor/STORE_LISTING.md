@@ -59,6 +59,19 @@ The captions carry the store page; lead with the hook, not features.
 5. Equipment screen with a legendary drop — **"Loot worth the risk."**
 6. "While you were away" offline summary — **"Earn even while you sleep."**
 
+### iPhone Duo screenshots
+Apple takes a separate set for each of the Duo's screens, up to 10 images each, with no transparency.
+Adding them puts a "made for iPhone Duo" badge on the product page. They become required in April 2027
+for apps built with the iOS 27.1 SDK or later.
+- **Inner screen** (2853 × 2007, unfolded and sideways): the bottle leads, because no other iPhone shows it beside the fight.
+  Order: Keep the Slain, Line the Shelves, Push Your Luck, Raid for Glory, Grow Stronger, Descend the Dungeon.
+- **Outer screen** (1398 × 2034, closed and upright): Battles on Auto, Push Your Luck, Raid for Glory, Hunt for Loot, One More Floor?
+- Upload the captioned files in `AppStore/Marketing/iPhone-Duo-inner` and `iPhone-Duo-outer`. The raw captures in
+  `AppStore/Screenshots` have a transparency channel, which App Store Connect rejects.
+- To change a caption, edit `AppStore/Tools/make-marketing.swift` and run it with the folder name:
+  `swift AppStore/Tools/make-marketing.swift iPhone-Duo-inner`
+- Never show or suggest folding as part of play. The hinge is not a game mechanic.
+
 ## What's New (relaunch release notes)
 > The biggest update yet — One More Floor is now an active push-your-luck climber:
 > • Tap-to-fight turn-based combat (or Auto-battle to idle)

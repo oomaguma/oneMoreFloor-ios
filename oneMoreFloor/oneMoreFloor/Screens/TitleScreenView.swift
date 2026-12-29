@@ -125,6 +125,15 @@ struct TitleScreenView: View {
                                        lip: primary ? Theme.Palette.goldDeep : .black,
                                        cornerRadius: 16, depth: 6))
         .frame(height: 64)
+        // Paint the whole button into one flat picture before it reaches the
+        // screen. On a real iPhone Duo, the straight part of NEW HERO's black
+        // bottom edge showed up as a solid white bar. Screenshots drew it
+        // black, as it should be, so our colors were right and the likely
+        // culprit is how iOS puts the button's separate layers on the display.
+        // One picture leaves it no separate edge to get wrong.
+        // This has to come before the glow, which spills outside the button
+        // and would be cut off at the picture's edges.
+        .drawingGroup()
         .shadow(color: primary ? Theme.Palette.flame.opacity(0.45) : .clear, radius: 18)
     }
 }
