@@ -885,17 +885,29 @@ struct HeavyWarningView: View {
 /// The two things your thumb should ever press in a fight: your class ability
 /// and STRIKE. During a heavy telegraph, STRIKE splits into the Dodge /
 /// Strike-through choice. On AUTO, STRIKE is gone.
+///
+/// An iPhone Duo is wide, open or closed, and a small button at the far left is
+/// a long way from the right thumb. There the ability sits on the right instead,
+/// about twice as wide. Everywhere else it stays small and on the left.
 struct ActionRowView: View {
     let game: DungeonGame
     let combatScene: CombatScene
     let autoBattle: Bool
 
     @Environment(\.isCompactHUD) private var compact
+    @Environment(\.fightMargin) private var fightMargin
+
+    /// The open, sideways Duo gets a taller row. Its arena reaches down behind
+    /// the buttons, so that takes nothing from the fight. The other compact
+    /// poses stay low, because there every point would push the fight up.
+    private var rowHeight: CGFloat { fightMargin > 0 ? 76 : compact ? 58 : 84 }
 
     var body: some View {
         HStack(spacing: 12) {
-            AbilityButtonView(game: game)
-                .frame(width: compact ? 76 : 84)
+            if !DuoDevice.isCurrent {
+                AbilityButtonView(game: game)
+                    .frame(width: compact ? 76 : 84)
+            }
 
             if autoBattle {
                 // Only the open Duo gets here on AUTO; everything else has the
@@ -931,8 +943,13 @@ struct ActionRowView: View {
                                                lip: game.canTap ? Theme.Palette.blood.mix(with: .black, by: 0.6) : .black))
                 .disabled(!game.canTap)
             }
+
+            if DuoDevice.isCurrent {
+                AbilityButtonView(game: game, isLarge: true)
+                    .frame(width: 150)
+            }
         }
-        .frame(height: compact ? 58 : 84)
+        .frame(height: rowHeight)
         .animation(.spring(response: 0.25), value: game.incomingHeavy)
     }
 
@@ -967,15 +984,27 @@ struct AutoDockView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            AbilityButtonView(game: game, isWide: true)
-            // These two take what they need; the ability gets the rest.
-            Group {
-                ActiveEffectsBarView(game: game, onOpen: onEffects, isSmall: true)
+            // On a Duo the ability goes on the right, the same side as when
+            // you fight by hand (see ActionRowView).
+            if DuoDevice.isCurrent {
                 VialStackButton(game: game)
+                    .fixedSize(horizontal: true, vertical: false)
+                effects
+                AbilityButtonView(game: game, isWide: true)
+            } else {
+                AbilityButtonView(game: game, isWide: true)
+                effects
+                VialStackButton(game: game)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .fixedSize(horizontal: true, vertical: false)
         }
         .frame(height: compact ? 44 : 52)
+    }
+
+    /// Takes the width it needs, like the vials. The ability gets the rest.
+    private var effects: some View {
+        ActiveEffectsBarView(game: game, onOpen: onEffects, isSmall: true)
+            .fixedSize(horizontal: true, vertical: false)
     }
 }
 
@@ -1025,9 +1054,12 @@ private struct VialStackButton: View {
 /// a countdown on top; when ready, it lights up in flame orange.
 ///
 /// `isWide` is the version for AUTO: icon and name side by side, in a low row.
+/// `isLarge` is the Duo's: a wider button, with a name you can read at a glance.
+/// Its icon is a touch smaller, so both fit in the closed Duo's low row.
 struct AbilityButtonView: View {
     let game: DungeonGame
     var isWide = false
+    var isLarge = false
 
     @Environment(\.isCompactHUD) private var compact
 
@@ -1042,17 +1074,17 @@ struct AbilityButtonView: View {
             Haptics.impact(.medium)
         } label: {
             ZStack {
-                let layout = isWide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 3))
+                let layout = isWide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: isLarge ? 1 : 3))
                 layout {
                     Image(systemName: ability.icon)
-                        .font(.system(size: isWide || compact ? 18 : 26, weight: .bold))
+                        .font(.system(size: isLarge ? 22 : isWide || compact ? 18 : 26, weight: .bold))
                         .symbolEffect(.bounce, value: ready)
                         // In the low row the countdown takes the icon's place,
                         // so it never sits on top of the name.
                         .opacity(isWide && cd > 0 ? 0 : 1)
                         .overlay { if isWide && cd > 0 { countdown(cd, size: 18) } }
                     Text(ability.name.uppercased())
-                        .font(isWide ? Theme.Fonts.display(15) : Theme.Fonts.label(9))
+                        .font(isWide ? Theme.Fonts.display(15) : Theme.Fonts.label(isLarge ? 13 : 9))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .padding(.horizontal, isWide ? 0 : 4)
@@ -1074,7 +1106,7 @@ struct AbilityButtonView: View {
                     // "Not ready" isn't always a cooldown: the ability is also off
                     // at camp and after a fall. There's nothing to count down then,
                     // so skip the number instead of showing a stray 0.
-                    if cd > 0 && !isWide { countdown(cd, size: compact ? 20 : 26) }
+                    if cd > 0 && !isWide { countdown(cd, size: compact && !isLarge ? 20 : 26) }
                 }
             }
         }
