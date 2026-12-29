@@ -191,11 +191,30 @@ final class HordeScene: SKScene {
         let dt = lastUpdate == 0 ? 0 : min(0.1, currentTime - lastUpdate)
         lastUpdate = currentTime
 
+        #if DEBUG
+        playItself(dt)
+        #endif
         fight.step(dt)
         playEvents()
         placeFoes()
         refreshHUD()
     }
+
+    #if DEBUG
+    /// -debugHordeTaps <per second>: plays like someone tapping that fast, who
+    /// uses the ability and dodges most heavies. For checking hordes and
+    /// recording clips without wearing out a finger.
+    private var untilDebugTap = 0.0
+    private func playItself(_ dt: Double) {
+        let taps = UserDefaults.standard.double(forKey: "debugHordeTaps")
+        guard taps > 0 else { return }
+        untilDebugTap -= dt
+        if untilDebugTap <= 0 { untilDebugTap = 1 / taps; fight.tap() }
+        fight.useAbility()
+        // A human-looking dodge: late in the wind-up, not the instant it starts.
+        if fight.foes.contains(where: { $0.windup > 0 && $0.windup < 0.3 }) { dodge() }
+    }
+    #endif
 
     private func placeFoes() {
         for foe in fight.foes {

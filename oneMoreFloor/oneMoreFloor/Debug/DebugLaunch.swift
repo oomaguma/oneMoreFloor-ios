@@ -18,6 +18,8 @@
 //                         (so on floor <floor>+1) with 100 gold at risk, with
 //                         the Rest / Descend card up. Use a boss floor: 10, 20, …
 //   -debugHorde <floor>   A horde is waiting on that floor: the stand or hide card.
+//   -debugDrums YES       With -debugHorde: start with the drums, one floor earlier.
+//   -debugHordeTaps <n>   Play hordes by itself, tapping n times a second.
 //   -debugBlessings YES   With -debugCamp: also grant War Surge, Thorn Mantle, and Blood Rush.
 //   -debugEvent <name>    Show a floor event card now (a FloorEventTemplate case,
 //                         e.g. lifeVessel, cursedSigil, bloodRush, strangeAltar).
@@ -79,16 +81,19 @@ extension DungeonGame {
         // -debugEnemy <id>: meet one particular enemy.
         if let id = args.string(forKey: "debugEnemy") { debugMeet(id) }
 
-        // -debugHorde <floor>: straight to the stand or hide card.
+        // -debugHorde <floor>: straight to the stand or hide card. With
+        // -debugDrums YES, one floor of drums first, and the horde on the next.
         let hordeFloor = args.integer(forKey: "debugHorde")
         if hordeFloor > 0 {
+            let drums = args.bool(forKey: "debugDrums")
             currentFloor     = hordeFloor
             deepestFloor     = max(deepestFloor, hordeFloor)
             deepestFloorEver = max(deepestFloorEver, hordeFloor)
             heroHp           = heroMaxHp
             isGameOver       = false
             pendingRestSite  = false
-            isHordeWaiting   = true
+            isHordeWaiting   = !drums
+            hordeDrums       = drums ? 1 : nil
         }
 
         let campFloor = args.integer(forKey: "debugCamp")

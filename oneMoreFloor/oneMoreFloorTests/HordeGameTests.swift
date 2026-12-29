@@ -220,8 +220,8 @@ struct HordeGameTests {
         game.atRiskGold = 300
         game.save()
         let key = "dungeonSave_v2"
-        var save = try #require(try JSONSerialization.jsonObject(
-            with: try #require(defaults.data(forKey: key))) as? [String: Any])
+        let data = try #require(defaults.data(forKey: key))
+        var save = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         save["isRaidActive"] = true
         for new in ["isHordeWaiting", "isHordeDue", "floorsSinceHorde"] { save[new] = nil }
         defaults.set(try JSONSerialization.data(withJSONObject: save), forKey: key)

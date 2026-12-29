@@ -71,7 +71,7 @@ struct HordeFightTests {
     }
 
     private func medianWaves(taps: Double, dodges: Double, power: Double = 1) throws -> Int {
-        let waves = try (1...60).map { seed in
+        let waves: [Int] = try (1...60).map { (seed: UInt64) in
             let fight = try fight(seed, power: power)
             play(fight, seed: seed, taps: taps, dodges: dodges)
             #expect(fight.ending == .overrun)   // nobody lasts forever
@@ -95,7 +95,7 @@ struct HordeFightTests {
     // MARK: - The crowd
 
     @Test func theRoomNeverOverflowsAndHeaviesComeOneAtATime() throws {
-        for seed in 1...20 as ClosedRange<UInt64> {
+        for seed: UInt64 in 1...20 {
             let fight = try fight(seed, power: 2)
             play(fight, seed: seed, taps: 4, dodges: 0.9) { fight in
                 #expect(fight.foes.count <= HordeKnobs.onScreen)
@@ -142,9 +142,9 @@ struct HordeFightTests {
 
     /// Same fight, same dice, with and without the blessing.
     private func waves(with tweak: @escaping (inout HordeHero) -> Void) throws -> Int {
-        try (1...40).reduce(0) { sum, seed in
-            let fight = try fight(UInt64(seed), tweak: tweak)
-            play(fight, seed: UInt64(seed), taps: 2, dodges: 0.6)
+        try (1...40).reduce(0) { (sum: Int, seed: UInt64) in
+            let fight = try fight(seed, tweak: tweak)
+            play(fight, seed: seed, taps: 2, dodges: 0.6)
             return sum + fight.wavesHeld
         }
     }

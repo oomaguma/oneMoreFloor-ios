@@ -66,7 +66,7 @@ struct HordeCardView: View {
                     .gameShadow(3)
             }
 
-            Text("The waves never stop, and each one is stronger. Hold as many as you can, and leave whenever you like.")
+            Text("The waves never stop, and each one is stronger. Hold as many as you can, and leave any time.")
                 .font(Theme.Fonts.body(14))
                 .foregroundStyle(Theme.Palette.parchment.opacity(0.85))
                 .multilineTextAlignment(.center)

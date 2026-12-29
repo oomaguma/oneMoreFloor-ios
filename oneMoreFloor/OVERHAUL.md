@@ -332,7 +332,7 @@ Raids felt tacked on: a third button at camp, the same nine enemies every time, 
 - [x] **Rewards.** Five waves pay what a whole raid did (a third of the floor, times greed); seven almost double it, ten 3.7 times. Boss loot for each boss wave held. Best wave per level with trophies at 5, 10 and 15, in the codex. Kills count in the codex, bottles and quests.
 - [x] **Away.** No hordes while the app is closed. After 4 hours away, or if one was already coming, the next is due soon.
 - **Balance:** Soldier on floor 16: nobody tapping holds 3 waves, casual tapping 5, busy tapping 7. Five times as strong, about 19. `HordeFightTests` plays 60 whole hordes for each of those and fails if a knob moves them.
-- QA: `-debugHorde 16` opens the stand or hide card on that floor. (`-debugRaid` is now `-debugCamp`.) Tests: `HordeFightTests`, `HordeGameTests`.
+- QA: `-debugHorde 16` opens the stand or hide card on that floor. Add `-debugDrums YES` to start one floor earlier with the drums, or `-debugHordeTaps 3` to have it play itself. (`-debugRaid` is now `-debugCamp`.) Tests: `HordeFightTests`, `HordeGameTests`.
 - [ ] Unfolded Duo: the next wave gathering on the right (`HordeFight.upcoming` already knows who's in it).
 - [ ] The App Store text and screenshots still say "Raid for Glory".
 
