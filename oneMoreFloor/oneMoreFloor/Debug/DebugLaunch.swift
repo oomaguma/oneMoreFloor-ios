@@ -2,22 +2,23 @@
 // QA shortcuts driven by launch arguments. DEBUG builds only — none of this
 // exists in a Release (App Store) build.
 //
-// Why: some features sit deep in a run. Reaching the first raid means beating
+// Why: some features sit deep in a run. Reaching the first real camp means beating
 // the floor-10 boss, which a fresh hero often can't. These arguments jump
 // straight to the moment you want to test.
 //
 // Usage (launch arguments land in UserDefaults' argument domain for that one
 // launch only, so nothing sticks around afterwards):
 //
-//   xcrun simctl launch booted jmyers.oneMoreFloor -debugRaid 10
-//   xcrun simctl launch booted jmyers.oneMoreFloor -debugRaid 10 -debugBlessings YES
+//   xcrun simctl launch booted jmyers.oneMoreFloor -debugCamp 10
+//   xcrun simctl launch booted jmyers.oneMoreFloor -debugCamp 10 -debugBlessings YES
 //
 // In Xcode: Edit Scheme → Run → Arguments → "Arguments Passed On Launch".
 //
-//   -debugRaid <floor>    Put the hero at the rest site after <floor>'s boss
+//   -debugCamp <floor>    Put the hero at the rest site after <floor>'s boss
 //                         (so on floor <floor>+1) with 100 gold at risk, with
-//                         the Rest / Descend / Raid card up. Use a boss floor: 10, 20, …
-//   -debugBlessings YES   Also grant War Surge, Thorn Mantle, and Blood Rush.
+//                         the Rest / Descend card up. Use a boss floor: 10, 20, …
+//   -debugHorde <floor>   A horde is waiting on that floor: the stand or hide card.
+//   -debugBlessings YES   With -debugCamp: also grant War Surge, Thorn Mantle, and Blood Rush.
 //   -debugEvent <name>    Show a floor event card now (a FloorEventTemplate case,
 //                         e.g. lifeVessel, cursedSigil, bloodRush, strangeAltar).
 //   -debugDrop <rarity>   Drop an item of that rarity now (common, uncommon,
@@ -78,14 +79,26 @@ extension DungeonGame {
         // -debugEnemy <id>: meet one particular enemy.
         if let id = args.string(forKey: "debugEnemy") { debugMeet(id) }
 
-        let raidFloor = args.integer(forKey: "debugRaid")
-        guard raidFloor > 0 else { return }
+        // -debugHorde <floor>: straight to the stand or hide card.
+        let hordeFloor = args.integer(forKey: "debugHorde")
+        if hordeFloor > 0 {
+            currentFloor     = hordeFloor
+            deepestFloor     = max(deepestFloor, hordeFloor)
+            deepestFloorEver = max(deepestFloorEver, hordeFloor)
+            heroHp           = heroMaxHp
+            isGameOver       = false
+            pendingRestSite  = false
+            isHordeWaiting   = true
+        }
+
+        let campFloor = args.integer(forKey: "debugCamp")
+        guard campFloor > 0 else { return }
 
         // Match the real flow: beating floor N's boss advances to N+1, and the
         // rest site appears there. (Staying on N would respawn the boss after.)
-        currentFloor     = raidFloor + 1
-        deepestFloor     = max(deepestFloor, raidFloor + 1)
-        deepestFloorEver = max(deepestFloorEver, raidFloor + 1)
+        currentFloor     = campFloor + 1
+        deepestFloor     = max(deepestFloor, campFloor + 1)
+        deepestFloorEver = max(deepestFloorEver, campFloor + 1)
         heroHp           = heroMaxHp
         atRiskGold       = 100
         isGameOver       = false
@@ -101,7 +114,7 @@ extension DungeonGame {
                 ActiveEffect(name: "Blood Rush",   icon: "❤️‍🔥", isBlessing: true, onKillHealPercent: 0.08),
             ]
         }
-        log("🛠 DEBUG: jumped to floor \(raidFloor) rest site")
+        log("🛠 DEBUG: jumped to floor \(campFloor) rest site")
     }
 
     /// Moves the run to the enemy's own level and spawns until it's the one

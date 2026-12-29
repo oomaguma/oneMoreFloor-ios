@@ -1,5 +1,5 @@
 // ParallaxBackdrop.swift
-// The scrolling scenery behind every fight, shared by CombatScene and RaidScene.
+// The scrolling scenery behind every fight, shared by CombatScene and HordeScene.
 //
 // How the depth works: each level is painted as nine separate pictures (sky,
 // clouds, far, mid, near, mist, wall, floor, veil) stacked back to front. When

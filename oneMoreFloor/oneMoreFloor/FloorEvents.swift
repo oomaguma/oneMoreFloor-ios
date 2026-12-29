@@ -17,7 +17,7 @@ struct ActiveEffect: Codable, Identifiable, Equatable {
     // existed still decode cleanly via the custom init(from:) below.
     let onKillHealPercent: Double   // % of max HP restored on each kill
     let thornsDamagePercent: Double  // % of incoming damage reflected back to the attacker
-    let splashDamagePercent: Double  // % of strike damage dealt to adjacent enemies (raid only)
+    let splashDamagePercent: Double  // % of strike damage dealt to adjacent enemies (hordes only)
 
     init(id: UUID = UUID(), name: String, icon: String, isBlessing: Bool,
          atkMod: Int = 0, defMod: Int = 0, maxHpMod: Int = 0, regenMod: Int = 0,
@@ -57,18 +57,12 @@ struct ActiveEffect: Codable, Identifiable, Equatable {
 // MARK: - Blessing Combat Math
 //
 // The three "special" blessings — War Surge (splash), Thorn Mantle (thorns),
-// and Blood Rush (heal on kill) — work in both the dungeon and raids. Their
+// and Blood Rush (heal on kill) — work in a horde, and all but the first in the dungeon. Their
 // formulas live here, once, so the two combat paths can't drift apart (the
 // same duplicated-logic problem OVERHAUL.md describes for combat formulas).
 // Pure functions with no game state, so they're easy to unit-test.
 
 enum BlessingCombat {
-    /// War Surge: damage the splash deals to a second enemy (0 when inactive).
-    static func splashDamage(strike: Int, fraction: Double) -> Int {
-        guard fraction > 0, strike > 0 else { return 0 }
-        return max(1, Int(Double(strike) * fraction))
-    }
-
     /// Thorn Mantle: damage reflected onto the attacker (0 when inactive).
     /// Capped so thorns never land the killing blow — the attacker stays at ≥1 HP.
     static func thornsReflect(incoming: Int, fraction: Double, attackerHp: Int) -> Int {

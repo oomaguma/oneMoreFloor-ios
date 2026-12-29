@@ -171,10 +171,10 @@ enum Analytics {
         capture("tutorial_step", properties: ["step": step])
     }
 
-    // MARK: - Push Your Luck (rest sites + raids)
+    // MARK: - Push Your Luck (rest sites + hordes)
 
     /// The core decision of the game: at a camp, did the player bank or push?
-    /// `choice` is "rest", "descend" or "raid". Greed and pot tell us how
+    /// `choice` is "rest" or "descend". Greed and pot tell us how
     /// brave players are — if nobody ever descends, the gamble isn't tempting.
     static func restSiteChoice(_ choice: String, floor: Int, greed: Double, pot: Int) {
         capture("rest_site_choice", properties: [
@@ -185,35 +185,16 @@ enum Analytics {
         ])
     }
 
-    /// The raid briefing funnel: opened → started, or opened → backed out.
-    /// Split by `danger` to see whether the danger rating scares players off.
-    static func raidBriefingOpened(floor: Int, danger: String) {
-        capture("raid_briefing_opened", properties: ["floor": floor, "danger": danger])
+    /// The horde card: "stand", "hide", or "auto_hide" when AUTO let it pass. If
+    /// nearly everyone hides, the reward isn't worth the risk.
+    static func hordeChoice(_ choice: String, floor: Int, greed: Double) {
+        capture("horde_choice", properties: ["choice": choice, "floor": floor, "greed": round(greed * 10) / 10])
     }
 
-    static func raidBriefingBackedOut(floor: Int, danger: String) {
-        capture("raid_briefing_backed_out", properties: ["floor": floor, "danger": danger])
-    }
-
-    static func raidStarted(floor: Int, danger: String, blessings: Int) {
-        capture("raid_started", properties: [
-            "floor": floor,
-            "danger": danger,
-            "blessings": blessings
-        ])
-    }
-
-    /// How a raid ended: "cleared", "escaped" or "lost". `wave` is the wave the
-    /// player escaped after (0 otherwise). If almost everyone escapes after
-    /// wave 1, the last waves are too scary (or not worth enough).
-    static func raidEnded(outcome: String, wave: Int, floor: Int, shards: Int, blessings: Int) {
-        capture("raid_ended", properties: [
-            "outcome": outcome,
-            "escaped_after_wave": wave,
-            "floor": floor,
-            "shards": shards,
-            "blessings": blessings
-        ])
+    /// How a horde went. Most should end around 5 to 7 waves.
+    static func hordeEnded(overrun: Bool, waves: Int, kills: Int, floor: Int, shards: Int) {
+        capture("horde_ended", properties: ["overrun": overrun, "waves": waves, "kills": kills,
+                                            "floor": floor, "shards": shards])
     }
 
     // MARK: - Notifications

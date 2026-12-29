@@ -3,12 +3,12 @@ import SpriteKit
 // Shared SKView used only to rasterize atlas-backed textures into plain textures,
 // which is required because SKTexture(rect:in:) gives wrong dimensions when
 // the source texture is backed by a compiled .atlasc file.
-// Internal (not private) so RaidScene.swift can share the same baker and helper.
+// Internal (not private) so HordeScene.swift can share the same baker and helper.
 let _sheetBaker = SKView()
 
 /// Frames already built, keyed by sheet name, frame count and outfit. Building is the
 /// expensive part (an offscreen render of the whole sheet), and profiling
-/// showed it running on every enemy spawn — every floor, and every raid
+/// showed it running on every enemy spawn — every floor, and every horde
 /// enemy — for sheets that never change. Now each sheet is built once per
 /// launch and reused. Main thread only, like the scenes that call it.
 private struct FrameKey: Hashable { let sheet: String; let frameCount: Int; let look: HeroLook? }
