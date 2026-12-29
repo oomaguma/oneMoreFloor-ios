@@ -36,7 +36,7 @@
 
 ## Key Patterns to Know
 
-- The game loop runs in a `.task` on `GameView`, calling `game.tick()` every `game.tickInterval` seconds. The `isFading` flag pauses ticks during floor transition animations. Ticks also pause for the rest site, a horde (card, fight and result), an open floor event card, the offline summary, menus/sheets, and while any ad plays (`AdManager.isShowingAd`).
+- The game loop runs in a `.task` on `GameView`, calling `game.tick()` every `game.tickInterval` seconds. The `isFading` flag pauses ticks during floor transition animations. Ticks also pause for the rest site, a horde (card, fight and result), an open floor event card, the offline summary, menus/sheets, while any ad plays (`AdManager.isShowingAd`), and while the ad consent form or tracking prompt is up (`AdManager.isAskingPlayer`).
 - `GameView.onAppear` fires again every time a full-screen ad closes. Anything that must happen once per launch (loading the save, offline catch-up, debug launch arguments) goes inside its `didRunLaunchSetup` block, never loose in `onAppear`.
 - Ads: ask `AdManager.shared.isReady(.placement)` and call `show(.placement) { reward }`. A new ad spot is a new `AdPlacement` case plus its slot and ad unit ID in `AdManager.swift`.
 - Tests that create a `DungeonGame` pass `defaults: scratchDefaults()` (`oneMoreFloorTests/ScratchDefaults.swift`), so they never share or wipe the real save.

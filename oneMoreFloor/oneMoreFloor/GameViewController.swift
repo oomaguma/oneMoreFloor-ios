@@ -87,18 +87,20 @@ class GameViewController: UIViewController {
     /// for players who answered long ago. If a prompt may come up it waits for the title
     /// to be gone, and ads wait with it, because they start at the end.
     private func requestConsentThenStartAds() {
-        ConsentInformation.shared.requestConsentInfoUpdate(with: nil) { [weak self] error in
+        ConsentInformation.shared.requestConsentInfoUpdate(with: Self.consentRequest) { [weak self] error in
             let chain: () -> Void = {
-                guard let self, error == nil else {
-                    // UMP failed — still need to handle ATT before starting ads.
-                    self?.requestATTIfNeeded { self?.startAdsThenGameCenter() }
+                guard let self else { return }
+                // Google couldn't be reached (offline, say). There's no form to show, but
+                // an answer from an earlier session still counts, so carry on and check.
+                guard error == nil else {
+                    self.consentIsSettled()
                     return
                 }
-                // UMP 3.x requests ATT automatically for non-EEA users when
-                // NSUserTrackingUsageDescription is present, but we add an explicit
-                // fallback so ads always start even if UMP skips the ATT prompt.
+                // Shows the form if one is due, and otherwise comes straight back.
+                AdManager.shared.consentFormMayBeUp = true
                 ConsentForm.loadAndPresentIfRequired(from: self) { [weak self] _ in
-                    self?.requestATTIfNeeded { self?.startAdsThenGameCenter() }
+                    AdManager.shared.consentFormMayBeUp = false
+                    self?.consentIsSettled()
                 }
             }
             if Self.mayAsk(tracking: ATTrackingManager.trackingAuthorizationStatus,
@@ -110,32 +112,81 @@ class GameViewController: UIViewController {
         }
     }
 
-    /// Last step of the prompt chain. Game Center goes after the consent and
-    /// tracking dialogs, never alongside them: its sign-in sheet (signed-out
-    /// players) or welcome banner would otherwise stack on top of them.
-    /// Achievements and scores reported before sign-in are dropped
-    /// (GameCenterManager guards on isAuthenticated); floor records are
-    /// re-submitted the next time a personal best is beaten.
+    /// What to ask Google at launch. Normally nothing special (nil).
     ///
-    /// This is also the first moment ads are requested at all: by now the
-    /// player has answered consent and tracking, so every request carries
-    /// those answers. (AdManager used to start loading at launch, before
-    /// either was asked.)
-    private func startAdsThenGameCenter() {
+    /// Debug builds can play the European: `-debugEurope YES` makes Google treat the
+    /// simulator as if it were there, and `-debugForgetConsent YES` drops the last answer.
+    private static var consentRequest: RequestParameters? {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "debugForgetConsent") { ConsentInformation.shared.reset() }
+        guard UserDefaults.standard.bool(forKey: "debugEurope") else { return nil }
+        let debug = DebugSettings()
+        debug.geography = .EEA
+        let request = RequestParameters()
+        request.debugSettings = debug
+        return request
+        #else
+        return nil
+        #endif
+    }
+
+    /// The consent part is over, one way or another. Google's rule: no ad requests unless
+    /// `canRequestAds` says so. That's true outside Europe, after any answer to the form
+    /// (a "no" just means less personal ads), and when an earlier session has an answer.
+    ///
+    /// It's false when there is still no answer, usually because Google couldn't be reached
+    /// on a first launch. Then ads and the tracking question both wait, to keep the order
+    /// (consent, tracking, ads), and we try again in a while.
+    private func consentIsSettled() {
+        if ConsentInformation.shared.canRequestAds {
+            requestATTIfNeeded { [weak self] in
+                self?.startAds()
+                self?.signInToGameCenter()
+            }
+        } else {
+            signInToGameCenter()
+            failedConsentChecks += 1
+            let delay = AdManager.retryDelay(afterFailures: failedConsentChecks)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.requestConsentThenStartAds()
+            }
+        }
+    }
+
+    /// Consent checks in a row that ended without permission to request ads.
+    private var failedConsentChecks = 0
+
+    /// This is the first moment ads are requested at all: by now the player has
+    /// answered consent and tracking, so every request carries those answers.
+    /// (AdManager used to start loading at launch, before either was asked.)
+    private func startAds() {
         MobileAds.shared.start()
         AdManager.shared.startLoading()
-        // Its banner stays off the title screen too. Anything earned before sign-in
-        // is reported again afterwards (DungeonGame.syncGameCenter).
+    }
+
+    /// Game Center goes after the consent and tracking dialogs, never alongside them:
+    /// its sign-in sheet (signed-out players) or welcome banner would otherwise stack on
+    /// top of them. Its banner stays off the title screen too. Anything earned before
+    /// sign-in is reported again afterwards (DungeonGame.syncGameCenter).
+    private func signInToGameCenter() {
+        // A repeated consent check comes through here again; once is enough.
+        guard !askedForGameCenter else { return }
+        askedForGameCenter = true
         offTheTitle { GameCenterManager.shared.authenticate() }
     }
+    private var askedForGameCenter = false
 
     private func requestATTIfNeeded(then completion: @escaping () -> Void) {
         guard ATTrackingManager.trackingAuthorizationStatus == .notDetermined else {
             completion()
             return
         }
+        AdManager.shared.trackingPromptIsUp = true
         ATTrackingManager.requestTrackingAuthorization { _ in
-            DispatchQueue.main.async { completion() }
+            DispatchQueue.main.async {
+                AdManager.shared.trackingPromptIsUp = false
+                completion()
+            }
         }
     }
 

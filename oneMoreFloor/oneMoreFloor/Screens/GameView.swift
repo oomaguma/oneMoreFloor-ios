@@ -410,6 +410,8 @@ struct GameView: View {
                 // boss included, and could just as easily have died there.
                 let waitingOnPlayer = game.pendingFloorEvent != nil || adManager.isShowingAd
                     || offlineSummary != nil || game.farewell != nil
+                    // The ad consent form or the tracking question is up.
+                    || adManager.isAskingPlayer
                 if !isFading && !game.pendingRestSite && !game.isHordeInTheWay && !menuOpen && !waitingOnPlayer {
                     game.tick()
                 }

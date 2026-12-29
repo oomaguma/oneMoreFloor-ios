@@ -27,6 +27,7 @@ struct SettingsView: View {
 
     @State private var gcManager = GameCenterManager.shared
     @State private var showEraseConfirm = false
+    @State private var adChoicesFailed = false
 
     var body: some View {
         ScrollView {
@@ -93,6 +94,8 @@ struct SettingsView: View {
                 sectionHeader("LEGAL")
                 linkRow(icon: "hand.raised.fill", iconColor: Theme.Palette.life,
                         title: "Privacy Policy", url: privacyPolicyURL)
+                // Only where Google says it's required: mainly Europe.
+                if AdManager.offersPrivacyChoices { adChoicesRow() }
 
                 // MARK: Credits
                 sectionHeader("CREDITS")
@@ -216,6 +219,33 @@ struct SettingsView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             .gamePanel(cornerRadius: 14)
+        }
+    }
+
+    /// Reopens Google's consent form, so players can change what they said about ads.
+    private func adChoicesRow() -> some View {
+        Button {
+            Task { adChoicesFailed = await !AdManager.shared.showPrivacyChoices() }
+        } label: {
+            HStack(spacing: 14) {
+                rowIcon("slider.horizontal.3", color: Theme.Palette.frost)
+                Text("Ad Privacy Choices")
+                    .font(Theme.Fonts.label(14))
+                    .foregroundStyle(Theme.Palette.parchment)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.ash)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .gamePanel(cornerRadius: 14)
+        }
+        .buttonStyle(.plain)
+        .alert("Couldn't open your ad choices", isPresented: $adChoicesFailed) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Check your connection and try again.")
         }
     }
 
